@@ -5,7 +5,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { parseCommand } from "../src/cli/arguments.js";
-import { DiffSide, FindingSeverity, ReviewCompletedSchema } from "../src/gen/producer/v1/review_pb.js";
+import {
+  DiffSide,
+  FindingSeverity,
+  ReviewCompletedSchema,
+} from "../src/gen/producer/v1/review_pb.js";
 import { GitHubHTTPError, GitHubRateLimitError, type GitHubReads } from "../src/github/reads.js";
 import { publishReview, recoverPublication } from "../src/review/github-publication.js";
 import { ReviewPublicationStore } from "../src/review/publication-store.js";
@@ -44,20 +48,30 @@ function fixture(dropReply: boolean, privateReady = false) {
   let state = "open";
   const github: Pick<GitHubReads, "read" | "post"> = {
     read(path) {
-      if (path === "user") return Promise.resolve({ id: 1234 });
-      if (path.endsWith("/pulls/11"))
+      if (path === "user") {
+        return Promise.resolve({ id: 1234 });
+      }
+
+      if (path.endsWith("/pulls/11")) {
         return Promise.resolve({
           state,
           draft: !privateReady,
           head: { sha: currentHead },
           base: { sha: target, repo: { private: privateReady } },
         });
-      if (path.includes("/compare/"))
+      }
+
+      if (path.includes("/compare/")) {
         return Promise.resolve({
           merge_base_commit: { sha: currentBase },
           files: [{ filename: "lib.ts", patch: "@@ -7,1 +7,1 @@\n-old\n+new" }],
         });
-      if (path.includes("/reviews?")) return Promise.resolve(posted ? [posted] : []);
+      }
+
+      if (path.includes("/reviews?")) {
+        return Promise.resolve(posted ? [posted] : []);
+      }
+
       throw new Error(`Unexpected GitHub path ${path}`);
     },
     post(path, fields, _signal, beforeSend) {
@@ -80,10 +94,20 @@ function fixture(dropReply: boolean, privateReady = false) {
       );
       beforeSend?.();
       attemptCount++;
-      posted = { id: 912, state: "COMMENTED", commit_id: head, user: { id: 1234 }, body: fields["body"] };
-      return dropReply ? Promise.reject(new Error("connection lost after POST")) : Promise.resolve(posted);
+      posted = {
+        id: 912,
+        state: "COMMENTED",
+        commit_id: head,
+        user: { id: 1234 },
+        body: fields["body"],
+      };
+
+      return dropReply
+        ? Promise.reject(new Error("connection lost after POST"))
+        : Promise.resolve(posted);
     },
   };
+
   return {
     github,
     posts: () => attemptCount,
@@ -112,9 +136,9 @@ test("review commands parse through Publisher's CLI", () => {
   expect(parsed.positionals).toEqual(["review-request", url]);
   expect(parsed.capability).toBe("review");
   expect(parsed.values["producer-socket"]).toBe("/tmp/producer.sock");
-  expect(() => parseCommand(["review", "request", url, "--producer-socket", "/tmp/producer.sock"])).toThrow(
-    "request-id",
-  );
+  expect(() =>
+    parseCommand(["review", "request", url, "--producer-socket", "/tmp/producer.sock"]),
+  ).toThrow("request-id");
 });
 
 test("a lost GitHub response on a private ready PR is reconciled after reopening durable state", async () => {
@@ -122,7 +146,10 @@ test("a lost GitHub response on a private ready PR is reconciled after reopening
   const fake = fixture(true, true);
   let store = new ReviewPublicationStore(root);
   try {
-    await assert.rejects(publishReview(store, "review-one", url, review, fake.github), /unconfirmed/u);
+    await assert.rejects(
+      publishReview(store, "review-one", url, review, fake.github),
+      /unconfirmed/u,
+    );
     store.close();
     store = new ReviewPublicationStore(root);
     const result = await recoverPublication(store, "review-one", fake.github);
@@ -141,12 +168,18 @@ test("a changed head prevents publication and a changed diff base falls back to 
   try {
     const closed = fixture(false, true);
     closed.close();
-    await assert.rejects(publishReview(store, "closed", url, review, closed.github), /requires an open PR/u);
+    await assert.rejects(
+      publishReview(store, "closed", url, review, closed.github),
+      /requires an open PR/u,
+    );
     expect(closed.posts()).toBe(0);
 
     const stale = fixture(false, true);
     stale.advance();
-    await assert.rejects(publishReview(store, "review-one", url, review, stale.github), /head advanced/u);
+    await assert.rejects(
+      publishReview(store, "review-one", url, review, stale.github),
+      /head advanced/u,
+    );
     expect(stale.posts()).toBe(0);
     expect(store.find("review-one")).toBeUndefined();
 
@@ -160,12 +193,17 @@ test("a changed head prevents publication and a changed diff base falls back to 
     unavailable.rebase();
     const unavailableComparison: Pick<GitHubReads, "read" | "post"> = {
       read(path) {
-        if (path.includes("/compare/")) return Promise.reject(new GitHubHTTPError(404));
+        if (path.includes("/compare/")) {
+          return Promise.reject(new GitHubHTTPError(404));
+        }
+
         return unavailable.github.read(path);
       },
       post: unavailable.github.post,
     };
-    expect(await publishReview(store, "review-three", url, review, unavailableComparison)).toBe(link);
+    expect(await publishReview(store, "review-three", url, review, unavailableComparison)).toBe(
+      link,
+    );
     expect(unavailable.posts()).toBe(1);
   } finally {
     store.close();
@@ -187,9 +225,15 @@ test("a definite GitHub rate limit permits the same review ID after its saved de
     },
   };
   try {
-    await assert.rejects(publishReview(store, "review-one", url, review, github), /GitHub rate limit/u);
+    await assert.rejects(
+      publishReview(store, "review-one", url, review, github),
+      /GitHub rate limit/u,
+    );
     expect(store.find("review-one")?.retryAtMs).toBe(retryAt);
-    await assert.rejects(publishReview(store, "review-one", url, review, fake.github), /retry after/u);
+    await assert.rejects(
+      publishReview(store, "review-one", url, review, fake.github),
+      /retry after/u,
+    );
     expect(fake.posts()).toBe(0);
     now = retryAt;
     const link = await publishReview(store, "review-one", url, review, fake.github);

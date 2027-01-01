@@ -9,7 +9,11 @@ import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { BeadsError } from "@lanej/task-runtime/beads";
 import { z } from "zod";
 import sage from "../resources/sage-midnight.json" with { type: "json" };
-import { defaultPaneKeybindings, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
+import {
+  defaultPaneKeybindings,
+  paneKeyHint,
+  paneKeyPair,
+} from "../components/pane-keybindings.ts";
 import { fixtureProducerApi } from "./producer-source.ts";
 import { ExecutionBeads } from "../execution/beads.ts";
 import { ExecutionStore, executionSchema, ExecutionPhase } from "../execution/store.ts";
@@ -21,7 +25,10 @@ import { TerminalScreen } from "./terminal-screen.ts";
 import type { NativeBeads } from "./beads-fixture.ts";
 import type { BeadsHttpSource } from "./beads-http-fixture.ts";
 
-export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttpSource): Promise<void> {
+export async function checkRuntimeStatus(
+  fixture: NativeBeads,
+  source: BeadsHttpSource,
+): Promise<void> {
   const state = join(fixture.directory, "status-state");
   const config = join(fixture.directory, "status-config.json");
   const project = {
@@ -62,12 +69,25 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   const previous = { id: attempt, token: randomUUID() };
   const store = new ExecutionStore(state);
   const discoveries = new Discoveries(state);
-  const enrolled = { ...project, id: source.projectId, merge: false, beadsExecutable: "bd", verificationReadPaths: [] };
+  const enrolled = {
+    ...project,
+    id: source.projectId,
+    merge: false,
+    beadsExecutable: "bd",
+    verificationReadPaths: [],
+  };
   try {
     store.enroll(enrolled);
-    store.setSupervisor({ id: randomUUID(), pid: process.pid, started: await processStart(process.pid), stop: false });
+    store.setSupervisor({
+      id: randomUUID(),
+      pid: process.pid,
+      started: await processStart(process.pid),
+      stop: false,
+    });
     const now = Date.now();
-    const earlierHours = [4, 0, 0, 11, 0, 0, 0, 0, 4, 0, 9, 23, 15, 0, 0, 7, 14, 0, 0, 15, 18, 12, 3];
+    const earlierHours = [
+      4, 0, 0, 11, 0, 0, 0, 0, 4, 0, 9, 23, 15, 0, 0, 7, 14, 0, 0, 15, 18, 12, 3,
+    ];
     for (const [index, thousands] of earlierHours.entries()) {
       const minutesAgo = (earlierHours.length - index) * 60 + 30;
       store.recordUsage(now - minutesAgo * 60_000, thousands * 1000, 0);
@@ -77,8 +97,9 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       [34, 150],
       [21, 250],
     ] as const) {
-      for (const [offset, weight] of [1, 2, 4, 7, 5, 3, 2].entries())
+      for (const [offset, weight] of [1, 2, 4, 7, 5, 3, 2].entries()) {
         store.recordUsage(now - (startMinutesAgo - offset) * 60_000, weight * scale, 0);
+      }
     }
     store.recordUsage(now - 2 * 60_000, 500, 125);
     const discovery = discoveries.create(project.root, leadSession, "Operator handbook");
@@ -118,10 +139,18 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       }),
     );
     store.observation.start(previous);
-    store.observation.append(previous, { role: "worker", kind: "text", text: "First launch retained before retry" });
+    store.observation.append(previous, {
+      role: "worker",
+      kind: "text",
+      text: "First launch retained before retry",
+    });
     store.observation.finish(previous);
     store.observation.start(recording);
-    store.observation.append(recording, { role: "worker", kind: "text", text: "Checked the `handbook links`" });
+    store.observation.append(recording, {
+      role: "worker",
+      kind: "text",
+      text: "Checked the `handbook links`",
+    });
     store.observation.append(recording, {
       role: "review",
       kind: "result",
@@ -142,7 +171,13 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
         role: "worker",
         kind: "result",
         text,
-        presentation: { kind: "result", id, content: text, isError: false, ...(verbatimRead ? { verbatimRead } : {}) },
+        presentation: {
+          kind: "result",
+          id,
+          content: text,
+          isError: false,
+          ...(verbatimRead ? { verbatimRead } : {}),
+        },
       });
     }
     store.observation.finish(recording);
@@ -180,19 +215,22 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   assert.match(wrong.stderr.toString(), /exact bead ID/u);
   const database = new Database(join(state, "runtime.sqlite"));
   try {
-    database.run("UPDATE records SET record=json_set(record, '$.claimLabel', ?) WHERE kind='project' AND id=?", [
-      "legacy-scope",
-      source.projectId,
-    ]);
-    const retainedStatus = Bun.spawnSync([process.execPath, cli, "runtime", "status", "--json"], { env });
+    database.run(
+      "UPDATE records SET record=json_set(record, '$.claimLabel', ?) WHERE kind='project' AND id=?",
+      ["legacy-scope", source.projectId],
+    );
+    const retainedStatus = Bun.spawnSync([process.execPath, cli, "runtime", "status", "--json"], {
+      env,
+    });
     assert.equal(retainedStatus.exitCode, 0, retainedStatus.stderr.toString());
     const refused = operator("delete", id, "--confirm", id);
     assert.equal(refused.exitCode, 1);
     assert.match(refused.stderr.toString(), /retained claim label/u);
     assert.equal((await service.get(id)).revision, retained.revision);
-    database.run("UPDATE records SET record=json_remove(record, '$.claimLabel') WHERE kind='project' AND id=?", [
-      source.projectId,
-    ]);
+    database.run(
+      "UPDATE records SET record=json_remove(record, '$.claimLabel') WHERE kind='project' AND id=?",
+      [source.projectId],
+    );
   } finally {
     database.close();
   }
@@ -216,7 +254,9 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
         });
         const text = decoder.decode(data, { stream: true });
         output += text;
-        if (artifacts !== undefined) transcript += text;
+        if (artifacts !== undefined) {
+          transcript += text;
+        }
       },
     },
   });
@@ -224,9 +264,17 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
   assert(terminal !== undefined);
   const see = async (expected: string) => {
     const deadline = Date.now() + 10_000;
-    while (!stripTerminalSequences(output).includes(expected) && Date.now() < deadline && child.exitCode === null)
+    while (
+      !stripTerminalSequences(output).includes(expected) &&
+      Date.now() < deadline &&
+      child.exitCode === null
+    ) {
       await Bun.sleep(20);
-    if (screenError !== undefined) throw screenError;
+    }
+    if (screenError !== undefined) {
+      throw screenError;
+    }
+
     assert(
       stripTerminalSequences(output).includes(expected),
       `Missing ${expected} in PTY output:\n${output.slice(-4000)}`,
@@ -242,20 +290,31 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     terminal.write(value);
   };
   const capture = async (name: string) => {
-    if (artifacts === undefined) return;
+    if (artifacts === undefined) {
+      return;
+    }
+
     await mkdir(artifacts, { recursive: true });
     await writeFile(join(artifacts, `${name}.ansi`), transcript);
   };
   const captureDashboard = async (name: string, extent: "content" | "viewport" = "content") => {
-    if (artifacts === undefined) return;
+    if (artifacts === undefined) {
+      return;
+    }
+
     await mkdir(artifacts, { recursive: true });
     const lastRow =
-      extent === "viewport" ? screen.rows : screen.display.slice(0, -1).findLastIndex((line) => line.trim() !== "") + 2;
+      extent === "viewport"
+        ? screen.rows
+        : screen.display.slice(0, -1).findLastIndex((line) => line.trim() !== "") + 2;
     await screen.writePng(join(artifacts, `${name}.png`), { lastRow });
   };
   try {
     await see(producer);
-    assert(output.includes("\x1b[38;2;149;181;211m\u{F0FCE}"), "Producer uses its blue terminal glyph");
+    assert(
+      output.includes("\x1b[38;2;149;181;211m\u{F0FCE}"),
+      "Producer uses its blue terminal glyph",
+    );
     await see("12.5K tokens (1h)");
     await see("Tokens/hour");
     await see("Completed");
@@ -269,9 +328,12 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       "Reviewers 0",
       "100 tok/min (5m)",
       "12.5K tokens (1h)",
-    ])
+    ]) {
       assert(header.includes(label), `Missing ${label} in the header: ${header}`);
-    assert(screen.display.some((line) => /Tokens\/min.*peak 1\.8K.*Tokens\/hour.*peak 23K/u.test(line)));
+    }
+    assert(
+      screen.display.some((line) => /Tokens\/min.*peak 1\.8K.*Tokens\/hour.*peak 23K/u.test(line)),
+    );
     assert(screen.display.some((line) => /−60m.*now.*−24h.*now/u.test(line)));
     assert(screen.display.some((line) => /[▁-█]/u.test(line)));
     await captureDashboard("runtime-usage-wide");
@@ -280,20 +342,35 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Tokens/hour");
     await screen.settled();
     const compact = screen.display.join("\n");
-    for (const label of ["Workers 0", "Rev 0", "Tokens/min", "Tokens/hour", "60m", "24h", closeHint])
+    for (const label of [
+      "Workers 0",
+      "Rev 0",
+      "Tokens/min",
+      "Tokens/hour",
+      "60m",
+      "24h",
+      closeHint,
+    ]) {
       assert(compact.includes(label), `Missing ${label} in the narrow dashboard:\n${compact}`);
-    assert(!screen.display.some((line) => line.includes("Tokens/min") && line.includes("Tokens/hour")));
+    }
+    assert(
+      !screen.display.some((line) => line.includes("Tokens/min") && line.includes("Tokens/hour")),
+    );
     await captureDashboard("runtime-usage-narrow");
     resize(32, 26);
     await see(producer);
-    assert(output.includes("\x1b[38;2;149;181;211m\u{F0FCE}"), "Compact Producer title keeps its blue glyph");
+    assert(
+      output.includes("\x1b[38;2;149;181;211m\u{F0FCE}"),
+      "Compact Producer title keeps its blue glyph",
+    );
     await see("12.5K/1h");
     await screen.settled();
-    for (const fact of ["Workers 0", "Rev 0", "100 tok/min", "12.5K/1h"])
+    for (const fact of ["Workers 0", "Rev 0", "100 tok/min", "12.5K/1h"]) {
       assert(
         screen.display.some((line) => line.includes(fact)),
         `Missing ${fact} at 32 columns`,
       );
+    }
     resize(100, 8);
     await see(closeHint);
     await screen.settled();
@@ -315,13 +392,19 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     send("jv");
     await see("Retained transcript");
     await see("Checked the handbook links");
-    assert(output.includes("\x1b[38;2;241;140;150mhandbook links"), "Worker transcript honors the configured theme");
+    assert(
+      output.includes("\x1b[38;2;241;140;150mhandbook links"),
+      "Worker transcript honors the configured theme",
+    );
     await see("Independent review accepted the handbook");
     send("\x0f");
     await see("See the rollout guide.");
     await see("# Historical read");
     assert.doesNotMatch(stripTerminalSequences(output), /# Release notes|`rollout guide`/u);
-    assert(output.includes("\x1b[38;2;241;140;150mrollout guide"), "Worker file reads honor the configured theme");
+    assert(
+      output.includes("\x1b[38;2;241;140;150mrollout guide"),
+      "Worker file reads honor the configured theme",
+    );
     await capture("runtime-retained-transcript");
     send("h");
     await see("Previous launch");
@@ -338,7 +421,10 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Acceptance criteria");
     await see("Publish the reviewed handbook in the agreed window.");
     await see("The index links to the new handbook.");
-    assert(output.includes("\x1b[38;2;183;203;145mreviewed handbook"), "Task preview uses the bundled Sage theme");
+    assert(
+      output.includes("\x1b[38;2;183;203;145mreviewed handbook"),
+      "Task preview uses the bundled Sage theme",
+    );
     assert.doesNotMatch(stripTerminalSequences(output), /`reviewed handbook`|\*\*index\*\*/u);
     await see("[e] Edit");
     await see("[c] Close");
@@ -347,9 +433,15 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     assert(output.includes("\x1b[38;2;140;197;204mLive record"), "Live record uses Sage info");
     const pillFill = "\x1b[48;2;38;53;45m";
     assert(output.includes(`${pillFill}\x1b[38;2;196;178;217m P2 `), "P2 has a compact Sage pill");
-    assert(output.includes(`${pillFill}\x1b[38;2;221;167;131m Unassigned `), "Unassigned uses Sage attention");
+    assert(
+      output.includes(`${pillFill}\x1b[38;2;221;167;131m Unassigned `),
+      "Unassigned uses Sage attention",
+    );
     assert(output.includes("\x1b[38;2;144;159;149mNone pending"), "Idle decisions use Sage off");
-    assert(output.includes(`${pillFill}\x1b[38;2;166;205;130m Available `), "Available actions use Sage success");
+    assert(
+      output.includes(`${pillFill}\x1b[38;2;166;205;130m Available `),
+      "Available actions use Sage success",
+    );
     await capture("runtime-task");
     const liveChange = await fixture.command(["update", id, "--title", `${title} refresh probe`]);
     assert.equal(liveChange.code, 0, liveChange.stderr);
@@ -380,7 +472,9 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Edit bead");
     send("\x15\x13");
     await see("Enter a nonempty title on one line");
-    send(`${title} revised\t\rRetain the publication receipt.\t\rRecord the link check.\t\x15P1\x13`);
+    send(
+      `${title} revised\t\rRetain the publication receipt.\t\rRecord the link check.\t\x15P1\x13`,
+    );
     await see("updated in Beads");
     const edited = await service.get(id);
     assert.equal(edited.title, `${title} revised`);
@@ -402,7 +496,10 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Status matrix");
     send("r");
     await see("Bead refreshed");
-    assert(output.includes("\x1b[7m\x1b[38;2;241;140;150m P0 "), "P0 uses the Sage error color as its fill");
+    assert(
+      output.includes("\x1b[7m\x1b[38;2;241;140;150m P0 "),
+      "P0 uses the Sage error color as its fill",
+    );
     send("\t");
     await see("Execution matrix");
     await see("No PID recorded");
@@ -476,7 +573,10 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     await see("Retained brief");
     await see("Publish the reviewed handbook in the agreed window.");
     assert.doesNotMatch(stripTerminalSequences(output), /`reviewed handbook`/u);
-    await assert.rejects(service.get(id), (cause) => cause instanceof BeadsError && cause.status === 404);
+    await assert.rejects(
+      service.get(id),
+      (cause) => cause instanceof BeadsError && cause.status === 404,
+    );
     send("l");
     await see("Owning lead");
     await see(leadSession);
@@ -490,14 +590,24 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
     assert.equal((await service.get(dependentId))["close_reason"], "Index published");
     const deleted = operator("delete", dependentId, "--confirm", dependentId);
     assert.equal(deleted.exitCode, 0, deleted.stderr.toString());
-    await assert.rejects(service.get(dependentId), (cause) => cause instanceof BeadsError && cause.status === 404);
+    await assert.rejects(
+      service.get(dependentId),
+      (cause) => cause instanceof BeadsError && cause.status === 404,
+    );
     const history = new ExecutionStore(state, true);
     try {
       assert.equal(history.attempt(attempt).bead?.id, id);
     } finally {
       history.close();
     }
-    const parkedTask = await fixture.command(["create", "--title", "Superseded task", "--type", "task", "--json"]);
+    const parkedTask = await fixture.command([
+      "create",
+      "--title",
+      "Superseded task",
+      "--type",
+      "task",
+      "--json",
+    ]);
     assert.equal(parkedTask.code, 0, parkedTask.stderr);
     const parkedId = z.object({ id: z.string() }).parse(JSON.parse(parkedTask.stdout)).id;
     const parkedAttempt = randomUUID();
@@ -529,9 +639,18 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
         row.pid = undefined;
         row.started = undefined;
       });
-      const dependentTask = await fixture.command(["create", "--title", "Held dependent", "--type", "task", "--json"]);
+      const dependentTask = await fixture.command([
+        "create",
+        "--title",
+        "Held dependent",
+        "--type",
+        "task",
+        "--json",
+      ]);
       assert.equal(dependentTask.code, 0, dependentTask.stderr);
-      const dependentTaskId = z.object({ id: z.string() }).parse(JSON.parse(dependentTask.stdout)).id;
+      const dependentTaskId = z
+        .object({ id: z.string() })
+        .parse(JSON.parse(dependentTask.stdout)).id;
       assert.equal((await fixture.command(["dep", "add", dependentTaskId, parkedId])).code, 0);
       const refused = operator("delete", parkedId, "--confirm", parkedId);
       assert.equal(refused.exitCode, 1);
@@ -541,7 +660,10 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       assert.equal((await fixture.command(["dep", "remove", dependentTaskId, parkedId])).code, 0);
       const deletedClaim = operator("delete", parkedId, "--confirm", parkedId);
       assert.equal(deletedClaim.exitCode, 0, deletedClaim.stderr.toString());
-      await assert.rejects(service.get(parkedId), (cause) => cause instanceof BeadsError && cause.status === 404);
+      await assert.rejects(
+        service.get(parkedId),
+        (cause) => cause instanceof BeadsError && cause.status === 404,
+      );
       assert.equal(retainedState.attempt(parkedAttempt).phase, ExecutionPhase.Retired);
       assert.equal(retainedState.attempt(parkedAttempt).revision, claim.revision);
       // Recreate the local state left by a lost response after Beads committed the delete.
@@ -556,7 +678,10 @@ export async function checkRuntimeStatus(fixture: NativeBeads, source: BeadsHttp
       retainedState.close();
     }
   } finally {
-    if (child.exitCode === null) child.kill();
+    if (child.exitCode === null) {
+      child.kill();
+    }
+
     terminal.close();
     await child.exited;
     screen.dispose();

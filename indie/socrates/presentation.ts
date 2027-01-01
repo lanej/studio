@@ -13,7 +13,12 @@ import {
 } from "@lanej/pi-components";
 import { coverageBasisCurrent, coverageProperties, draftCoverage } from "./assessment.ts";
 import { hasSettledDeliveryPolicy, specificationGaps, SpecStatus } from "./spec.ts";
-import { type AssessedCondition, conditionStates, implementationColumn, specificationColumn } from "./columns.ts";
+import {
+  type AssessedCondition,
+  conditionStates,
+  implementationColumn,
+  specificationColumn,
+} from "./columns.ts";
 import {
   assessmentRevision,
   implementationPresentation,
@@ -78,6 +83,7 @@ export function socratesPresentation(
       dockColumns: [implementationColumn(implementation, true)],
     };
   }
+
   const basisCurrent = coverageBasisCurrent(spec, revision);
   const properties = coverageProperties(spec.draft);
   const conditions = properties.map(
@@ -109,25 +115,30 @@ export function socratesPresentation(
   const focus = draftCoverage(spec.draft)?.focus;
   const focusLabel = properties.find((property) => property.id === focus)?.label;
   const activity = (): Activity => {
-    if (spec.acceptedRevision !== revision)
+    if (spec.acceptedRevision !== revision) {
       return {
         state: ActivityState.Paused,
         label: "Brief changed",
         detail: "Refresh Morris before continuing",
       };
+    }
+
     if (spec.exchange) {
-      if (!spec.exchange.answer)
+      if (!spec.exchange.answer) {
         return {
           state: ActivityState.Waiting,
           label: "Waiting for your answer",
           detail: spec.exchange.prompt.question,
         };
+      }
+
       return {
         state: live.working ? ActivityState.Working : ActivityState.Waiting,
         label: "Answer recorded",
         detail: "Awaiting incorporation into the draft",
       };
     }
+
     if (spec.pendingReview && (spec.status !== SpecStatus.Frozen || reviewBeforeHandoff)) {
       const labels = {
         input: ["Reviewing new input", "New input pending review"],
@@ -135,20 +146,25 @@ export function socratesPresentation(
         "input-and-plan": ["Reviewing recent changes", "Changes pending review"],
       } as const;
       const [active, pending] = labels[spec.pendingReview.cause];
+
       return live.working
         ? { state: ActivityState.Working, label: active }
         : { state: ActivityState.Waiting, label: pending };
     }
+
     if (spec.status === SpecStatus.Frozen) {
-      if (reviewBeforeHandoff)
+      if (reviewBeforeHandoff) {
         return {
           state: live.working ? ActivityState.Working : ActivityState.Idle,
           label: "Review properties before handoff",
           detail: "Review the property evidence against the current breakdown.",
         };
+      }
+
       return { state: ActivityState.Idle, label: "Specification frozen" };
     }
-    if (live.working)
+
+    if (live.working) {
       return {
         state: ActivityState.Working,
         label: "Reviewing specification",
@@ -159,18 +175,27 @@ export function socratesPresentation(
           : { detail: `Tool · ${live.tool}` }),
         ...(focus === undefined || !basisCurrent ? {} : { focusId: focus }),
       };
-    if (live.paused)
+    }
+
+    if (live.paused) {
       return {
         state: ActivityState.Paused,
         label: "",
         detail: "Resume with /morris",
       };
-    if (spec.draft === null) return { state: ActivityState.Idle, label: "Specification not drafted" };
-    if (counts.stale > 0)
+    }
+
+    if (spec.draft === null) {
+      return { state: ActivityState.Idle, label: "Specification not drafted" };
+    }
+
+    if (counts.stale > 0) {
       return {
         state: ActivityState.Idle,
         label: "Assessments need review",
       };
+    }
+
     const questions = spec.draft.blockingQuestions.length;
     if (
       questions === 0 &&
@@ -178,12 +203,14 @@ export function socratesPresentation(
       counts.partial === 0 &&
       !observation.bead &&
       !hasSettledDeliveryPolicy(spec.draft)
-    )
+    ) {
       return {
         state: ActivityState.Idle,
         label: "PR decision open",
         detail: "Settle which beads open PRs and how they merge.",
       };
+    }
+
     return {
       state: ActivityState.Idle,
       label: questions > 0 ? "Open questions remain" : "Awaiting review",
@@ -198,6 +225,7 @@ export function socratesPresentation(
       stale === true || nextAction === undefined ? [] : [[id, nextAction] as const],
     ),
   );
+
   return {
     id: observation.id,
     title: label,
@@ -206,7 +234,8 @@ export function socratesPresentation(
       spec.acceptedRevision !== revision ||
       reviewBeforeHandoff ||
       (spec.status !== SpecStatus.Frozen &&
-        (needsReview || (observation.bead === undefined && specificationGaps(spec, revision).length > 0))),
+        (needsReview ||
+          (observation.bead === undefined && specificationGaps(spec, revision).length > 0))),
     activity: currentActivity,
     summary,
     implementation,
@@ -220,6 +249,7 @@ export function socratesPresentation(
                 ...group,
                 items: group.items.map((item) => {
                   const action = currentActions.get(item.id);
+
                   return action === undefined
                     ? item
                     : {
@@ -244,7 +274,10 @@ export function socratesPresentation(
                 .map((group) => ({
                   ...group,
                   showStatusLabels: false,
-                  items: group.items.map((item) => ({ ...item, summary: currentActions.get(item.id) })),
+                  items: group.items.map((item) => ({
+                    ...item,
+                    summary: currentActions.get(item.id),
+                  })),
                 })),
             },
             plan,
@@ -270,6 +303,7 @@ function surface(theme: Theme, line: string, width: number): string {
   const background = theme.getBgAnsi("userMessageBg");
   const foreground = theme.getFgAnsi("text");
   const padded = truncateToWidth(line, width, "", true);
+
   return theme.style(
     padded
       .replaceAll("\x1b[0m", `\x1b[0m${foreground}${background}`)
@@ -320,19 +354,28 @@ export function registerSocratesPresentation(
   let workerKey: string | undefined;
   let workers: WorkerSidebarView = { rows: [] };
   const render = () => {
-    for (const request of renders) request();
+    for (const request of renders) {
+      request();
+    }
   };
+
   function resizeStatus(open?: boolean) {
-    if (usesSidebar()) sidebarOpen = open ?? !sidebarOpen;
-    else dockExpanded = open ?? !dockExpanded;
+    if (usesSidebar()) {
+      sidebarOpen = open ?? !sidebarOpen;
+    } else {
+      dockExpanded = open ?? !dockExpanded;
+    }
+
     render();
   }
+
   function project() {
     const observed = watch.observation();
     if (observed?.key !== workerKey) {
       workerPane.reset();
       workerKey = observed?.key;
     }
+
     workers =
       observed?.state === "current"
         ? {
@@ -346,23 +389,39 @@ export function registerSocratesPresentation(
                 ? (observed.message ?? "Beads could not be read.")
                 : undefined,
           };
-    workerPane.setRows(workers.rows, workers.evidenceError, observed?.state === "loading" && !binding?.openSpec);
-    snapshot = !binding ? undefined : socratesPresentation({ ...binding, workerProfile }, live, observed);
+    workerPane.setRows(
+      workers.rows,
+      workers.evidenceError,
+      observed?.state === "loading" && !binding?.openSpec,
+    );
+    snapshot = !binding
+      ? undefined
+      : socratesPresentation({ ...binding, workerProfile }, live, observed);
     render();
   }
+
   const watch = createImplementationWatch({ changed: project });
   const clear = (ctx: ExtensionContext) => {
     workerPane.reset();
-    if (binding?.specification) ctx.ui.setStatus(FooterStatus.Morris, undefined);
+    if (binding?.specification) {
+      ctx.ui.setStatus(FooterStatus.Morris, undefined);
+    }
+
     binding = undefined;
     snapshot = undefined;
     watch.setSource(undefined);
-    if (mounted) ctx.ui.setWidget(widgetKey, undefined);
+    if (mounted) {
+      ctx.ui.setWidget(widgetKey, undefined);
+    }
+
     mounted = false;
     render();
   };
   const refresh = (ctx: ExtensionContext) => {
-    if (!ctx.hasUI) return;
+    if (!ctx.hasUI) {
+      return;
+    }
+
     let observation: SocratesObservation | undefined;
     try {
       observation = read(ctx);
@@ -374,14 +433,20 @@ export function registerSocratesPresentation(
       clear(ctx);
       return;
     }
+
     live.tool = [...tools.values()].at(-1);
     const hasSpecification = observation.specification !== undefined;
-    if (hasSpecification !== (binding?.specification !== undefined))
+    if (hasSpecification !== (binding?.specification !== undefined)) {
       ctx.ui.setStatus(FooterStatus.Morris, hasSpecification ? morrisLabel : undefined);
+    }
+
     binding = observation;
     watch.setSource(observation);
     project();
-    if (mounted) return;
+    if (mounted) {
+      return;
+    }
+
     mounted = true;
     ctx.ui.setWidget(
       widgetKey,
@@ -395,7 +460,10 @@ export function registerSocratesPresentation(
           {
             invalidate() {},
             render(width) {
-              if (!snapshot) return [];
+              if (!snapshot) {
+                return [];
+              }
+
               return renderStatusSidebar(
                 snapshot,
                 { ...statusTheme(theme), lane: planGraphColor(theme) },
@@ -406,10 +474,15 @@ export function registerSocratesPresentation(
             },
           },
           (width) =>
-            sidebarOpen && snapshot && !decisionActive && !drawerVisible && inspecting !== "attached"
+            sidebarOpen &&
+            snapshot &&
+            !decisionActive &&
+            !drawerVisible &&
+            inspecting !== "attached"
               ? sidebarWidth(width)
               : 0,
         );
+
         return {
           invalidate() {},
           dispose() {
@@ -419,7 +492,16 @@ export function registerSocratesPresentation(
             renders.delete(repaint);
           },
           render(width) {
-            if (!snapshot || decisionActive || drawerVisible || inspecting === "attached" || usesSidebar()) return [];
+            if (
+              !snapshot ||
+              decisionActive ||
+              drawerVisible ||
+              inspecting === "attached" ||
+              usesSidebar()
+            ) {
+              return [];
+            }
+
             const hasWorkers = workers.rows.length > 0 || workers.evidenceError !== undefined;
             const limit = (dockExpanded ? 8 : 3) + Number(hasWorkers);
             const maxRows = Math.max(1, Math.min(limit, Math.floor(tui.terminal.rows / 3)));
@@ -440,7 +522,10 @@ export function registerSocratesPresentation(
               maxRows - roster.length,
               dockExpanded,
             );
-            return [...rows.map((row) => `  ${row}`), ...roster].map((line) => surface(theme, line, width));
+
+            return [...rows.map((row) => `  ${row}`), ...roster].map((line) =>
+              surface(theme, line, width),
+            );
           },
         };
       },
@@ -486,6 +571,7 @@ export function registerSocratesPresentation(
   pi.on("session_compact", (_event, ctx) => {
     refresh(ctx);
   });
+
   async function inspect(
     ctx: ExtensionContext,
     column?: "implementation",
@@ -495,12 +581,18 @@ export function registerSocratesPresentation(
     const initial = snapshot;
     if (!initial) {
       ctx.ui.notify(
-        column === "implementation" ? "No plan drafted yet." : "No specification or implementation breakdown selected.",
+        column === "implementation"
+          ? "No plan drafted yet."
+          : "No specification or implementation breakdown selected.",
         "info",
       );
       return;
     }
-    if (inspecting !== undefined) return;
+
+    if (inspecting !== undefined) {
+      return;
+    }
+
     inspecting = binding?.specification ? "workspace" : "attached";
     render();
     const create = (
@@ -540,11 +632,15 @@ export function registerSocratesPresentation(
           done(undefined);
         } else if (snapshot !== shown) {
           shown = snapshot;
-          if ("setPlan" in panel) panel.setPlan(snapshot.implementation);
-          else panel.setColumns(snapshot.columns);
+          if ("setPlan" in panel) {
+            panel.setPlan(snapshot.implementation);
+          } else {
+            panel.setColumns(snapshot.columns);
+          }
         }
       };
       renders.add(repaint);
+
       return {
         ...panel,
         handleMouse(event) {
@@ -554,6 +650,7 @@ export function registerSocratesPresentation(
         },
         render(width) {
           const [title, ...body] = panel.render(Math.max(0, width - 4));
+
           return framePaneRows({
             title,
             body,
@@ -590,6 +687,7 @@ export function registerSocratesPresentation(
       });
       return;
     }
+
     try {
       await ctx.ui.custom<undefined>((tui, theme, _keys, done) =>
         create(tui, theme, done, () => attachedPaneHeight(tui.terminal.rows)),
@@ -598,22 +696,35 @@ export function registerSocratesPresentation(
       finish();
     }
   }
+
   const toggle = (ctx: ExtensionContext) => {
-    if (!ctx.hasUI) return;
+    if (!ctx.hasUI) {
+      return;
+    }
+
     refresh(ctx);
-    if (!snapshot) return;
+    if (!snapshot) {
+      return;
+    }
+
     resizeStatus();
   };
   const openWorkers = async (ctx: ExtensionContext) => {
-    if (!ctx.hasUI || inspecting !== undefined) return;
+    if (!ctx.hasUI || inspecting !== undefined) {
+      return;
+    }
+
     refresh(ctx);
     const request = !binding ? undefined : implementationRead(binding);
     if (!request || request.key !== workerKey || !layoutTui) {
       ctx.ui.notify("Worker assignments are available after plan approval.", "info");
       return;
     }
+
     const report = (error: unknown) => {
-      if (workerKey === request.key) ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+      if (workerKey === request.key) {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "warning");
+      }
     };
     await workerPane.open(
       ctx.ui,
@@ -621,7 +732,8 @@ export function registerSocratesPresentation(
         inspect: (row) => {
           openTasks?.(ctx, row.beadId, request.authority).catch(report);
         },
-        focusPane: (row, signal) => focusTaskPane(request.authority, row.beadId, row.attemptId, signal),
+        focusPane: (row, signal) =>
+          focusTaskPane(request.authority, row.beadId, row.attemptId, signal),
         onError: report,
       },
       keybindings,
@@ -632,41 +744,58 @@ export function registerSocratesPresentation(
     handler: (_argument, ctx) => openWorkers(ctx),
   });
   const pickPane = async (ctx: ExtensionContext) => {
-    if (!ctx.hasUI || inspecting !== undefined) return;
+    if (!ctx.hasUI || inspecting !== undefined) {
+      return;
+    }
+
     const choice = await pickLeadPane(
       ctx,
       !openTasks ? ["workers", "status"] : ["workers", "tasks", "status"],
       keybindings,
     );
-    if (choice === "workers") await openWorkers(ctx);
-    if (choice === "tasks") await openTasks?.(ctx);
-    if (choice === "status") toggle(ctx);
+    if (choice === "workers") {
+      await openWorkers(ctx);
+    }
+
+    if (choice === "tasks") {
+      await openTasks?.(ctx);
+    }
+
+    if (choice === "status") {
+      toggle(ctx);
+    }
   };
   pi.registerCommand("panes", {
     description: "Choose a Studio pane",
     handler: (_argument, ctx) => pickPane(ctx),
   });
-  for (const key of keybindings.lead.openPicker)
+  for (const key of keybindings.lead.openPicker) {
     pi.registerShortcut(key, {
       description: "Choose a Studio pane",
       handler: pickPane,
     });
-  for (const key of keybindings.lead.openWorkers)
+  }
+  for (const key of keybindings.lead.openWorkers) {
     pi.registerShortcut(key, {
       description: "Open worker assignments",
       handler: openWorkers,
     });
-  if (openTasks)
-    for (const key of keybindings.lead.openTasks)
+  }
+  if (openTasks) {
+    for (const key of keybindings.lead.openTasks) {
       pi.registerShortcut(key, {
         description: "Open the task browser",
         handler: (ctx) => openTasks(ctx),
       });
-  for (const key of keybindings.lead.toggleStatus)
+    }
+  }
+
+  for (const key of keybindings.lead.toggleStatus) {
     pi.registerShortcut(key, {
       description: "Toggle lead status",
       handler: toggle,
     });
+  }
   pi.registerCommand("morris-status", {
     description:
       "Toggle lead status, use min or max to resize, inspect for evidence, or spec to read the full specification",
@@ -676,28 +805,40 @@ export function registerSocratesPresentation(
         await viewSpecification(ctx);
         return;
       }
+
       if (action === "inspect") {
         await inspect(ctx);
         return;
       }
+
       if (action.length === 0) {
         toggle(ctx);
         return;
       }
-      if (action !== "min" && action !== "max") throw new Error("Use /morris-status min, max, inspect, or spec");
+
+      if (action !== "min" && action !== "max") {
+        throw new Error("Use /morris-status min, max, inspect, or spec");
+      }
+
       refresh(ctx);
       resizeStatus(action === "max");
     },
   });
+
   function open(ctx: ExtensionContext) {
     refresh(ctx);
-    if (snapshot) resizeStatus(true);
+    if (snapshot) {
+      resizeStatus(true);
+    }
   }
+
   return {
     workerProfile: () => workerProfile,
     setWorkerProfile: (profile: ImplementationSource["workerProfile"]) => {
       workerProfile = profile;
-      if (binding) project();
+      if (binding) {
+        project();
+      }
     },
     refresh,
     refreshProgress: () => {

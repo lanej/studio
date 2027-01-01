@@ -50,7 +50,9 @@ test("coordinator commits cannot execute agent-edited hooks or content filters",
       "fixture-enroll",
     );
     issue.workspace = workspace;
-    await writeFile(join(workspace, ".githooks", "pre-commit"), `#!/bin/sh\ntouch '${escaped}'\n`, { mode: 0o755 });
+    await writeFile(join(workspace, ".githooks", "pre-commit"), `#!/bin/sh\ntouch '${escaped}'\n`, {
+      mode: 0o755,
+    });
     await writeFile(join(workspace, "answer.txt"), "after\n");
     const host = trackedCodeHost(coordinator.tracking, state);
     const signal = new AbortController().signal;
@@ -119,6 +121,7 @@ test("the code-host adapter reconciles a linked remediation PR without opening a
         path: "repos/owner/repo/pulls/7",
       });
       reads++;
+
       return Promise.resolve({
         status: 200,
         headers: new Map(),

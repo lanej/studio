@@ -32,14 +32,25 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
           ? new TextDecoder().decode(data)
           : data.toString();
       const raw: unknown = JSON.parse(content);
-      assert(typeof raw === "object" && raw !== null && "method" in raw && typeof raw.method === "string");
+      assert(
+        typeof raw === "object" &&
+          raw !== null &&
+          "method" in raw &&
+          typeof raw.method === "string",
+      );
       const m = {
         method: raw.method,
         id: "id" in raw && typeof raw.id === "number" ? raw.id : undefined,
-        params: "params" in raw && typeof raw.params === "object" && raw.params !== null ? raw.params : {},
+        params:
+          "params" in raw && typeof raw.params === "object" && raw.params !== null
+            ? raw.params
+            : {},
       };
       methods.push(m.method);
-      if (m.id === undefined) return;
+      if (m.id === undefined) {
+        return;
+      }
+
       ids.push(m.id);
       if (m.method === rejectMethod) {
         socket.send(
@@ -50,6 +61,7 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
         );
         return;
       }
+
       let result: unknown = {};
       if (m.method === "initialize") {
         assert.deepEqual(
@@ -63,7 +75,11 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
           platformOs: "test",
         };
       }
-      if (m.method === "thread/queue/list") result = { data: queue, nextCursor: null };
+
+      if (m.method === "thread/queue/list") {
+        result = { data: queue, nextCursor: null };
+      }
+
       if (m.method === "thread/queue/add") {
         assert.deepEqual(m.params, {
           threadId: "thread",
@@ -75,12 +91,20 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
           socket.terminate();
           return;
         }
+
         result = {
           queuedSubmission: badReceipt ? { id: "wrong", clientUserMessageId: "other" } : queue[0],
         };
       }
-      if (m.method === "thread/read") result = { thread: { id: "thread", status: { type: readState } } };
-      if (m.method === "thread/resume") readState = "idle";
+
+      if (m.method === "thread/read") {
+        result = { thread: { id: "thread", status: { type: readState } } };
+      }
+
+      if (m.method === "thread/resume") {
+        readState = "idle";
+      }
+
       if (m.method === "thread/turns/list") {
         assert.equal("itemsView" in m.params ? m.params.itemsView : undefined, "summary");
         result = {
@@ -99,6 +123,7 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
           nextCursor: null,
         };
       }
+
       if (m.method === "turn/start") {
         assert.deepEqual(Object.keys(m.params).sort(), [
           "additionalContext",
@@ -106,13 +131,18 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
           "input",
           "threadId",
         ]);
-        assert.equal("clientUserMessageId" in m.params ? m.params.clientUserMessageId : undefined, "delivery");
+        assert.equal(
+          "clientUserMessageId" in m.params ? m.params.clientUserMessageId : undefined,
+          "delivery",
+        );
         if (lose) {
           socket.terminate();
           return;
         }
+
         result = { turn: { id: "turn" } };
       }
+
       socket.send(JSON.stringify({ id: m.id, result }));
     }),
   );
@@ -129,7 +159,9 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
       busy: false,
       version: "0.167.0",
     });
-    assert.deepEqual(await connection.send(agent, "delivery", "[octo-delivery:delivery]"), { turnId: "turn" });
+    assert.deepEqual(await connection.send(agent, "delivery", "[octo-delivery:delivery]"), {
+      turnId: "turn",
+    });
     assert.deepEqual(await connection.find(agent, "delivery"), {
       found: true,
       turnId: "turn",
@@ -140,18 +172,23 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
       received: true,
     });
     historyText = "[octo-delivery:12345678a]\nCompact notice";
-    assert.deepEqual(await connection.find(agent, "12345678-abcd-4abc-9abc-123456789abc", historyText), {
-      found: true,
-      turnId: "turn",
-      received: true,
-    });
+    assert.deepEqual(
+      await connection.find(agent, "12345678-abcd-4abc-9abc-123456789abc", historyText),
+      {
+        found: true,
+        turnId: "turn",
+        received: true,
+      },
+    );
     historyType = "agentMessage";
     assert.deepEqual(await connection.find(agent, "delivery", historyText), {
       found: false,
     });
     historyType = "userMessage";
     historyText += " altered";
-    assert.deepEqual(await connection.find(agent, "delivery", "[octo-delivery:delivery]"), { found: false });
+    assert.deepEqual(await connection.find(agent, "delivery", "[octo-delivery:delivery]"), {
+      found: false,
+    });
     historyText = "Checks passed";
     assert.deepEqual(await connection.find(agent, "delivery", historyText), { found: false });
     historyClientId = "delivery";
@@ -185,9 +222,14 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
       rejectMethod = method;
       readState = method === "thread/resume" ? "notLoaded" : "idle";
       connection = new CodexConnection(path);
-      if (method === "turn/start") await connection.prepare(agent);
+      if (method === "turn/start") {
+        await connection.prepare(agent);
+      }
+
       await assert.rejects(
-        method === "thread/resume" ? connection.prepare(agent) : connection.send(agent, "delivery", "notification"),
+        method === "thread/resume"
+          ? connection.prepare(agent)
+          : connection.send(agent, "delivery", "notification"),
         (error) =>
           error instanceof DeliveryError &&
           error.permanent &&
@@ -264,7 +306,11 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
       connection = new CodexConnection(path, "queue");
       await assert.rejects(
         connection.prepare(agent),
-        (error) => error instanceof DeliveryError && error.archived === archived && error.permanent && !error.uncertain,
+        (error) =>
+          error instanceof DeliveryError &&
+          error.archived === archived &&
+          error.permanent &&
+          !error.uncertain,
       );
       connection.close();
     }
@@ -272,7 +318,9 @@ test("Codex Unix WebSocket transport preserves settings and treats lost acceptan
     assert(ids.every(Number.isInteger));
   } finally {
     connection.close();
-    for (const socket of ws.clients) socket.terminate();
+    for (const socket of ws.clients) {
+      socket.terminate();
+    }
     await new Promise<void>((resolve) => {
       ws.close(() => {
         resolve();

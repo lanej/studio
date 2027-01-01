@@ -54,7 +54,13 @@ const optionHelp: Readonly<Record<string, string>> = {
   "--producer-socket <path>": "Private Unix socket for the Producer review service",
   "--request-id <id>": "Stable request ID to reuse when retrying the same request",
 };
-const identity = ["--agent-id <id>", "--thread-id <id>", "--harness <name>", "--endpoint <name>", "--label <topic>"];
+const identity = [
+  "--agent-id <id>",
+  "--thread-id <id>",
+  "--harness <name>",
+  "--endpoint <name>",
+  "--label <topic>",
+];
 const request = ["--request-id <id>"];
 const publication = [
   "--title <title>",
@@ -123,8 +129,10 @@ const compatibility: CommandSpec[] = [
 ];
 
 function integer(value: string): string {
-  if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value)))
+  if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) {
     throw new InvalidArgumentError("Expected a nonnegative safe integer");
+  }
+
   return value;
 }
 
@@ -138,7 +146,10 @@ export function commandTree(
 ): Command {
   const helpTopics = new Map<Command, string>();
   const fullInspectionCommands = new Set<Command>();
-  const fullOption = new Option("--full", "Full read-only inspection; retain all page/filter arguments");
+  const fullOption = new Option(
+    "--full",
+    "Full read-only inspection; retain all page/filter arguments",
+  );
   const usage = new Help();
   usage.showGlobalOptions = true;
   const root = new Command()
@@ -151,11 +162,20 @@ export function commandTree(
           .filter((option) => option !== fullOption || fullInspectionCommands.has(command));
       },
       formatHelp(command, helper) {
-        if (!agentMode(command.optsWithGlobals()["agent"] === true, env)) return usage.formatHelp(command, helper);
-        if (command === root) return readSkill();
+        if (!agentMode(command.optsWithGlobals()["agent"] === true, env)) {
+          return usage.formatHelp(command, helper);
+        }
+
+        if (command === root) {
+          return readSkill();
+        }
+
         const topic = helpTopics.get(command);
         const syntax = usage.formatHelp(command, helper);
-        return topic === undefined ? syntax : readSkill(topic) + "\n```text\n" + syntax.trimEnd() + "\n```\n";
+
+        return topic === undefined
+          ? syntax
+          : readSkill(topic) + "\n```text\n" + syntax.trimEnd() + "\n```\n";
       },
     })
     .name("publisher")
@@ -174,17 +194,24 @@ export function commandTree(
     let parent = root;
     for (
       let i = 0;
-      i < words.length - 1 && !(words[i + 1] ?? "").startsWith("<") && !(words[i + 1] ?? "").startsWith("[");
+      i < words.length - 1 &&
+      !(words[i + 1] ?? "").startsWith("<") &&
+      !(words[i + 1] ?? "").startsWith("[");
       i++
     ) {
       const prefix = words.slice(0, i + 1).join(" ");
       let group = groups.get(prefix);
       if (!group) {
-        group = parent.command(words[i] ?? "").description(groupHelp[prefix] ?? `${prefix} commands`);
+        group = parent
+          .command(words[i] ?? "")
+          .description(groupHelp[prefix] ?? `${prefix} commands`);
         groups.set(prefix, group);
         const topic = groupTopics[prefix];
-        if (topic !== undefined) helpTopics.set(group, topic);
+        if (topic !== undefined) {
+          helpTopics.set(group, topic);
+        }
       }
+
       parent = group;
     }
     const consumed = parent === root ? 0 : parent.name().split(" ").length;
@@ -195,26 +222,46 @@ export function commandTree(
       })
       .description(spec.description);
     const route = spec.route.split(" ");
-    if (readOnlyCommand(route)) fullInspectionCommands.add(command);
+    if (readOnlyCommand(route)) {
+      fullInspectionCommands.add(command);
+    }
+
     const helpTopic = commandTopics[spec.route] ?? capabilityTopics[spec.capability];
-    if (helpTopic !== undefined) helpTopics.set(command, helpTopic);
+    if (helpTopic !== undefined) {
+      helpTopics.set(command, helpTopic);
+    }
+
     const argument = command.registeredArguments[0];
     if (spec.route === "skill" && argument !== undefined) {
       argument.description = "Workflow topic (omit to show the topic index)";
       argument.choices(skillTopics);
     }
-    if (spec.afterHelp !== undefined) command.addHelpText("after", "\n" + spec.afterHelp);
+
+    if (spec.afterHelp !== undefined) {
+      command.addHelpText("after", "\n" + spec.afterHelp);
+    }
+
     for (const flags of spec.options ?? []) {
       const option = new Option(
         flags,
         optionHelp[flags] ?? flags.split(" ")[0]?.replace(/^--/u, "").replaceAll("-", " "),
       );
-      if (/--(?:after|revision|version|policy-version|sample-count|github-hours)\b/u.test(flags))
+      if (/--(?:after|revision|version|policy-version|sample-count|github-hours)\b/u.test(flags)) {
         option.argParser(integer);
-      if (flags === "--check <name>")
+      }
+
+      if (flags === "--check <name>") {
         option.argParser((name, previous: string[] | undefined) => [...(previous ?? []), name]);
-      if (flags === "--on") option.conflicts("off");
-      if (flags === "--off") option.conflicts("on");
+      }
+
+      if (flags === "--on") {
+        option.conflicts("off");
+      }
+
+      if (flags === "--off") {
+        option.conflicts("on");
+      }
+
       const required: Record<string, string[]> = {
         track: ["url"],
         "migrate-repository": ["repository-id"],
@@ -228,40 +275,72 @@ export function commandTree(
         "review-publish": ["producer-socket"],
         "record-activity": ["name", "outcome", "operation-id", "request-id", "detail"],
       };
-      if (required[spec.route]?.includes(flags.split(" ")[0]?.slice(2) ?? "") === true) option.makeOptionMandatory();
-      if (flags === "--theme <theme>") option.choices(["terminal", "dark", "light", "contrast", "mono"]);
-      if (flags === "--outcome <outcome>") option.choices(["attempted", "succeeded", "failed", "uncertain"]);
-      if (flags === "--tier <tier>") option.choices(["routine", "standard", "complex"]);
+      if (required[spec.route]?.includes(flags.split(" ")[0]?.slice(2) ?? "") === true) {
+        option.makeOptionMandatory();
+      }
+
+      if (flags === "--theme <theme>") {
+        option.choices(["terminal", "dark", "light", "contrast", "mono"]);
+      }
+
+      if (flags === "--outcome <outcome>") {
+        option.choices(["attempted", "succeeded", "failed", "uncertain"]);
+      }
+
+      if (flags === "--tier <tier>") {
+        option.choices(["routine", "standard", "complex"]);
+      }
+
       command.addOption(option);
     }
     command.action((...args: unknown[]) => {
       const values: Options = {};
       let checkNames: string[] | undefined;
       const options: unknown = command.optsWithGlobals();
-      if (typeof options !== "object" || options === null) throw new Error("Invalid command options");
+      if (typeof options !== "object" || options === null) {
+        throw new Error("Invalid command options");
+      }
+
       const entries: [string, unknown][] = Object.entries(options);
       for (const [key, value] of entries) {
-        if (key === "check" && Array.isArray(value) && value.every((item: unknown) => typeof item === "string")) {
+        if (
+          key === "check" &&
+          Array.isArray(value) &&
+          value.every((item: unknown) => typeof item === "string")
+        ) {
           checkNames = value;
           continue;
         }
-        if (typeof value !== "string" && typeof value !== "boolean" && value !== undefined)
+
+        if (typeof value !== "string" && typeof value !== "boolean" && value !== undefined) {
           throw new Error("Invalid option value");
+        }
+
         values[key.replace(/[A-Z]/gu, (c) => "-" + c.toLowerCase())] = value;
       }
       const positionals = [
         ...route,
-        ...args.slice(0, command.registeredArguments.length).filter((v): v is string => typeof v === "string"),
+        ...args
+          .slice(0, command.registeredArguments.length)
+          .filter((v): v is string => typeof v === "string"),
       ];
       const terminal = values["terminal"] === true;
-      if (terminal && (values.json === true || values.agent === true || values.full === true))
+      if (terminal && (values.json === true || values.agent === true || values.full === true)) {
         throw new Error("--terminal cannot be combined with --json, --agent, or --full");
+      }
+
       const agent = !terminal && agentMode(values.agent === true, env),
         full = values.full === true;
-      if (full && !readOnlyCommand(positionals))
+      if (full && !readOnlyCommand(positionals)) {
         throw new Error("--full is available only for read-only inspection commands");
-      if (agent && !full && values.watch === true)
-        throw new Error("Agent mode uses bounded responses; inspect events without --watch or explicitly use --full");
+      }
+
+      if (agent && !full && values.watch === true) {
+        throw new Error(
+          "Agent mode uses bounded responses; inspect events without --watch or explicitly use --full",
+        );
+      }
+
       const json = values.json === true || agent || full;
       values.state = publisherState(values.state, env);
       const environmentThread = env["CODEX_THREAD_ID"],
@@ -272,11 +351,20 @@ export function commandTree(
         !["track", "register-agent", "assign", "inbox"].includes(spec.route) &&
         values["thread-id"] === undefined &&
         environmentThread !== undefined
-      )
+      ) {
         values["thread-id"] = environmentThread;
-      if (values["agent-id"] === undefined && environmentAgent !== undefined && environmentAgent !== "")
+      }
+
+      if (
+        values["agent-id"] === undefined &&
+        environmentAgent !== undefined &&
+        environmentAgent !== ""
+      ) {
         values["agent-id"] = environmentAgent;
+      }
+
       values.json = json;
+
       return execute({
         capability: spec.capability,
         positionals,

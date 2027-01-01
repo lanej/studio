@@ -28,7 +28,12 @@ import { TerminalScreen } from "./terminal-screen.ts";
 import { sageCaptureTheme } from "./capture-theme.ts";
 import { ZellijPty } from "./zellij-pty.ts";
 import { renderMermaidArtifact } from "../diagram/mermaid-artifact.ts";
-import { alternateFlowchart, diagramBounds, chooseDiagram, readablePlacement } from "../diagram/mermaid-layout.ts";
+import {
+  alternateFlowchart,
+  diagramBounds,
+  chooseDiagram,
+  readablePlacement,
+} from "../diagram/mermaid-layout.ts";
 
 const source = `flowchart TD
  A[FILE HINT] --> B{Validate format?}
@@ -55,8 +60,12 @@ async function fixture(root: string) {
       assert(bounds);
       const png = await readFile(artifact.pngPath);
       if (bounds.width > 784 && bounds.width <= 3000 && bounds.height < 1000) {
-        assert(png.readUInt32BE(16) >= bounds.width * 0.95, "wide diagram retains native label resolution");
+        assert(
+          png.readUInt32BE(16) >= bounds.width * 0.95,
+          "wide diagram retains native label resolution",
+        );
       }
+
       return { ...bounds, artifact, data: png.toString("base64") };
     }),
   );
@@ -74,7 +83,9 @@ async function fixture(root: string) {
 async function pane(path: string) {
   const result = z
     .object({
-      content: z.array(z.object({ type: z.literal("image"), mimeType: z.literal("image/png"), data: z.string() })),
+      content: z.array(
+        z.object({ type: z.literal("image"), mimeType: z.literal("image/png"), data: z.string() }),
+      ),
       details: z.unknown(),
       isError: z.boolean(),
     })
@@ -148,10 +159,12 @@ async function pane(path: string) {
       ui.requestRender();
       return { consume: true };
     }
+
     if (pan) {
       pan.handleInput(input);
       return { consume: true };
     }
+
     return undefined;
   });
   ui.start();
@@ -164,6 +177,7 @@ function kittyControls(frame: string): string[] {
     .slice(1)
     .map((command) => command.split("\x1b\\")[0]?.split(";")[0] ?? "");
 }
+
 /** Independently measure the accent-colored capital letters in the actual placed raster. */
 function inkHeight(image: PhotonImage): number {
   const pixels = image.get_raw_pixels();
@@ -187,15 +201,27 @@ function inkHeight(image: PhotonImage): number {
   return tallest;
 }
 
-function verifyPlacedLabel(variant: RasterPreview, placed: PhotonImage, minimum: number, clipped = false) {
+function verifyPlacedLabel(
+  variant: RasterPreview,
+  placed: PhotonImage,
+  minimum: number,
+  clipped = false,
+) {
   // For a vertically cropped upload, the height of the tile is NOT the
   // height of the diagram. Compare its actual ink to the full-size source
   // reprojected at the observed width; do not mistake cropping for scaling.
-  const fullHeight = Math.floor((placed.get_width() * variant.pixelHeight) / variant.pixelWidth / 20) * 20;
+  const fullHeight =
+    Math.floor((placed.get_width() * variant.pixelHeight) / variant.pixelWidth / 20) * 20;
   const label =
     variant.fontSize *
-    Math.min(placed.get_width() / variant.width, (clipped ? fullHeight : placed.get_height()) / variant.height);
-  assert(label + 0.01 >= minimum, `placed label ${label.toFixed(2)}px below ${minimum.toFixed(2)}px`);
+    Math.min(
+      placed.get_width() / variant.width,
+      (clipped ? fullHeight : placed.get_height()) / variant.height,
+    );
+  assert(
+    label + 0.01 >= minimum,
+    `placed label ${label.toFixed(2)}px below ${minimum.toFixed(2)}px`,
+  );
   const ink = inkHeight(placed);
   // Capital letters occupy about 70% of their em. Verify actual colored pixels
   // independently of SVG metadata, allowing anti-aliasing at their edges.
@@ -217,10 +243,16 @@ function verifyPlacedLabel(variant: RasterPreview, placed: PhotonImage, minimum:
       full.free();
     }
   }
+
   return `label em >= ${label.toFixed(2)}px; measured capital ink ${String(ink)}px${clipped ? " (vertical crop)" : ""}`;
 }
 
-function verifyLabel(variant: RasterPreview, displayWidth: number, displayHeight: number, minimum: number) {
+function verifyLabel(
+  variant: RasterPreview,
+  displayWidth: number,
+  displayHeight: number,
+  minimum: number,
+) {
   const source = PhotonImage.new_from_byteslice(Buffer.from(variant.data, "base64"));
   const actual = resize(source, displayWidth, displayHeight, SamplingFilter.Lanczos3);
   try {
@@ -238,15 +270,25 @@ function zellijRaster(output: Buffer, imageId: string): PhotonImage {
   let chunks: string[] = [];
   for (const command of output.toString("latin1").split("\x1b_G").slice(1)) {
     const end = command.indexOf("\x1b\\");
-    if (end < 0) continue;
+    if (end < 0) {
+      continue;
+    }
+
     const [control = "", payload = ""] = command.slice(0, end).split(";");
     if (control.startsWith("a=t,")) {
       header = control.split(",").includes(`i=${imageId}`) ? control : undefined;
       chunks = [];
     }
-    if (header === undefined) continue;
+
+    if (header === undefined) {
+      continue;
+    }
+
     chunks.push(payload);
-    if (control.split(",").includes("m=1")) continue;
+    if (control.split(",").includes("m=1")) {
+      continue;
+    }
+
     assert(header.includes("f=32,") && header.includes("t=d,"), header);
     const width = Number(/(?:^|,)s=(\d+)/u.exec(header)?.[1]);
     const height = Number(/(?:^|,)v=(\d+)/u.exec(header)?.[1]);
@@ -275,7 +317,9 @@ async function screenshot(
       await screen.feed(raw.subarray(0, start));
       const cursor = screen.cursor;
       await screen.feed(raw.subarray(start));
-      const base = PhotonImage.new_from_byteslice(await screen.png({ cellWidth: 10, cellHeight: 20 }));
+      const base = PhotonImage.new_from_byteslice(
+        await screen.png({ cellWidth: 10, cellHeight: 20 }),
+      );
       const source = PhotonImage.new_from_byteslice(Buffer.from(variant.data, "base64"));
       const tile = crop(
         source,
@@ -314,19 +358,33 @@ async function direct() {
         ratio === undefined ? "" : `[display.mermaid]\nmin_label_cell_ratio = ${String(ratio)}\n`,
       );
       const effective = ratio ?? 0.9;
-      const pty = new NativePty([process.execPath, import.meta.path, "--pane", join(home, "fixture.json")], {
-        columns: 200,
-        rows: 32,
-        env: { ...process.env, STUDIO_CONFIG: config, PI_IMAGE_PROTOCOL: "kitty", TERM: "xterm-256color" },
-      });
+      const pty = new NativePty(
+        [process.execPath, import.meta.path, "--pane", join(home, "fixture.json")],
+        {
+          columns: 200,
+          rows: 32,
+          env: {
+            ...process.env,
+            STUDIO_CONFIG: config,
+            PI_IMAGE_PROTOCOL: "kitty",
+            TERM: "xterm-256color",
+          },
+        },
+      );
       try {
         for (const [index, columns] of [200, 80, 25, 200].entries()) {
           const offset = index === 0 ? 0 : pty.raw.length;
-          if (index !== 0) pty.resize(columns, 32);
+          if (index !== 0) {
+            pty.resize(columns, 32);
+          }
+
           await pty.pump(1200);
           const frame = pty.raw.subarray(offset).toString();
           const output = process.env["MERMAID_VIEWPORT_CAPTURE"];
-          if (output !== undefined) await writeFile(`${output}-${String(effective)}-${String(index)}.ansi`, frame);
+          if (output !== undefined) {
+            await writeFile(`${output}-${String(effective)}-${String(index)}.ansi`, frame);
+          }
+
           const expected = chooseDiagram(variants, {
             widthPx: (columns - 4) * 10,
             heightPx: 26 * 20,
@@ -343,15 +401,22 @@ async function direct() {
             const width = Number(/(?:^|,)c=(\d+)/u.exec(placement)?.[1]);
             const rows = Number(/(?:^|,)r=(\d+)/u.exec(placement)?.[1]);
             const y = Number(/(?:^|,)y=(\d+)/u.exec(placement)?.[1] ?? 0);
-            const h = Number(/(?:^|,)h=(\d+)/u.exec(placement)?.[1] ?? expected.variant.pixelHeight);
-            assert(frame.includes(expected.variant.data.slice(0, 100)), "transmit the chosen orientation");
+            const h = Number(
+              /(?:^|,)h=(\d+)/u.exec(placement)?.[1] ?? expected.variant.pixelHeight,
+            );
+            assert(
+              frame.includes(expected.variant.data.slice(0, 100)),
+              "transmit the chosen orientation",
+            );
             assert.equal(width, expected.columns);
             const measuredHeight = Math.floor((rows * 20 * expected.variant.pixelHeight) / h);
             // Source crop rounding may remove a fraction of a pixel; use the exact
             // observed width and the full-height conservative lower bound.
             const height = Math.min(
               measuredHeight + 1,
-              Math.floor((width * 10 * expected.variant.pixelHeight) / expected.variant.pixelWidth / 20) * 20,
+              Math.floor(
+                (width * 10 * expected.variant.pixelHeight) / expected.variant.pixelWidth / 20,
+              ) * 20,
             );
             console.log(
               `${String(effective)} ratio, ${String(columns)} columns: ${expected.variant.artifact.sourcePath === variants[0]?.artifact.sourcePath ? "TD" : "LR"}, ${verifyLabel(expected.variant, width * 10, height, effective * 20)}`,
@@ -371,10 +436,14 @@ async function direct() {
           } else {
             assert.match(frame, /no readable/u);
             assert(!kittyControls(frame).some((control) => /(?:^|,)c=\d+/u.test(control)));
-            console.log(`${String(effective)} ratio, ${String(columns)} columns: readable-link fallback`);
+            console.log(
+              `${String(effective)} ratio, ${String(columns)} columns: readable-link fallback`,
+            );
             if (columns === 25) {
-              if (output !== undefined && ratio === undefined)
+              if (output !== undefined && ratio === undefined) {
                 await screenshot(pty.raw.subarray(offset), columns, `${output}-25.png`);
+              }
+
               pty.send("p");
               await pty.pump(1200);
               const pan = pty.raw.toString();
@@ -394,19 +463,35 @@ async function direct() {
                 let shape: string | undefined;
                 for (const command of commands) {
                   const end = command.indexOf("\x1b\\");
-                  if (end < 0) continue;
+                  if (end < 0) {
+                    continue;
+                  }
+
                   const [control = "", data = ""] = command.slice(0, end).split(";");
                   if (control.startsWith("a=T,f=100,")) {
                     shape = control;
                     payload = data;
-                  } else if (shape !== undefined && control.startsWith("m=")) payload += data;
-                  if (shape !== undefined && !control.includes("m=1")) break;
+                  } else if (shape !== undefined && control.startsWith("m=")) {
+                    payload += data;
+                  }
+
+                  if (shape !== undefined && !control.includes("m=1")) {
+                    break;
+                  }
                 }
                 assert(shape !== undefined);
                 const tileColumns = Number(/(?:^|,)c=(\d+)/u.exec(shape)?.[1]);
                 const tileRows = Number(/(?:^|,)r=(\d+)/u.exec(shape)?.[1]);
-                await screenshot(raw, columns, `${output}-pan.png`, { data: payload }, tileColumns, tileRows);
+                await screenshot(
+                  raw,
+                  columns,
+                  `${output}-pan.png`,
+                  { data: payload },
+                  tileColumns,
+                  tileRows,
+                );
               }
+
               pty.send("\x1b");
               await pty.pump(500);
               console.log("Panned horizontally at minimum scale and returned to conversation.");
@@ -453,13 +538,18 @@ async function run() {
     );
     try {
       await pty.until("Kitty graphics query", () => pty.output.includes("\x1b_Ga=q,i=31,"));
-      await pty.send("\x1b[4;640;2000t\x1b[6;20;10t\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;OK\x1b\\\x1b[?62;4c");
+      await pty.send(
+        "\x1b[4;640;2000t\x1b[6;20;10t\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;OK\x1b\\\x1b[?62;4c",
+      );
       await pty.until(
         "shell prompt or welcome",
         () => pty.output.includes("preview-ready>") || pty.output.includes("Welcome to Zellij"),
       );
       await pty.pty.pump(500);
-      if (pty.output.includes("Welcome to Zellij")) await pty.send("\x03");
+      if (pty.output.includes("Welcome to Zellij")) {
+        await pty.send("\x03");
+      }
+
       const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
       await pty.send(
         `exec ${quote(process.execPath)} ${quote(import.meta.path)} --pane ${quote(join(home, "fixture.json"))}\r`,
@@ -467,7 +557,10 @@ async function run() {
       const widths = [200, 80, 25, 200];
       for (const [index, columns] of widths.entries()) {
         const offset = index === 0 ? 0 : pty.output.length;
-        if (index !== 0) await pty.resize(columns);
+        if (index !== 0) {
+          await pty.resize(columns);
+        }
+
         const expected = chooseDiagram(variants, {
           widthPx: (columns - 4) * 10,
           heightPx: 25 * 20,
@@ -487,11 +580,21 @@ async function run() {
           assert(imageId !== undefined);
           const actual = zellijRaster(pty.output, imageId);
           try {
-            assert.equal(Number(placement?.[3]), actual.get_width(), "Zellij must not clip the width");
+            assert.equal(
+              Number(placement?.[3]),
+              actual.get_width(),
+              "Zellij must not clip the width",
+            );
             assert.equal(actual.get_width(), expected.columns * 10);
             assert(Number(placement?.[2]) + Number(placement?.[4]) <= actual.get_height());
-            if (expected.fits)
-              assert.equal(Number(placement?.[4]), actual.get_height(), "fitting preview must not be clipped");
+            if (expected.fits) {
+              assert.equal(
+                Number(placement?.[4]),
+                actual.get_height(),
+                "fitting preview must not be clipped",
+              );
+            }
+
             console.log(
               `${String(columns)} columns: live Zellij ${expected.variant.artifact.sourcePath === variants[0]?.artifact.sourcePath ? "TD" : "LR"}; ${verifyPlacedLabel(expected.variant, actual, 18, !expected.fits)}`,
             );
@@ -550,7 +653,12 @@ async function run() {
           });
           assert(full);
           const source = PhotonImage.new_from_byteslice(Buffer.from(variant.data, "base64"));
-          const projected = resize(source, full.columns * 10, full.rows * 20, SamplingFilter.Lanczos3);
+          const projected = resize(
+            source,
+            full.columns * 10,
+            full.rows * 20,
+            SamplingFilter.Lanczos3,
+          );
           try {
             const referenceInk = inkHeight(projected);
             const ink = inkHeight(tile);
@@ -568,13 +676,18 @@ async function run() {
           }
           const dismissOffset = pty.output.length;
           await pty.send("\x1b");
-          await pty.until("returned to transcript", () => pty.output.subarray(dismissOffset).includes("no readable"));
+          await pty.until("returned to transcript", () =>
+            pty.output.subarray(dismissOffset).includes("no readable"),
+          );
           console.log("Live Zellij: horizontal pan and dismissal passed.");
         }
       }
     } finally {
       const output = process.env["MERMAID_VIEWPORT_CAPTURE"];
-      if (output !== undefined) await writeFile(output, pty.output);
+      if (output !== undefined) {
+        await writeFile(output, pty.output);
+      }
+
       await pty.terminate();
     }
   } finally {
@@ -583,6 +696,10 @@ async function run() {
 }
 
 const path = process.argv[3];
-if (process.argv[2] === "--pane" && path !== undefined) await pane(path);
-else if (process.argv[2] === "--direct") await direct();
-else await run();
+if (process.argv[2] === "--pane" && path !== undefined) {
+  await pane(path);
+} else if (process.argv[2] === "--direct") {
+  await direct();
+} else {
+  await run();
+}

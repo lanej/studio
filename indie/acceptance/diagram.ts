@@ -28,9 +28,20 @@ const architecture = {
   systemId: "visibility",
   nodes: [
     { id: "merchant", kind: "person", label: "Merchant", detail: "Checks shipment status." },
-    { id: "visibility", kind: "system", label: "Parcel visibility", detail: "Tracks a parcel across carriers." },
+    {
+      id: "visibility",
+      kind: "system",
+      label: "Parcel visibility",
+      detail: "Tracks a parcel across carriers.",
+    },
     { id: "carrier", kind: "system", label: "Carrier network", detail: "Publishes parcel scans." },
-    { id: "api", kind: "container", label: "Tracking API", technology: "Go", detail: "Serves tracking history." },
+    {
+      id: "api",
+      kind: "container",
+      label: "Tracking API",
+      technology: "Go",
+      detail: "Serves tracking history.",
+    },
     {
       id: "processor",
       kind: "container",
@@ -91,6 +102,7 @@ const messageSchema = z.object({
   details: z.unknown().optional(),
   isError: z.boolean().optional(),
 });
+
 async function readMessages(session: string) {
   return (await readFile(session, "utf8"))
     .trim()
@@ -102,7 +114,11 @@ async function readMessages(session: string) {
 }
 
 function waitForTurn(terminal: PiTerminal, text: string): Promise<void> {
-  return terminal.wait(() => flat(terminal.text()).includes(text), `Missing ${JSON.stringify(text)}`, 30_000);
+  return terminal.wait(
+    () => flat(terminal.text()).includes(text),
+    `Missing ${JSON.stringify(text)}`,
+    30_000,
+  );
 }
 
 async function submit(terminal: PiTerminal, text: string): Promise<void> {
@@ -120,6 +136,7 @@ async function focusProcessor(terminal: PiTerminal): Promise<void> {
       await terminal.contains("Normalizes carrier scans.");
       return;
     }
+
     await terminal.send("\x1b");
     await terminal.contains("↑↓ browse");
     await terminal.send("j");
@@ -153,7 +170,8 @@ async function verifyMermaid(
   assert.deepEqual(await readFile(sourcePath), await readFile(mermaidSource));
   const svg = await readFile(svgPath, "utf8");
   assert(
-    /<svg[\s>]/u.test(svg) && ["Merchant webhook", "Already processed"].every((label) => svg.includes(label)),
+    /<svg[\s>]/u.test(svg) &&
+      ["Merchant webhook", "Already processed"].every((label) => svg.includes(label)),
     svg.slice(0, 500),
   );
   const image = await readFile(pngPath);
@@ -162,20 +180,36 @@ async function verifyMermaid(
   const picture = PhotonImage.new_from_byteslice(image);
   try {
     const pixels = picture.get_raw_pixels();
-    assert.deepEqual(Array.from(pixels.subarray(0, 3)), [13, 21, 19], "Mermaid canvas must use Sage Midnight");
+    assert.deepEqual(
+      Array.from(pixels.subarray(0, 3)),
+      [13, 21, 19],
+      "Mermaid canvas must use Sage Midnight",
+    );
     const roles = [0x17231e, 0xeef1ee, 0xa3b1a7];
     const counts = new Map<number, number>();
     for (let index = 0; index < pixels.length; index += 4) {
-      const packed = ((pixels[index] ?? 0) << 16) + ((pixels[index + 1] ?? 0) << 8) + (pixels[index + 2] ?? 0);
-      if (roles.includes(packed)) counts.set(packed, (counts.get(packed) ?? 0) + 1);
+      const packed =
+        ((pixels[index] ?? 0) << 16) + ((pixels[index + 1] ?? 0) << 8) + (pixels[index + 2] ?? 0);
+      if (roles.includes(packed)) {
+        counts.set(packed, (counts.get(packed) ?? 0) + 1);
+      }
     }
-    for (const color of roles)
-      assert((counts.get(color) ?? 0) > 20, `Missing readable Sage diagram role: #${color.toString(16)}`);
+    for (const color of roles) {
+      assert(
+        (counts.get(color) ?? 0) > 20,
+        `Missing readable Sage diagram role: #${color.toString(16)}`,
+      );
+    }
   } finally {
     picture.free();
   }
-  assert(!svg.includes("drop-shadow( 1px 2px 2px rgba(185,185,185,1))"), "Keep diagram surfaces flat");
-  const inline = Array.isArray(result.content) ? result.content.find((part) => part.type === "image")?.data : undefined;
+  assert(
+    !svg.includes("drop-shadow( 1px 2px 2px rgba(185,185,185,1))"),
+    "Keep diagram surfaces flat",
+  );
+  const inline = Array.isArray(result.content)
+    ? result.content.find((part) => part.type === "image")?.data
+    : undefined;
   assert(inline !== undefined);
   assert.deepEqual(Buffer.from(inline, "base64"), image);
   await terminal.wait(
@@ -185,8 +219,11 @@ async function verifyMermaid(
   if (output !== undefined) {
     await mkdir(output, { recursive: true });
     await writeFile(join(output, "mermaid-kitty.ansi"), terminal.raw);
-    for (const path of paths) await copyFile(path, join(output, `webhook-redelivery${extname(path)}`));
+    for (const path of paths) {
+      await copyFile(path, join(output, `webhook-redelivery${extname(path)}`));
+    }
   }
+
   console.log(
     `Verified SVG, editable source, and ${String(image.length)} PNG bytes in the session and Kitty PTY transport.`,
   );
@@ -205,8 +242,10 @@ const server = Bun.serve({
     const request = completionSchema.parse(await http.json());
     const last = request.messages.at(-1);
     assert(last !== undefined);
-    if (request.messages.some((message) => message.tool_call_id === "webhook"))
+    if (request.messages.some((message) => message.tool_call_id === "webhook")) {
       return complete({ role: "assistant", content: responseText.webhook }, request.model);
+    }
+
     const names = new Set(request.tools?.map((item) => item.function.name));
     if (last.role === "user") {
       const prompt = messageText(last);
@@ -216,12 +255,18 @@ const server = Bun.serve({
           [...names].filter((item) => item.toLowerCase().replace("_", "") === "rendermermaid"),
           [name],
         );
+
         return complete(
-          tool(name, { title: "Webhook redelivery", source: await readFile(mermaidSource, "utf8") }, "webhook"),
+          tool(
+            name,
+            { title: "Webhook redelivery", source: await readFile(mermaidSource, "utf8") },
+            "webhook",
+          ),
           request.model,
           "tool_calls",
         );
       }
+
       const name = request.model === "claude-sonnet-4-6" ? "ShowDiagram" : "show_diagram";
       assert.deepEqual(
         [...names].filter((item) => item.toLowerCase().replace("_", "") === "showdiagram"),
@@ -230,8 +275,15 @@ const server = Bun.serve({
       if (prompt === scopedAccess.title) {
         return complete(tool(name, scopedAccess, "scoped"), request.model, "tool_calls");
       }
-      const call = prompt === overview ? "overview" : prompt === "Let me choose an element." ? "choose" : "dismiss";
+
+      const call =
+        prompt === overview
+          ? "overview"
+          : prompt === "Let me choose an element."
+            ? "choose"
+            : "dismiss";
       assert([overview, "Let me choose an element.", "Ask me again."].includes(prompt), prompt);
+
       return complete(
         tool(
           name,
@@ -244,10 +296,14 @@ const server = Bun.serve({
         "tool_calls",
       );
     }
+
     const call = z.enum(["scoped", "overview", "choose", "dismiss"]).parse(last.tool_call_id);
     assert.equal(last.role, "tool");
     const result = messageText(last);
-    if (call === "choose") assert(result.includes("Event processor") && result.includes("node ID: processor"), result);
+    if (call === "choose") {
+      assert(result.includes("Event processor") && result.includes("node ID: processor"), result);
+    }
+
     return complete({ role: "assistant", content: responseText[call] }, request.model);
   },
 });
@@ -280,7 +336,10 @@ try {
   const session = join(home, "conversation.jsonl");
   if (mermaid === true) {
     const mmdc = Bun.which("mmdc");
-    assert(mmdc !== null, "--mermaid requires Mermaid CLI (mmdc) on PATH and a working Chromium installation");
+    assert(
+      mmdc !== null,
+      "--mermaid requires Mermaid CLI (mmdc) on PATH and a working Chromium installation",
+    );
     const executable = join(home, "fixture-mermaid-renderer");
     const receipt = join(home, "renderer-receipt");
     await writeFile(
@@ -309,12 +368,21 @@ try {
       `http://127.0.0.1:${String(server.port)}`,
       crypto.randomUUID(),
     );
-    const sidebar = new PiTerminal({ ...terminalOptions, session: sidebarSession, columns: 128, rows: 38 });
+    const sidebar = new PiTerminal({
+      ...terminalOptions,
+      session: sidebarSession,
+      columns: 128,
+      rows: 38,
+    });
     try {
       await sidebar.contains(initialPrompt);
       await sidebar.waitForRail();
       await verifyMermaid(sidebar, sidebarSession, state, undefined);
-      assert.match(await readFile(receipt, "utf8"), /^rendered$/mu, "Studio did not invoke the configured renderer");
+      assert.match(
+        await readFile(receipt, "utf8"),
+        /^rendered$/mu,
+        "Studio did not invoke the configured renderer",
+      );
       await sidebar.wait(
         () =>
           sidebar.screen.display.some((line) =>
@@ -327,10 +395,16 @@ try {
     }
   }
 
-  const terminal = new PiTerminal({ ...terminalOptions, session, columns: 100, rows: mermaid === true ? 36 : 20 });
+  const terminal = new PiTerminal({
+    ...terminalOptions,
+    session,
+    columns: 100,
+    rows: mermaid === true ? 36 : 20,
+  });
   try {
     await terminal.wait(
-      () => terminal.screen.display.some((line) => line.includes("~/project") && line.includes("tiny")),
+      () =>
+        terminal.screen.display.some((line) => line.includes("~/project") && line.includes("tiny")),
       "Studio lead did not initialize",
       30_000,
     );
@@ -361,6 +435,7 @@ try {
           } else {
             assert.match(graph, /▶┃ Status service ┃/u);
           }
+
           const frame = terminal.findAttachedFrame(scopedAccess.title);
           assert(frame);
           await terminal.capture(view === "Containers" ? "scoped-containers" : "scoped-context", {
@@ -379,7 +454,9 @@ try {
       await terminal.send("v");
       await terminal.inspectorContains("v list");
       await terminal.send("\r");
-      await terminal.inspectorContains("← Provisioner · Configures grants · Service configuration provider");
+      await terminal.inspectorContains(
+        "← Provisioner · Configures grants · Service configuration provider",
+      );
       await terminal.inspectorContains(
         "← Identity proxy · Supplies the signed identity used to check application grants · Signed identity assertion",
       );
@@ -397,9 +474,13 @@ try {
         "Carrier network",
         "Looks up shipments",
         "Fetches scans",
-      ])
+      ]) {
         await terminal.contains(text);
-      assert(!terminal.text().includes("PostgreSQL") && !terminal.text().includes("HTTPS"), terminal.text());
+      }
+      assert(
+        !terminal.text().includes("PostgreSQL") && !terminal.text().includes("HTTPS"),
+        terminal.text(),
+      );
       await terminal.capture("diagram-context");
       await terminal.resize(110, 34);
       await terminal.send("/diagram\r");
@@ -450,7 +531,9 @@ try {
     const calls = new Map(
       messages.flatMap((message) =>
         message.role === "assistant" && Array.isArray(message.content)
-          ? message.content.filter((item) => item.type === "toolCall").map((item) => [item.id, item.name] as const)
+          ? message.content
+              .filter((item) => item.type === "toolCall")
+              .map((item) => [item.id, item.name] as const)
           : [],
       ),
     );
@@ -463,7 +546,9 @@ try {
           (message) =>
             [
               message.toolCallId,
-              z.object({ status: z.string(), nodeId: z.string().optional() }).parse(message.details),
+              z
+                .object({ status: z.string(), nodeId: z.string().optional() })
+                .parse(message.details),
             ] as const,
         ),
     );
@@ -476,6 +561,7 @@ try {
       await restored.send("/reload\r");
       await restored.wait(() => {
         const screen = flat(restored.text());
+
         return (
           restored.raw.subarray(offset).includes("Reloading keybindings") &&
           !screen.includes("Reloading keybindings") &&
@@ -487,7 +573,9 @@ try {
     try {
       await waitForTurn(restored, responseText.dismiss);
       await restored.send("/diagram\r");
-      for (const text of ["Enter details", "▸ Containers", "Tracking API", "Scan store"]) await restored.contains(text);
+      for (const text of ["Enter details", "▸ Containers", "Tracking API", "Scan store"]) {
+        await restored.contains(text);
+      }
       await restored.send("\t");
       await restored.contains("▸ System context");
       await restored.send("\t");
@@ -526,7 +614,10 @@ try {
       generated = themeFile.replace(/\.json$/u, "");
       await restored.capture("diagram-toml-theme");
       await restored.send("\x1b");
-      await restored.wait(() => !restored.text().includes("z zoom"), "Remapped inspector did not close");
+      await restored.wait(
+        () => !restored.text().includes("z zoom"),
+        "Remapped inspector did not close",
+      );
       await writeFile(config, directDiagram);
       await reload();
       const restoredOffset = restored.raw.length;
@@ -558,7 +649,12 @@ try {
         return cell.data === " " && cell.bg === "default" && !cell.reverse;
       });
       assert(row >= 0, "Expected a blank cell with the terminal’s default background");
-      const png = await screen.png({ firstRow: row, lastRow: row + 1, firstColumn: column, lastColumn: column + 1 });
+      const png = await screen.png({
+        firstRow: row,
+        lastRow: row + 1,
+        firstColumn: column,
+        lastColumn: column + 1,
+      });
       const image = PhotonImage.new_from_byteslice(png);
       try {
         assert.deepEqual(
@@ -573,7 +669,9 @@ try {
     } finally {
       await saved.close();
     }
-    console.log("Native C4 context and container views, local zoom, selection, dismissal, and replay passed.");
+    console.log(
+      "Native C4 context and container views, local zoom, selection, dismissal, and replay passed.",
+    );
   }
 } finally {
   await server.stop(true);

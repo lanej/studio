@@ -12,7 +12,10 @@ import { InputSchema, inputLimit, outputLimit, instructions } from "./contracts.
 let started = false;
 process.on("disconnect", () => process.exit(1));
 process.on("message", (message: unknown) => {
-  if (started) return;
+  if (started) {
+    return;
+  }
+
   started = true;
   run(message).catch(() => {
     process.send?.({ type: "failure" }, () => process.exit(1));
@@ -28,11 +31,16 @@ async function run(message: unknown): Promise<void> {
     typeof message.model !== "string" ||
     !Check(InputSchema, message.input) ||
     Buffer.byteLength(JSON.stringify(message.input)) > inputLimit
-  )
+  ) {
     throw new Error("Invalid assessment input");
+  }
+
   const { runtime } = await createWorkerRuntime();
   const model = runtime.getModel("openai-codex", message.model);
-  if (!model) throw new Error("Assessment model unavailable");
+  if (!model) {
+    throw new Error("Assessment model unavailable");
+  }
+
   const settings = SettingsManager.inMemory({
     retry: { enabled: false },
     compaction: { enabled: false },
@@ -63,9 +71,14 @@ async function run(message: unknown): Promise<void> {
   session.subscribe((event) => {
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
       outputBytes += Buffer.byteLength(event.assistantMessageEvent.delta);
-      if (outputBytes > outputLimit) process.exit(1);
+      if (outputBytes > outputLimit) {
+        process.exit(1);
+      }
     }
-    if ((event.type === "turn_start" && ++turns > 1) || event.type === "tool_execution_start") process.exit(1);
+
+    if ((event.type === "turn_start" && ++turns > 1) || event.type === "tool_execution_start") {
+      process.exit(1);
+    }
   });
   try {
     await session.prompt(JSON.stringify(message.input));
@@ -75,10 +88,15 @@ async function run(message: unknown): Promise<void> {
       last.stopReason === "error" ||
       last.stopReason === "aborted" ||
       last.stopReason === "length"
-    )
+    ) {
       throw new Error("Assessment did not complete");
+    }
+
     const output = session.getLastAssistantText() ?? "";
-    if (Buffer.byteLength(output) > outputLimit) throw new Error("Oversized assessment output");
+    if (Buffer.byteLength(output) > outputLimit) {
+      throw new Error("Oversized assessment output");
+    }
+
     process.send?.({ type: "done", output }, () => process.exit(0));
   } finally {
     session.dispose();

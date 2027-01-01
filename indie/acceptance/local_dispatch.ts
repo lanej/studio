@@ -21,7 +21,8 @@ import type { ZellijTerminal } from "./zellij-terminal.ts";
 const guidance = "Use the agreed marker. Keep all changes inside your owned path.";
 const question = "Should the second worker consume the first worker's marker?";
 const wait = "Wait for first.txt";
-const staleBreakdown = "Update the work breakdown against the current frozen specification before approval";
+const staleBreakdown =
+  "Update the work breakdown against the current frozen specification before approval";
 const normalize = (text: string) => text.replace(/\s+/gu, " ");
 const coverage: Record<string, string> = {
   "problem-first": "Two workers must agree which marker is authoritative.",
@@ -51,10 +52,15 @@ function dispatchSpec(resolved: boolean, ordered = false) {
     pending.set("interpretation", "D1 still allows two sources for the second worker's marker.");
     pending.set("parsimony", "The need for a predecessor edge depends on D1.");
   }
+
   if (!ordered) {
-    pending.set("execution-readiness", "The second worker's start rule still needs a verified dependency.");
+    pending.set(
+      "execution-readiness",
+      "The second worker's start rule still needs a verified dependency.",
+    );
     pending.set("harmony", "The proposed dependency must be reconciled with D1.");
   }
+
   return {
     objective: "Verify the interactive marker handoff.",
     scope: ["The three named marker files in disposable worktrees"],
@@ -128,7 +134,11 @@ function dispatchPlan(ordered: boolean) {
         check: ["/usr/bin/test", "-f", "third.txt"],
         hold: true,
       },
-    ].map((task) => ({ ...task, requirements: ["R1"], assignment: { capability: "standard", reasoning: "off" } })),
+    ].map((task) => ({
+      ...task,
+      requirements: ["R1"],
+      assignment: { capability: "standard", reasoning: "off" },
+    })),
   };
 }
 
@@ -138,7 +148,10 @@ function discoveryResponse(request: CompletionRequest): Delta {
   const last = reading === undefined ? messages.at(-1) : messages.at(-3);
   assert.ok(last);
   const revise = (id: string, name: string, draft: object) => {
-    if (reading === undefined) return toolDelta(`read-${id}`, READ_TOOL, {});
+    if (reading === undefined) {
+      return toolDelta(`read-${id}`, READ_TOOL, {});
+    }
+
     const kind = name === "draft_plan" ? "plan" : "specification";
     const revision = documentRevision(reading, kind);
     assert.ok(revision !== undefined, `Missing ${kind} revision: ${reading}`);
@@ -146,29 +159,44 @@ function discoveryResponse(request: CompletionRequest): Delta {
   };
   if (last.role === "user") {
     const prompt = messageText(last);
-    if (prompt.startsWith("Begin Morris discovery"))
+    if (prompt.startsWith("Begin Morris discovery")) {
       return toolDelta("open-spec", "draft_specification", dispatchSpec(false));
-    if (prompt.startsWith("The operator froze")) return textDelta("Reviewing the frozen plan.");
+    }
+
+    if (prompt.startsWith("The operator froze")) {
+      return textDelta("Reviewing the frozen plan.");
+    }
+
     assert.ok(prompt.includes(staleBreakdown), prompt);
     if (prompt.startsWith(continueDiscovery)) {
-      assert.equal(messages.filter((message) => messageText(message).startsWith(continueDiscovery)).length, 1);
+      assert.equal(
+        messages.filter((message) => messageText(message).startsWith(continueDiscovery)).length,
+        1,
+      );
       return textDelta("The automatic retry left the plan unchanged.");
     }
+
     assert.ok(prompt.startsWith("Resume Morris discovery for the frozen specification."), prompt);
     return revise("relink-frozen-plan", "draft_plan", dispatchPlan(true));
   }
+
   assert.equal(last.role, "tool");
   const result = messageText(last);
   if (last.tool_call_id === "ask-dependency") {
     assert.ok(result.includes(wait), result);
     return revise("resolved-spec", "draft_specification", dispatchSpec(true));
   }
+
   if (last.tool_call_id === "assess-updated-plan") {
     assert.match(result, /Properties satisfied/u);
     return textDelta("The dependency is recorded in the plan.");
   }
+
   assert.match(result, /Draft saved/u);
-  if (last.tool_call_id === undefined) throw new Error(`Unexpected fixture tool receipt: ${JSON.stringify(last)}`);
+  if (last.tool_call_id === undefined) {
+    throw new Error(`Unexpected fixture tool receipt: ${JSON.stringify(last)}`);
+  }
+
   switch (last.tool_call_id) {
     case "open-spec":
       return toolDelta("provisional-plan", "draft_plan", dispatchPlan(false));
@@ -220,11 +248,15 @@ export class DispatchProvider {
       names.has("draft_plan") ||
       (names.size === 0 &&
         last?.role === "user" &&
-        ["The operator froze", continueDiscovery, "Resume Morris discovery for the frozen specification."].some(
-          (prefix) => messageText(last).startsWith(prefix),
-        ))
-    )
+        [
+          "The operator froze",
+          continueDiscovery,
+          "Resume Morris discovery for the frozen specification.",
+        ].some((prefix) => messageText(last).startsWith(prefix)))
+    ) {
       return discoveryResponse(request);
+    }
+
     assert.ok(
       ["bash", "powershell", "subagent", "task_submit_result"].every((name) => !names.has(name)),
       [...names].join(", "),
@@ -237,32 +269,43 @@ export class DispatchProvider {
         await this.releaseReviewer.wait(60000, "Fixture did not release reviewer");
         return toolDelta("read-revision", "read", { path: "first.txt" });
       }
+
       if (tools.length === 1) {
         assert.match(tools[0] ?? "", /accepted marker/u);
+
         return toolDelta("record-cold-read", "review_context", {
           behavior: "The first line of first.txt contains the marker.",
           changeSite: "Change the first line of first.txt and keep it newline-terminated.",
         });
       }
+
       return textDelta('{"approved":true,"summary":"Verified marker at first.txt:1"}');
     }
+
     assert.ok(["write", "edit", "read"].every((name) => names.has(name)));
     if (prompt.includes("Consume accepted marker")) {
       this.second.open();
       await this.releaseSecond.wait(60000, "Fixture did not release second worker");
       return textDelta('{"summary":"Worker should exit before this response"}');
     }
+
     assert.match(prompt, /Write accepted marker/u);
     if (tools.length === 0) {
       this.first.open();
       await this.releaseFirst.wait(60000, "Fixture did not release first worker");
       return toolDelta("try-outside-scope", "write", { path: "outside.txt", content: "refused" });
     }
+
     assert.equal(users.filter((message) => message === guidance).length, 1);
     if (tools.length === 1) {
       assert.match(tools[0] ?? "", /outside the accepted ownership scope/u);
-      return toolDelta("write-accepted", "write", { path: "first.txt", content: "accepted marker\n" });
+
+      return toolDelta("write-accepted", "write", {
+        path: "first.txt",
+        content: "accepted marker\n",
+      });
     }
+
     return textDelta('{"summary":"Wrote the accepted marker at first.txt:1"}');
   }
 }
@@ -325,7 +368,10 @@ export async function exerciseInteractiveDispatch(
       },
     ],
   };
-  if (supervision) config.integrations.zellij.enabled = false;
+  if (supervision) {
+    config.integrations.zellij.enabled = false;
+  }
+
   const configure = () => saveJson(fixture.configuration, config);
   await configure();
   const settings = join(fixture.agent, "settings.json");
@@ -338,7 +384,9 @@ export async function exerciseInteractiveDispatch(
   await fixture.execute([bd, "--sandbox", "-C", repository, "context", "--json"]);
 
   const state = async () =>
-    supervisorStatus.parse(JSON.parse((await fixture.execute([fixture.driver, "runtime", "status", "--json"])).stdout));
+    supervisorStatus.parse(
+      JSON.parse((await fixture.execute([fixture.driver, "runtime", "status", "--json"])).stdout),
+    );
   const typeLine = async (text: string) => {
     await terminal.send(lead, text);
     await terminal.keys(lead, 13);
@@ -346,17 +394,27 @@ export async function exerciseInteractiveDispatch(
   const capture = async (pane = lead) => await terminal.capture(pane, { full: true });
   const frame = async (name: string) => {
     await writeFile(join(fixture.artifacts, `${name}.txt`), await terminal.capture(lead));
-    await writeFile(join(fixture.artifacts, `${name}.ansi`), await terminal.capture(lead, { ansi: true }));
+    await writeFile(
+      join(fixture.artifacts, `${name}.ansi`),
+      await terminal.capture(lead, { ansi: true }),
+    );
   };
   const liveWait = async <T>(description: string, predicate: () => T | Promise<T>) =>
     await terminal.until(description, predicate, 110_000);
   const confirmReview = async (action: string, captureName?: string, confirm = true) => {
     for (let count = 0; count < 20; count += 1) {
       if ((await terminal.capture(lead)).includes(`Enter ${action}`)) {
-        if (captureName !== undefined) await frame(captureName);
-        if (confirm) await terminal.keys(lead, 13);
+        if (captureName !== undefined) {
+          await frame(captureName);
+        }
+
+        if (confirm) {
+          await terminal.keys(lead, 13);
+        }
+
         return;
       }
+
       await terminal.keys(lead, 13);
       await terminal.pty.pty.pump(150);
     }
@@ -423,11 +481,18 @@ export async function exerciseInteractiveDispatch(
         );
         await frame("01-socrates-decision");
         const prompt = discovery().specification?.exchange?.prompt;
-        assert.ok(prompt?.recommendation && prompt.options.every(({ tradeoffs }) => tradeoffs !== undefined));
+        assert.ok(
+          prompt?.recommendation &&
+            prompt.options.every(({ tradeoffs }) => tradeoffs !== undefined),
+        );
         assert.deepEqual(await issues(), [], "Beads changed while the decision was open");
-        const recommended = prompt.options.findIndex(({ label }) => label === prompt.recommendation?.option);
+        const recommended = prompt.options.findIndex(
+          ({ label }) => label === prompt.recommendation?.option,
+        );
         assert.ok(recommended >= 0, "The recommendation must name a listed option");
-        for (let count = 0; count < recommended; count += 1) await terminal.keys(lead, 106);
+        for (let count = 0; count < recommended; count += 1) {
+          await terminal.keys(lead, 106);
+        }
         await frame("02-model-recommendation");
         await terminal.keys(lead, 13);
         await liveWait("review of the execution plan", async () =>
@@ -435,7 +500,9 @@ export async function exerciseInteractiveDispatch(
         );
         assert.deepEqual(await issues(), [], "Beads changed before the operator approved the plan");
         const proposal = discovery();
-        const tasks = new Map(proposal.leadPlan.draft?.tasks.map((task) => [JSON.stringify(task.check), task]));
+        const tasks = new Map(
+          proposal.leadPlan.draft?.tasks.map((task) => [JSON.stringify(task.check), task]),
+        );
         const alpha = tasks.get(JSON.stringify(["/usr/bin/grep", "-qx", "alpha", "one.txt"]));
         const beta = tasks.get(JSON.stringify(["/usr/bin/grep", "-qx", "beta", "two.txt"]));
         assert.equal(tasks.size, 2);
@@ -450,24 +517,36 @@ export async function exerciseInteractiveDispatch(
         );
         const overview = normalize(await terminal.capture(lead));
         assert.ok(overview.includes(`After ${alpha.title}`), overview);
-        for (const task of [alpha, beta])
-          for (const id of task.requirements)
+        for (const task of [alpha, beta]) {
+          for (const id of task.requirements) {
             assert.ok(overview.includes(`${id} ${String(requirements.get(id))}`), overview);
+          }
+        }
         await frame("03-reviewed-graph");
         await confirmReview("to review specification");
-        await liveWait("the specification tab", async () => (await terminal.capture(lead)).includes("▸ Specification"));
+        await liveWait("the specification tab", async () =>
+          (await terminal.capture(lead)).includes("▸ Specification"),
+        );
         await frame("04-reviewed-specification");
         await confirmReview("to review bead details");
-        await liveWait("the bead details tab", async () => (await terminal.capture(lead)).includes("▸ Bead details"));
+        await liveWait("the bead details tab", async () =>
+          (await terminal.capture(lead)).includes("▸ Bead details"),
+        );
         await frame("05-reviewed-bead-details");
         await confirmReview("to approve and queue work", "06-plan-approval", false);
         assert.deepEqual(await issues(), [], "Review navigation queued beads before approval");
         await terminal.keys(lead, 13);
-        await terminal.until("confirmed handoff", () => discovery().handoff?.phase === HandoffPhase.Complete);
+        await terminal.until(
+          "confirmed handoff",
+          () => discovery().handoff?.phase === HandoffPhase.Complete,
+        );
         const approvedGraph = discovery().graph;
         assert.ok(approvedGraph?.["root"] !== undefined);
         assert.equal(Object.keys(approvedGraph).length, 3);
-        assert.deepEqual(new Set((await issues()).map(({ id }) => id)), new Set(Object.values(approvedGraph)));
+        assert.deepEqual(
+          new Set((await issues()).map(({ id }) => id)),
+          new Set(Object.values(approvedGraph)),
+        );
         await frame("07-confirmed-handoff");
         report.interactive_dispatch = { approvedGraph, handoff: "confirmed" };
         await typeLine("/goal");
@@ -478,16 +557,22 @@ export async function exerciseInteractiveDispatch(
         await frame("08-supervising");
         await liveWait(
           "automatic supervision turn",
-          () => discovery().handoff?.supervision?.dispatched.filter((item) => item === "approved").length === 1,
+          () =>
+            discovery().handoff?.supervision?.dispatched.filter((item) => item === "approved")
+              .length === 1,
         );
-        const ids = new Set(Object.values(approvedGraph).filter((id) => id !== approvedGraph["root"]));
+        const ids = new Set(
+          Object.values(approvedGraph).filter((id) => id !== approvedGraph["root"]),
+        );
         const attempts = await liveWait("both runtime attempts complete", async () => {
           const selected = new Map(
             (await state()).attempts.flatMap((attempt) =>
               attempt.bead && ids.has(attempt.bead.id) ? [[attempt.bead.id, attempt] as const] : [],
             ),
           );
-          return selected.size === ids.size && [...selected.values()].every(({ phase }) => phase === "complete")
+
+          return selected.size === ids.size &&
+            [...selected.values()].every(({ phase }) => phase === "complete")
             ? selected
             : undefined;
         });
@@ -501,7 +586,8 @@ export async function exerciseInteractiveDispatch(
           );
           const [, , expected, file] = attempt.check;
           assert.equal(
-            (await fixture.execute(["git", "show", `${attempt.integration}:${String(file)}`])).stdout,
+            (await fixture.execute(["git", "show", `${attempt.integration}:${String(file)}`]))
+              .stdout,
             `${String(expected)}\n`,
           );
         }
@@ -512,19 +598,31 @@ export async function exerciseInteractiveDispatch(
         const betaHead = attempts.get(betaId)?.integration;
         assert.ok(typeof alphaHead === "string" && typeof betaHead === "string");
         await fixture.execute(["git", "merge-base", "--is-ancestor", alphaHead, betaHead]);
-        assert.equal((await fixture.execute(["git", "show", `${betaHead}:one.txt`])).stdout, "alpha\n");
-        for (const id of ids) assert.deepEqual(await get(`issues/${id}`, issue), { id, status: "closed" });
+        assert.equal(
+          (await fixture.execute(["git", "show", `${betaHead}:one.txt`])).stdout,
+          "alpha\n",
+        );
+        for (const id of ids) {
+          assert.deepEqual(await get(`issues/${id}`, issue), { id, status: "closed" });
+        }
         await liveWait("the lead receives verified completion with the monitor open", async () =>
           (await capture()).includes("Studio supervision · Complete"),
         );
         await liveWait("completed goal status", async () => {
           const screen = await terminal.capture(lead);
-          return ["Supervision goal · Complete", "2/2 verified", "Reviewed and integrated", "Root bead"].every((text) =>
-            screen.includes(text),
-          );
+
+          return [
+            "Supervision goal · Complete",
+            "2/2 verified",
+            "Reviewed and integrated",
+            "Root bead",
+          ].every((text) => screen.includes(text));
         });
         const screen = await terminal.capture(lead);
-        assert.ok(screen.includes(alphaHead.slice(0, 8)) && screen.includes(betaHead.slice(0, 8)), screen);
+        assert.ok(
+          screen.includes(alphaHead.slice(0, 8)) && screen.includes(betaHead.slice(0, 8)),
+          screen,
+        );
         await frame("09-complete");
         Object.assign(report.interactive_dispatch, {
           completedBeads: [...ids].sort(),
@@ -545,7 +643,9 @@ export async function exerciseInteractiveDispatch(
         );
         assert.deepEqual(provisional.leadPlan.draft?.tasks[1]?.blockedBy, []);
         assert.deepEqual(draft.deliveryPolicy, { decisionId: "D2", pullRequests: "none" });
-        assert.ok(provisional.leadPlan.draft.tasks.every(({ delivery }) => delivery === TaskDelivery.Local));
+        assert.ok(
+          provisional.leadPlan.draft.tasks.every(({ delivery }) => delivery === TaskDelivery.Local),
+        );
         assert.deepEqual(await issues(), []);
         config.integrations.worktrees.enabled = false;
         await configure();
@@ -561,14 +661,20 @@ export async function exerciseInteractiveDispatch(
         await configure();
         const db = new Database(path);
         try {
-          db.run("UPDATE discoveries SET record = json_set(record, '$.planSpecificationRevision', 'fixture-stale')");
+          db.run(
+            "UPDATE discoveries SET record = json_set(record, '$.planSpecificationRevision', 'fixture-stale')",
+          );
         } finally {
           db.close();
         }
         await confirmReview("freeze spec");
         await terminal.until("one automatic retry reports the retained blocker", async () => {
           const screen = normalize(await capture());
-          return screen.includes("The automatic retry left the plan unchanged.") && screen.includes(staleBreakdown);
+
+          return (
+            screen.includes("The automatic retry left the plan unchanged.") &&
+            screen.includes(staleBreakdown)
+          );
         });
         assert.equal(discovery().planSpecificationRevision, "fixture-stale");
         assert.deepEqual(await issues(), []);
@@ -578,8 +684,9 @@ export async function exerciseInteractiveDispatch(
           return revision !== undefined && revision !== "fixture-stale";
         });
         assert.equal(discovery().specification?.status, "frozen");
-        await terminal.until("automatic review displays detached worker session placement", async () =>
-          normalize(await capture()).includes("Studio-owned Zellij worker session"),
+        await terminal.until(
+          "automatic review displays detached worker session placement",
+          async () => normalize(await capture()).includes("Studio-owned Zellij worker session"),
         );
         await writeFile(
           join(fixture.artifacts, "interactive-approval.ansi"),
@@ -614,8 +721,9 @@ export async function exerciseInteractiveDispatch(
     } catch (error) {
       failure = error;
       try {
-        for (const { id } of await terminal.terminals())
+        for (const { id } of await terminal.terminals()) {
           await writeFile(join(fixture.artifacts, `pane-${String(id)}.txt`), await capture(id));
+        }
         await saveJson(join(fixture.artifacts, "runtime-status.json"), await state());
       } catch (captureError) {
         console.error("Could not collect interactive dispatch failure evidence", captureError);
@@ -623,7 +731,10 @@ export async function exerciseInteractiveDispatch(
     } finally {
       provider.release();
       try {
-        if (supervisor.exitCode === null) supervisor.kill("SIGTERM");
+        if (supervisor.exitCode === null) {
+          supervisor.kill("SIGTERM");
+        }
+
         const waitForExit = async (ms: number) => {
           let timer: ReturnType<typeof setTimeout> | undefined;
           try {
@@ -645,12 +756,18 @@ export async function exerciseInteractiveDispatch(
         }
       } catch (error) {
         fixture.cleanupUncertain = true;
-        if (failure === undefined) failure = error;
-        else console.error("Could not stop the owned fixture supervisor", error);
+        if (failure === undefined) {
+          failure = error;
+        } else {
+          console.error("Could not stop the owned fixture supervisor", error);
+        }
       }
     }
-    if (failure !== undefined)
-      throw failure instanceof Error ? failure : new Error("Native acceptance failed", { cause: failure });
+    if (failure !== undefined) {
+      throw failure instanceof Error
+        ? failure
+        : new Error("Native acceptance failed", { cause: failure });
+    }
   } finally {
     await log.close();
   }

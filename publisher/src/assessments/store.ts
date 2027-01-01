@@ -14,8 +14,11 @@ export class AssessmentStore {
   }
 
   recoverInterrupted(): void {
-    for (const item of this.list())
-      if (item.state === "running") this.save({ ...item, state: "interrupted", updatedAt: this.now() });
+    for (const item of this.list()) {
+      if (item.state === "running") {
+        this.save({ ...item, state: "interrupted", updatedAt: this.now() });
+      }
+    }
   }
 
   list(): Assessment[] {
@@ -42,13 +45,18 @@ export class AssessmentStore {
         items.map((item) => item.id),
       );
     const item = items.find((item) => item.id === full);
-    if (!item) throw new Error("Assessment not found");
+    if (!item) {
+      throw new Error("Assessment not found");
+    }
+
     return item;
   }
 
   latest(actionId: string): Assessment | undefined {
     const row = this.db
-      .prepare("SELECT data FROM evidence_assessments WHERE action_id=? ORDER BY rowid DESC LIMIT 1")
+      .prepare(
+        "SELECT data FROM evidence_assessments WHERE action_id=? ORDER BY rowid DESC LIMIT 1",
+      )
       .get(actionId);
     return !row ? undefined : assessment(JSON.parse(String(row["data"])));
   }
@@ -59,7 +67,10 @@ export class AssessmentStore {
         "SELECT data FROM evidence_assessments WHERE action_id=? AND json_extract(data,'$.state')!='superseded' AND json_extract(data,'$.input.sourceKey')=? AND json_extract(data,'$.input.headSha')=? AND COALESCE(json_extract(data,'$.input.epoch'),-1)=? ORDER BY rowid DESC LIMIT 1",
       )
       .get(input.actionId, input.sourceKey, input.headSha, input.epoch ?? -1);
-    if (row) return assessment(JSON.parse(String(row["data"])));
+    if (row) {
+      return assessment(JSON.parse(String(row["data"])));
+    }
+
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify({
@@ -107,8 +118,10 @@ export class AssessmentStore {
 
   retry(id: string): Assessment {
     const item = this.get(id);
-    if (item.state !== "failed" && item.state !== "interrupted")
+    if (item.state !== "failed" && item.state !== "interrupted") {
       throw new Error("Only failed or interrupted assessments can be retried");
+    }
+
     const next: Assessment = {
       ...item,
       state: "pending",

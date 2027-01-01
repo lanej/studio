@@ -24,7 +24,10 @@ const input: ObservationInput = {
 
 async function until(check: () => boolean): Promise<void> {
   for (let i = 0; i < 100; i++) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
+
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   assert.fail("Inbox work did not finish");
@@ -59,10 +62,12 @@ test("immutable inbox survives restart, reconciles before replay and requires a 
         loseResponse = false;
         return Promise.reject(new DeliveryError("Lost response", true));
       }
+
       return Promise.resolve({ queueId: "admitted" });
     },
     find: () => {
       lookups++;
+
       return failLookup
         ? Promise.reject(new Error("lookup offline"))
         : Promise.resolve({ found: visible, queueId: "admitted" });
@@ -114,7 +119,10 @@ test("immutable inbox survives restart, reconciles before replay and requires a 
     await until(() => sent.length === 2);
     assert.deepEqual(sent[0], sent[1]);
     assert.equal(store.tracking.inbox.list(pr.ownerAgentId).messages.length, 1);
-    assert.throws(() => store.tracking.acknowledgeMessage(delivery.id, "other-agent"), /another agent/);
+    assert.throws(
+      () => store.tracking.acknowledgeMessage(delivery.id, "other-agent"),
+      /another agent/,
+    );
     store.tracking.progress(delivery.actionId, pr.ownerAgentId, false);
     assert.equal(store.tracking.inbox.get(delivery.id)?.acknowledgedAt, undefined);
     const receipt = store.tracking.acknowledgeMessage(delivery.id, pr.ownerAgentId);
@@ -129,9 +137,18 @@ test("immutable inbox survives restart, reconciles before replay and requires a 
     assert.equal(store.tracking.inbox.list(pr.ownerAgentId, 0, true).messages.length, 1);
     const db = new DatabaseSync(join(directory, "jobs.sqlite"));
     try {
-      assert.throws(() => db.prepare("UPDATE delivery_messages SET body='rewritten'").run(), /immutable/);
-      assert.throws(() => db.prepare("UPDATE delivery_messages SET acknowledged_at_ms=NULL").run(), /immutable/);
-      assert.throws(() => db.prepare("UPDATE deliveries SET recipient_agent_id='other'").run(), /immutable/);
+      assert.throws(
+        () => db.prepare("UPDATE delivery_messages SET body='rewritten'").run(),
+        /immutable/,
+      );
+      assert.throws(
+        () => db.prepare("UPDATE delivery_messages SET acknowledged_at_ms=NULL").run(),
+        /immutable/,
+      );
+      assert.throws(
+        () => db.prepare("UPDATE deliveries SET recipient_agent_id='other'").run(),
+        /immutable/,
+      );
     } finally {
       db.close();
     }
@@ -178,7 +195,10 @@ test("typed inbox and CLI expose immutable payloads, page by recipient and recor
     assert(message !== undefined);
     assert(!message.body.includes(message.id));
     assert.equal(message.body.split("\n").length, 1);
-    assert.equal((await client.getAction({ id: shortId(message.actionId) })).action?.id, message.actionId);
+    assert.equal(
+      (await client.getAction({ id: shortId(message.actionId) })).action?.id,
+      message.actionId,
+    );
     assert.equal(message.applicable, true);
     assert.equal(page.hasMore, false);
     assert.equal(
@@ -229,7 +249,10 @@ test("typed inbox and CLI expose immutable payloads, page by recipient and recor
       (delivery) => delivery.id === message.id,
     );
     assert.equal(delivered?.acknowledgedAtMs, received.acknowledgedAtMs);
-    assert.equal(coordinator.store.tracking.action(message.actionId).progress.state, ActionState.Open);
+    assert.equal(
+      coordinator.store.tracking.action(message.actionId).progress.state,
+      ActionState.Open,
+    );
     const cli = Bun.spawn(
       [
         process.execPath,
@@ -330,6 +353,7 @@ test("receipt arriving during send retains both acknowledged receipt and complet
       prepare: () => Promise.resolve({ busy: false }),
       send: () => {
         sends++;
+
         return new Promise((resolve) => {
           finish = resolve;
         });
@@ -380,9 +404,14 @@ test("inbox pagination never treats its cursor as receipt and migration retains 
       at: 1000,
       url: pr.url,
     }));
-    store.tracking.observe(pr.id, { ...input, checks: { state: "complete", value: checks } }, config);
-    for (const delivery of store.tracking.deliveries())
+    store.tracking.observe(
+      pr.id,
+      { ...input, checks: { state: "complete", value: checks } },
+      config,
+    );
+    for (const delivery of store.tracking.deliveries()) {
       store.tracking.inbox.record(delivery.id, `Frozen ${delivery.id}`);
+    }
     const first = store.tracking.inbox.list(pr.ownerAgentId);
     assert.equal(first.messages.length, 200);
     assert.equal(first.hasMore, true);
@@ -514,7 +543,8 @@ test("service confirms exact host receipt once without accepting the action", as
     service.tick();
     await until(() => store.tracking.inbox.get(delivery.id)?.acknowledgedAt !== undefined);
     assert.equal(store.tracking.action(delivery.actionId).progress.state, ActionState.Open);
-    const receipts = () => store.eventsSince(0).filter((event) => event.kind === "message_acknowledged").length;
+    const receipts = () =>
+      store.eventsSince(0).filter((event) => event.kind === "message_acknowledged").length;
     assert.equal(receipts(), 1);
     at += 300001;
     service.tick();
@@ -556,7 +586,10 @@ test("message prefix receipts update canonical identities and reject ambiguous p
       );
       store.tracking.inbox.record(id, `Message ${id}`);
     }
-    assert.throws(() => store.tracking.acknowledgeMessage("deadbeef", pr.ownerAgentId), /ambiguous/);
+    assert.throws(
+      () => store.tracking.acknowledgeMessage("deadbeef", pr.ownerAgentId),
+      /ambiguous/,
+    );
     assert.equal(store.tracking.inbox.get(first)?.acknowledgedAt, undefined);
     const receipt = store.tracking.acknowledgeMessage("deadbeef1", pr.ownerAgentId);
     assert.equal(receipt.id, first);

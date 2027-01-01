@@ -121,7 +121,12 @@ await test("the task source exposes recovery actions only for the exact enrolled
   });
   assert.ok(approvedSource !== undefined);
   assert.deepEqual(
-    [approvedSource.label, typeof approvedSource.retry, typeof approvedSource.answer, typeof approvedSource.diff],
+    [
+      approvedSource.label,
+      typeof approvedSource.retry,
+      typeof approvedSource.answer,
+      typeof approvedSource.diff,
+    ],
     ["enrolled-project", "function", "function", "function"],
   );
 });
@@ -181,7 +186,7 @@ await test("retry revalidates admission, live writers, remote authority and the 
   let race = () => {};
   const server = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
-    if (request.url === "/v0/beads/context")
+    if (request.url === "/v0/beads/context") {
       response.end(
         JSON.stringify({
           project_id: project,
@@ -190,7 +195,7 @@ await test("retry revalidates admission, live writers, remote authority and the 
           capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
         }),
       );
-    else {
+    } else {
       race();
       response.end(JSON.stringify(remote));
     }
@@ -266,10 +271,18 @@ await test("retry revalidates admission, live writers, remote authority and the 
       });
     });
     store.close();
-    if (beforeState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = beforeState;
-    if (beforeConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = beforeConfig;
+    if (beforeState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = beforeState;
+    }
+
+    if (beforeConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = beforeConfig;
+    }
+
     rmSync(directory, { recursive: true, force: true });
   }
 });
@@ -572,7 +585,10 @@ await test("narrow and wide inspectors explain missing evidence and block unsafe
 });
 
 await test("task narratives preserve a rejected receipt without declaring its open successor runnable", () => {
-  assert.match(taskNarrative(rejected, snapshot), /verifier exited 42.*retained this attempt for review/u);
+  assert.match(
+    taskNarrative(rejected, snapshot),
+    /verifier exited 42.*retained this attempt for review/u,
+  );
   assert.match(taskNarrative(successor, snapshot), /prerequisite has not been observed closed/u);
   const unavailable = taskNarrative(successor, {
     ...snapshot,
@@ -596,7 +612,10 @@ await test("task narratives preserve a rejected receipt without declaring its op
     verification: undefined,
   };
   assert.match(
-    taskNarrative({ ...rejected, assignee: `pi:${attempt.id}` }, { ...snapshot, attempts: [attempt, current] }),
+    taskNarrative(
+      { ...rejected, assignee: `pi:${attempt.id}` },
+      { ...snapshot, attempts: [attempt, current] },
+    ),
     /exited 42/u,
   );
   assert.match(
@@ -619,7 +638,10 @@ await test("historical failures remain inspectable without attributing absent or
     } else {
       assert.match(narrative, /Historical/u);
       assert.match(narrative, /Beads currently reports “in_progress”/u);
-      assert.match(narrative, assignee === undefined ? /no explicit current owner/u : /different owner/u);
+      assert.match(
+        narrative,
+        assignee === undefined ? /no explicit current owner/u : /different owner/u,
+      );
       assert.match(retainedEvidence(task, snapshot), /Historical\/unattributed receipt/u);
     }
   }
@@ -632,8 +654,9 @@ await test("evidence reads are project scoped, read only, and distinguish unavai
     assert.equal(existsSync(join(directory, "runtime.sqlite")), false);
     const db = new Database(join(directory, "runtime.sqlite"));
     db.run("CREATE TABLE records(kind TEXT,id TEXT,record TEXT)");
-    for (const record of [attempt, { ...attempt, project: randomUUID(), id: randomUUID() }])
+    for (const record of [attempt, { ...attempt, project: randomUUID(), id: randomUUID() }]) {
       db.query("INSERT INTO records VALUES ('attempt',?,?)").run(record.id, JSON.stringify(record));
+    }
     db.close();
     assert.deepEqual(
       readTaskEvidence(project, directory).attempts.map((item) => item.id),
@@ -678,7 +701,8 @@ await test("compact task browser keeps titles, hides identity, follows dependenc
           ...assignedSnapshot,
           tasks: [...assignedSnapshot.tasks].reverse(),
         }),
-      show: (id) => Promise.resolve(assignedSnapshot.tasks.find((task) => task.id === id) ?? assigned),
+      show: (id) =>
+        Promise.resolve(assignedSnapshot.tasks.find((task) => task.id === id) ?? assigned),
     },
     theme,
     () => 20,
@@ -724,7 +748,9 @@ await test("compact task browser keeps titles, hides identity, follows dependenc
       () => {},
     ).render(columns);
     assert.equal(view.length, rows);
-    for (const line of view) assert.equal(visibleWidth(line), columns, stripAnsi(line));
+    for (const line of view) {
+      assert.equal(visibleWidth(line), columns, stripAnsi(line));
+    }
   }
 });
 
@@ -851,7 +877,11 @@ await test("live refresh preserves the focused task and Escape closes the task b
   });
   await refresh;
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(shown, [successor.id], "inspection requested during refresh must run afterwards");
+  assert.deepEqual(
+    shown,
+    [successor.id],
+    "inspection requested during refresh must run afterwards",
+  );
   browser.handleInput("\t");
   view();
   browser.handleInput("j");
@@ -878,6 +908,7 @@ await test("the worker answer drawer owns focus above the lead draft and restore
       return this.resolveFakeCursors(this.render(68));
     }
   }
+
   const terminal = new ProcessTerminal();
   terminal.hideCursor = () => {};
   const tui = new TestTui(terminal);
@@ -903,8 +934,11 @@ await test("the worker answer drawer owns focus above the lead draft and restore
       assert.ok(typeof content === "function");
       widgets.set(key, content(tui, theme));
     }
+
     aboveEditor.clear();
-    for (const widget of widgets.values()) aboveEditor.addChild(widget);
+    for (const widget of widgets.values()) {
+      aboveEditor.addChild(widget);
+    }
   };
   const ctx = {
     hasUI: true,
@@ -915,6 +949,7 @@ await test("the worker answer drawer owns focus above the lead draft and restore
       },
       onTerminalInput: (guard: NonNullable<typeof earlyInput>) => {
         earlyInput = guard;
+
         return () => {
           earlyInput = undefined;
         };
@@ -922,7 +957,9 @@ await test("the worker answer drawer owns focus above the lead draft and restore
     },
   };
   const send = (key: string) => {
-    if (earlyInput?.(key)?.consume !== true && !isKeyRelease(key)) tui.getFocusedComponent()?.handleInput?.(key);
+    if (earlyInput?.(key)?.consume !== true && !isKeyRelease(key)) {
+      tui.getFocusedComponent()?.handleInput?.(key);
+    }
   };
   const view = () => tui.getFocusedComponent()?.render(68).join("\n") ?? "";
   const panel = new TaskPanel();
@@ -946,7 +983,11 @@ await test("the worker answer drawer owns focus above the lead draft and restore
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   const inspector = tui.getFocusedComponent();
   assert.ok(inspector !== null && inspector !== lead);
-  const reply = panel.editAnswer(ctx, "Which behavior should the worker use?", "Restore graph focus");
+  const reply = panel.editAnswer(
+    ctx,
+    "Which behavior should the worker use?",
+    "Restore graph focus",
+  );
   assert.equal(tui.getFocusedComponent(), aboveEditor.children.at(-1));
   const drawer = view().split("\n").map(stripAnsi).join("\n");
   assert.match(drawer, /Worker question.*Restore graph focus/u);
@@ -1038,7 +1079,9 @@ await test("the worker answer drawer owns focus above the lead draft and restore
   assert.match(loading[0] ?? "", /^╭─ Tasks · Loading….*╮$/u);
   assert.match(loading[1] ?? "", /^│ x close.*│$/u);
   assert.match(loading.at(-1) ?? "", /^╰─+╯$/u);
-  for (const key of ["q", "\x1b", "\x03"]) send(key);
+  for (const key of ["q", "\x1b", "\x03"]) {
+    send(key);
+  }
   assert.match(view(), /Loading/u);
   send("x");
   await remapped;
@@ -1185,7 +1228,10 @@ await test("delivery distinguishes approved intent from bound publication and hi
     }).url,
     undefined,
   );
-  assert.match(view(prTask, published), /PR published.*https:\/\/github.com\/example\/repo\/pull\/7/u);
+  assert.match(
+    view(prTask, published),
+    /PR published.*https:\/\/github.com\/example\/repo\/pull\/7/u,
+  );
   assert.match(
     view(prTask, {
       ...published,
@@ -1206,10 +1252,16 @@ await test("delivery distinguishes approved intent from bound publication and hi
     metadata: { ...prTask.metadata, "studio.completed": completed.id },
   };
   assert.match(view(closed, completed), /PR published/u);
-  assert.match(view({ ...closed, status: "open", assignee: `pi:${randomUUID()}` }, completed), /Unknown/u);
+  assert.match(
+    view({ ...closed, status: "open", assignee: `pi:${randomUUID()}` }, completed),
+    /Unknown/u,
+  );
   assert.match(view({ ...closed, status: "open" }, completed), /Unknown/u);
   assert.match(view(closed, { ...completed, phase: ExecutionPhase.Parked }), /Unknown/u);
-  assert.match(view({ ...prTask, assignee: `pi:${randomUUID()}` }, published), /Unknown.*current owner/u);
+  assert.match(
+    view({ ...prTask, assignee: `pi:${randomUUID()}` }, published),
+    /Unknown.*current owner/u,
+  );
   assert.match(view({ ...prTask, metadata: undefined }, published), /Unknown/u);
   assert.match(
     view(
@@ -1235,10 +1287,22 @@ await test("delivery distinguishes approved intent from bound publication and hi
     ),
     /Unknown.*differs/u,
   );
-  assert.match(view({ ...prTask, metadata: metadata(), assignee: undefined }, published), /PR not expected/u);
-  assert.doesNotMatch(view({ ...prTask, metadata: metadata(), assignee: undefined }, published), /PR published/u);
-  assert.match(deliveryText(prTask, { ...snapshot, evidenceError: "unreadable" }), /Unknown.*unavailable/u);
-  assert.match(deliveryText({ ...rejected, assignee: undefined }, snapshot), /Unknown.*not recorded/u);
+  assert.match(
+    view({ ...prTask, metadata: metadata(), assignee: undefined }, published),
+    /PR not expected/u,
+  );
+  assert.doesNotMatch(
+    view({ ...prTask, metadata: metadata(), assignee: undefined }, published),
+    /PR published/u,
+  );
+  assert.match(
+    deliveryText(prTask, { ...snapshot, evidenceError: "unreadable" }),
+    /Unknown.*unavailable/u,
+  );
+  assert.match(
+    deliveryText({ ...rejected, assignee: undefined }, snapshot),
+    /Unknown.*not recorded/u,
+  );
   assert.match(deliveryText(rejected, snapshot), /Unknown.*evidence differs or is unavailable/u);
 });
 
@@ -1354,10 +1418,19 @@ await test("interactive delivery uses readonly scoped receipts and exact current
       text(task, { ...view, interactiveEvidenceError: "corrupt" }),
       /Unknown.*Interactive evidence unavailable/su,
     );
-    assert.match(text({ ...task, assignee: `pi:${randomUUID()}` }, view), /Unknown.*current owner/su);
+    assert.match(
+      text({ ...task, assignee: `pi:${randomUUID()}` }, view),
+      /Unknown.*current owner/su,
+    );
     assert.match(text({ ...task, parent: "different" }, view), /Unknown.*parent/su);
-    assert.match(text({ ...task, metadata: { ...metadata, "pi.plan": "changed" } }, view), /Unknown.*differs/su);
-    assert.match(text({ ...task, metadata: { ...metadata, "pi.plan_key": "wrong" } }, view), /Unknown/su);
+    assert.match(
+      text({ ...task, metadata: { ...metadata, "pi.plan": "changed" } }, view),
+      /Unknown.*differs/su,
+    );
+    assert.match(
+      text({ ...task, metadata: { ...metadata, "pi.plan_key": "wrong" } }, view),
+      /Unknown/su,
+    );
     assert.match(text({ ...task, metadata: {} }, view), /Unknown/su);
     const verification = {
       summary: "Verified",
@@ -1379,9 +1452,15 @@ await test("interactive delivery uses readonly scoped receipts and exact current
       },
     };
     assert.match(text(completed, { ...view, interactiveAttempts: [finished] }), /PR published/u);
-    assert.match(text({ ...completed, status: "open" }, { ...view, interactiveAttempts: [finished] }), /Unknown/su);
     assert.match(
-      text({ ...completed, assignee: `pi:${randomUUID()}` }, { ...view, interactiveAttempts: [finished] }),
+      text({ ...completed, status: "open" }, { ...view, interactiveAttempts: [finished] }),
+      /Unknown/su,
+    );
+    assert.match(
+      text(
+        { ...completed, assignee: `pi:${randomUUID()}` },
+        { ...view, interactiveAttempts: [finished] },
+      ),
       /Unknown/su,
     );
     assert.match(
@@ -1427,10 +1506,16 @@ await test("interactive delivery uses readonly scoped receipts and exact current
         source: { ...receipt.source, projectId: randomUUID() },
       }),
     );
-    assert.match(readTaskEvidence(project, directory).interactiveEvidenceError ?? "", /project differs/u);
+    assert.match(
+      readTaskEvidence(project, directory).interactiveEvidenceError ?? "",
+      /project differs/u,
+    );
     db.run("DELETE FROM attempts WHERE project=?", [project]);
     insert.run(project, "wrong-child", JSON.stringify(receipt));
-    assert.match(readTaskEvidence(project, directory).interactiveEvidenceError ?? "", /task differs/u);
+    assert.match(
+      readTaskEvidence(project, directory).interactiveEvidenceError ?? "",
+      /task differs/u,
+    );
     db.run("DELETE FROM attempts WHERE project=?", [project]);
     insert.run(
       project,

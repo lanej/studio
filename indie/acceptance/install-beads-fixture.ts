@@ -34,12 +34,19 @@ export async function verifiedFixtureBinary(
   sha256: string,
 ): Promise<File> {
   const actual = Bun.CryptoHasher.hash("sha256", bytes, "hex");
-  if (actual !== sha256) throw new Error(`Checksum mismatch for ${name}: expected ${sha256}, received ${actual}`);
+  if (actual !== sha256) {
+    throw new Error(`Checksum mismatch for ${name}: expected ${sha256}, received ${actual}`);
+  }
+
   const files = await new Bun.Archive(bytes).files(`**/${name}`);
   const binaries = [...files].filter(([path]) => basename(path) === name);
   const binary = binaries[0]?.[1];
-  if (binaries.length !== 1 || binary === undefined || binary.size === 0)
-    throw new Error(`Expected exactly one nonempty regular ${name} executable in the release archive`);
+  if (binaries.length !== 1 || binary === undefined || binary.size === 0) {
+    throw new Error(
+      `Expected exactly one nonempty regular ${name} executable in the release archive`,
+    );
+  }
+
   return binary;
 }
 
@@ -51,9 +58,13 @@ async function download(url: string) {
         await response.body?.cancel();
         throw new Error(`Download failed with HTTP ${String(response.status)}`);
       }
+
       return await response.bytes();
     } catch (error) {
-      if (attempt === 4) throw new Error(`Could not download ${url}`, { cause: error });
+      if (attempt === 4) {
+        throw new Error(`Could not download ${url}`, { cause: error });
+      }
+
       await Bun.sleep(500 * attempt);
     }
   }
@@ -62,8 +73,13 @@ async function download(url: string) {
 async function installFixture(parent: string): Promise<string> {
   const platform = process.platform;
   const architecture = process.arch;
-  if ((platform !== "darwin" && platform !== "linux") || (architecture !== "arm64" && architecture !== "x64"))
+  if (
+    (platform !== "darwin" && platform !== "linux") ||
+    (architecture !== "arm64" && architecture !== "x64")
+  ) {
     throw new Error(`Beads acceptance has no pinned fixture for ${platform}/${architecture}`);
+  }
+
   const arch = architecture === "x64" ? "amd64" : architecture;
   const target = `${platform}_${arch}` as const;
   const directory = await mkdtemp(join(resolve(parent), "studio-beads-fixture-"));
@@ -81,8 +97,14 @@ async function installFixture(parent: string): Promise<string> {
         env: { ...process.env, HOME: directory, DOLT_CLI_NO_UPDATE_CHECK: "1" },
         timeout: 10_000,
       });
-      if (probe.exitCode !== 0 || !probe.stdout.toString().startsWith(`${name} version ${release.version}`))
-        throw new Error(`Unexpected ${name} version result: ${probe.stdout.toString()} ${probe.stderr.toString()}`);
+      if (
+        probe.exitCode !== 0 ||
+        !probe.stdout.toString().startsWith(`${name} version ${release.version}`)
+      ) {
+        throw new Error(
+          `Unexpected ${name} version result: ${probe.stdout.toString()} ${probe.stderr.toString()}`,
+        );
+      }
     }
     const manifest = join(directory, "runtime.json");
     await writeFile(manifest, `${JSON.stringify(binaries)}\n`);
@@ -95,7 +117,9 @@ async function installFixture(parent: string): Promise<string> {
 
 if (import.meta.main) {
   const [parent, ...rest] = process.argv.slice(2);
-  if (parent === undefined || rest.length > 0)
+  if (parent === undefined || rest.length > 0) {
     throw new Error("Usage: bun acceptance/install-beads-fixture.ts PARENT_DIRECTORY");
+  }
+
   console.log(await installFixture(parent));
 }

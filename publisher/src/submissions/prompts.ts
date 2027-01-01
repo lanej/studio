@@ -15,7 +15,10 @@ const prompts: Record<Role, string> = {
 };
 
 export async function stageInstructions(role: Role, files?: string[]): Promise<string> {
-  if (role !== "writer") return `${common}\n${prompts[role]}`;
+  if (role !== "writer") {
+    return `${common}\n${prompts[role]}`;
+  }
+
   const paths =
     files ??
     [
@@ -26,8 +29,13 @@ export async function stageInstructions(role: Role, files?: string[]): Promise<s
       "docs/f-pattern-scanning-quick-reference.md",
     ].map((path) => join(homedir(), ".files", path));
   const sources: string[] = [];
-  for (const path of paths) sources.push(await readFile(path, "utf8"));
+  for (const path of paths) {
+    sources.push(await readFile(path, "utf8"));
+  }
   const standards = sources.join("\n\n");
-  if (Buffer.byteLength(standards) > 128 * 1024) throw new Error("Installed writer standards exceed context limit");
+  if (Buffer.byteLength(standards) > 128 * 1024) {
+    throw new Error("Installed writer standards exceed context limit");
+  }
+
   return `${common}\n${prompts.writer}\nInstalled writing standards:\n${standards}`;
 }

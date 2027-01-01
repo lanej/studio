@@ -23,7 +23,10 @@ type Launch = { config: StudioConfig } & (
 );
 
 function checkout(agent: DelegateActivity, launch: Launch, abort: AbortSignal) {
-  if ("worktree" in launch) return Promise.resolve(launch.worktree);
+  if ("worktree" in launch) {
+    return Promise.resolve(launch.worktree);
+  }
+
   const record = agent.attempt;
   agent.activity = "Waiting for checkout";
   const allocation = lastAllocation.then(() => {
@@ -32,6 +35,7 @@ function checkout(agent: DelegateActivity, launch: Launch, abort: AbortSignal) {
       save(record);
       abort.throwIfAborted();
     }
+
     agent.activity = "Allocating checkout";
     return allocate(record, launch.primary, launch.executable);
   });
@@ -70,6 +74,7 @@ export async function executeChild(
       record.state = State.Ready;
       save(record);
     }
+
     abort.throwIfAborted();
     const runner = await import("./runner.mjs");
     agent.activity = "Preparing snapshot";
@@ -102,21 +107,29 @@ export async function executeChild(
             session.model?.provider !== model.provider ||
             session.model.id !== model.id ||
             z.enum(ReasoningLevel).safeParse(session.thinkingLevel).data !== reasoning
-          )
+          ) {
             throw new Error("The child runtime changed the requested model or reasoning level");
+          }
+
           const file = session.sessionManager.getSessionFile();
           if (
             "resumeSessionFile" in launch &&
-            (session.sessionManager.getSessionId() !== record.session || file !== launch.resumeSessionFile)
+            (session.sessionManager.getSessionId() !== record.session ||
+              file !== launch.resumeSessionFile)
           ) {
             throw new Error("The child runtime switched specialist sessions");
           }
+
           record.session = session.sessionManager.getSessionId();
-          if (file !== undefined) record.sessionFile = file;
+          if (file !== undefined) {
+            record.sessionFile = file;
+          }
+
           save(record);
           if ("resumeSessionFile" in launch) {
             await prepareResume(session, agent, launch.message, launch.config, abort);
           }
+
           const directions = new WeakMap<object, string>();
           const queue = (text: string) => {
             abort.throwIfAborted();
@@ -128,18 +141,28 @@ export async function executeChild(
           unsubscribe = session.subscribe((event) => {
             if (event.type === "agent_start") {
               agent.steer = queue;
-              for (const text of pending.splice(0)) queue(text);
+              for (const text of pending.splice(0)) {
+                queue(text);
+              }
             }
-            if (event.type === "agent_end") agent.steer = undefined;
+
+            if (event.type === "agent_end") {
+              agent.steer = undefined;
+            }
+
             if (event.type === "message_end" && event.message.role === "user") {
               const direction = directions.get(event.message);
-              if (direction !== undefined) agent.steeringDelivered(direction);
+              if (direction !== undefined) {
+                agent.steeringDelivered(direction);
+              }
             }
+
             agent.observe(event);
             if (event.type === "message_end" && event.message.role === "assistant") {
               agent.totals = sessionTotals(session.sessionManager.getEntries());
               record.contextPercent = session.getContextUsage()?.percent ?? undefined;
             }
+
             redraw();
           });
         },
@@ -147,9 +170,16 @@ export async function executeChild(
     );
     const cancelled = abort.aborted || result.aborted;
     const failure = result.failure;
-    if (cancelled) record.state = State.Cancelled;
-    else record.state = failure === undefined ? State.Complete : State.Failed;
-    if (child && record.state === State.Complete) parkSpecialist(child, record, launch.config);
+    if (cancelled) {
+      record.state = State.Cancelled;
+    } else {
+      record.state = failure === undefined ? State.Complete : State.Failed;
+    }
+
+    if (child && record.state === State.Complete) {
+      parkSpecialist(child, record, launch.config);
+    }
+
     record.updatedAt = Date.now();
     save(record);
     const summary = cancelled ? "Child cancelled" : (failure ?? result.responseText);
@@ -160,8 +190,12 @@ export async function executeChild(
     const reason = processFailure(error).message;
     // Only a verified checkout before launch, or a cancelled queue entry,
     // proves we can settle without an uncertain allocation or child.
-    if (record.state === State.Ready) record.state = abort.aborted ? State.Cancelled : State.Failed;
-    else if (record.state !== State.Cancelled) record.state = State.Uncertain;
+    if (record.state === State.Ready) {
+      record.state = abort.aborted ? State.Cancelled : State.Failed;
+    } else if (record.state !== State.Cancelled) {
+      record.state = State.Uncertain;
+    }
+
     try {
       save(record);
     } catch (storageError) {

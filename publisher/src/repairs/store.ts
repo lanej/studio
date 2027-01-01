@@ -30,9 +30,11 @@ export class RepairStore {
       version !== 14 &&
       version !== 13 &&
       version !== 12
-    )
+    ) {
       throw new Error("Unsupported repair database version");
-    if (version === 3)
+    }
+
+    if (version === 3) {
       db.exec(`BEGIN IMMEDIATE;
    CREATE TABLE repair_attempts (
     id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE,
@@ -44,6 +46,7 @@ export class RepairStore {
    ) STRICT;
    CREATE UNIQUE INDEX one_active_repair ON repair_attempts(pr_id) WHERE state IN ('queued','running','awaiting_checks');
    PRAGMA user_version=4; COMMIT;`);
+    }
   }
 
   list(): RepairAttempt[] {
@@ -55,17 +58,23 @@ export class RepairStore {
 
   get(id: string): RepairAttempt {
     const item = this.list().find((a) => a.id === id);
-    if (!item) throw new Error("Repair not found");
+    if (!item) {
+      throw new Error("Repair not found");
+    }
+
     return item;
   }
 
   request(input: RebaseInput, profile: RepairProfile, prId: string): RepairAttempt {
     const existing = this.list().find((a) => a.request.requestId === input.requestId);
     if (existing) {
-      if (JSON.stringify(existing.request) !== JSON.stringify(input))
+      if (JSON.stringify(existing.request) !== JSON.stringify(input)) {
         throw new Error("Repair request ID already used with different input");
+      }
+
       return existing;
     }
+
     const at = this.now();
     const a: RepairAttempt = {
       id: randomUUID(),
@@ -100,9 +109,19 @@ export class RepairStore {
         .prepare(
           "INSERT INTO repair_attempts VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,payload=excluded.payload,updated_at_ms=excluded.updated_at_ms",
         )
-        .run(a.id, a.request.requestId, a.prId, a.state, JSON.stringify(a), a.createdAt, a.updatedAt);
+        .run(
+          a.id,
+          a.request.requestId,
+          a.prId,
+          a.state,
+          JSON.stringify(a),
+          a.createdAt,
+          a.updatedAt,
+        );
       this.db
-        .prepare("INSERT INTO events(job_id,at,kind,detail,pr_id) VALUES('',?,'repair_progress',?,?)")
+        .prepare(
+          "INSERT INTO events(job_id,at,kind,detail,pr_id) VALUES('',?,'repair_progress',?,?)",
+        )
         .run(a.updatedAt, a.detail, a.prId);
       this.db.exec("COMMIT");
       this.changed?.();

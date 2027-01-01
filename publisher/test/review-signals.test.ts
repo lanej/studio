@@ -8,7 +8,12 @@ import { Store } from "../src/coordinator/store.js";
 import { actionableFeedback, feedbackExcerpt } from "../src/tracking/review-signals.js";
 import { feedbackRevision } from "../src/tracking/feedback.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
-import { ActionState, DeliveryState, type ObservationInput, type ReviewFeedback } from "../src/tracking/types.js";
+import {
+  ActionState,
+  DeliveryState,
+  type ObservationInput,
+  type ReviewFeedback,
+} from "../src/tracking/types.js";
 
 const url = "https://github.com/owner/repo/pull/1";
 
@@ -58,18 +63,24 @@ test("known review lifecycle and no-findings summaries stay quiet while real and
     false,
   );
   assert.equal(
-    actionableFeedback(copilot("Copilot reviewed 10 out of 10 changed files and generated 0 comments.")),
+    actionableFeedback(
+      copilot("Copilot reviewed 10 out of 10 changed files and generated 0 comments."),
+    ),
     false,
   );
   assert.equal(
     actionableFeedback(
-      copilot("Copilot reviewed 10 out of 10 changed files and generated 0 comments.\nP1: fix the data-loss race."),
+      copilot(
+        "Copilot reviewed 10 out of 10 changed files and generated 0 comments.\nP1: fix the data-loss race.",
+      ),
     ),
     true,
   );
   assert.equal(
     actionableFeedback(
-      copilot("<!-- ccr-overview-v2 -->\n### 🟢 Approval recommended\n**No open issues**\nP1: fix the data-loss race."),
+      copilot(
+        "<!-- ccr-overview-v2 -->\n### 🟢 Approval recommended\n**No open issues**\nP1: fix the data-loss race.",
+      ),
     ),
     true,
   );
@@ -82,10 +93,17 @@ test("known review lifecycle and no-findings summaries stay quiet while real and
     true,
   );
   assert.equal(
-    actionableFeedback(copilot("Copilot reviewed 10 out of 10 changed files and generated 2 comments.")),
+    actionableFeedback(
+      copilot("Copilot reviewed 10 out of 10 changed files and generated 2 comments."),
+    ),
     true,
   );
-  assert.equal(actionableFeedback(copilot("<!-- ccr-overview-v2 -->\n### Changes requested\n**2 open issues**")), true);
+  assert.equal(
+    actionableFeedback(
+      copilot("<!-- ccr-overview-v2 -->\n### Changes requested\n**2 open issues**"),
+    ),
+    true,
+  );
   assert.equal(actionableFeedback({ ...codex("running"), author: "human" }), true);
   assert.equal(actionableFeedback({ ...codex("running"), source: "inline" }), true);
   assert.equal(
@@ -115,8 +133,9 @@ test("status edits remain raw observations without actions, and later findings c
     sessionId: "owner",
   });
   try {
-    for (const status of ["running", "inconclusive", "completed"])
+    for (const status of ["running", "inconclusive", "completed"]) {
       store.tracking.observe(pr.id, observation([codex(status, false)]), config);
+    }
     assert.equal(store.tracking.actions().length, 0);
     assert.equal(store.tracking.deliveries().length, 0);
     assert.equal(store.tracking.pr(pr.id).observation?.feedback?.state, "complete");

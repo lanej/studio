@@ -39,6 +39,7 @@ test("automatic legacy recovery is find-only, durably backed off, and enrolls on
     },
     find: (_input, marker) => {
       finds++;
+
       return Promise.resolve(
         found
           ? {
@@ -133,5 +134,8 @@ test("legacy publication lookup rejects duplicate markers instead of selecting t
       })),
     ),
   );
-  await assert.rejects(() => provider.find(request, marker, new AbortController().signal), /ambiguous/u);
+  await assert.rejects(
+    () => provider.find(request, marker, new AbortController().signal),
+    /ambiguous/u,
+  );
 });

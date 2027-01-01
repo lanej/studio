@@ -47,60 +47,88 @@ const server = Bun.serve({
       if (!request.tools || request.tools.length === 0) {
         assert.equal(model, "reviewer");
         summaryRequests++;
-        return complete(
-          { role: "assistant", content: "Summary of the retry review. Preserve jitter in the caller." },
-          model,
-        );
-      }
-      if (text === "Read the reference" || text === "Repeat the read") {
-        return complete(
-          tool("read", { path: "reference.txt" }, text === "Read the reference" ? "reference" : "repeat"),
-          model,
-          "tool_calls",
-        );
-      }
-      if (last.tool_call_id === "reference" || last.tool_call_id === "repeat") {
-        assert.equal(text, reference);
+
         return complete(
           {
             role: "assistant",
-            content: last.tool_call_id === "reference" ? "Reference loaded." : "Exact read recovered.",
+            content: "Summary of the retry review. Preserve jitter in the caller.",
           },
           model,
         );
       }
-      if (text === "Keep first note" || text === "Keep second note") {
-        assert.ok(history.includes(reference));
+
+      if (text === "Read the reference" || text === "Repeat the read") {
         return complete(
-          { role: "assistant", content: text === "Keep first note" ? "First saved." : "Second saved." },
+          tool(
+            "read",
+            { path: "reference.txt" },
+            text === "Read the reference" ? "reference" : "repeat",
+          ),
+          model,
+          "tool_calls",
+        );
+      }
+
+      if (last.tool_call_id === "reference" || last.tool_call_id === "repeat") {
+        assert.equal(text, reference);
+
+        return complete(
+          {
+            role: "assistant",
+            content:
+              last.tool_call_id === "reference" ? "Reference loaded." : "Exact read recovered.",
+          },
           model,
         );
       }
+
+      if (text === "Keep first note" || text === "Keep second note") {
+        assert.ok(history.includes(reference));
+
+        return complete(
+          {
+            role: "assistant",
+            content: text === "Keep first note" ? "First saved." : "Second saved.",
+          },
+          model,
+        );
+      }
+
       if (text === "Check after expiry" || text === "Check the warm prefix") {
         assert.ok(!history.includes(reference));
         assert.match(history, /Older file read omitted/u);
         assert.match(history, /First saved/u);
+
         return complete(
-          { role: "assistant", content: text === "Check after expiry" ? "Expired read trimmed." : "Stable prefix." },
+          {
+            role: "assistant",
+            content: text === "Check after expiry" ? "Expired read trimmed." : "Stable prefix.",
+          },
           model,
         );
       }
+
       if (text === "Check after idle") {
         assert.ok(summaryRequests > 0);
         assert.match(history, /Summary of the retry review/u);
         return complete({ role: "assistant", content: "Idle summary verified." }, model);
       }
+
       if (text === steer) {
         assert.equal(model, "explorer");
         assert.match(history, /maxAttempts = 3/u);
         return complete({ role: "assistant", content: "Three attempts in queue.ts." }, model);
       }
+
       const followups = new Map([
         [
           "What happens if all clients retry together?",
           "They retry in lockstep. Add jitter to spread the next attempt.",
         ],
-        ["Where would you add jitter?", "Add it in the caller, before scheduling the next attempt."],
+        [
+          "Where would you add jitter?",
+          "Add it in the caller, before scheduling the next attempt.",
+        ],
         ["Do you still have the retry context?", "Yes. We discussed jitter in the caller."],
         ["Summarize the review for the lead", "The limit is three. Add jitter in the caller."],
       ]);
@@ -114,20 +142,32 @@ const server = Bun.serve({
         assert.match(history, /maxAttempts = 3/u);
         assert.match(history, /No delay between retries/u);
         assert.doesNotMatch(history, /Also check the timeout path/u);
-        if (text.startsWith("Do you still")) assert.match(history, /before scheduling the next attempt/u);
+        if (text.startsWith("Do you still")) {
+          assert.match(history, /before scheduling the next attempt/u);
+        }
+
         return complete({ role: "assistant", content: answer }, model);
       }
+
       if (last.role !== "tool") {
         return complete(tool("read", { path: "queue.ts" }, "read_" + model), model, "tool_calls");
       }
+
       assert.match(text, /maxAttempts = 3/u);
-      if (request.messages.some((message) => messageText(message).includes("Hold for cancellation"))) {
+      if (
+        request.messages.some((message) => messageText(message).includes("Hold for cancellation"))
+      ) {
         seen.add("held");
         await held.promise;
       }
+
       seen.add(model);
-      if (model === "explorer") reading.resolve(undefined);
+      if (model === "explorer") {
+        reading.resolve(undefined);
+      }
+
       await (model === "explorer" ? explorer : reviewer).promise;
+
       return complete(
         {
           role: "assistant",
@@ -136,86 +176,136 @@ const server = Bun.serve({
         model,
       );
     }
-    assert.doesNotMatch(request.messages.map(messageText).join("\n"), /Do you still have the retry context/u);
+
+    assert.doesNotMatch(
+      request.messages.map(messageText).join("\n"),
+      /Do you still have the retry context/u,
+    );
     if (text === "Which limit should we keep?") {
       const history = request.messages.map(messageText).join("\n");
       assert.match(history, /Older file read omitted/u);
       assert.ok(!history.includes(reference));
-      return complete({ role: "assistant", content: "Keep the three-attempt limit and add jitter." }, model);
-    }
-    if (!request.tools || request.tools.length === 0) {
+
       return complete(
-        { role: "assistant", content: "The review confirmed a three-attempt limit. Add jitter before retrying." },
+        { role: "assistant", content: "Keep the three-attempt limit and add jitter." },
         model,
       );
     }
+
+    if (!request.tools || request.tools.length === 0) {
+      return complete(
+        {
+          role: "assistant",
+          content: "The review confirmed a three-attempt limit. Add jitter before retrying.",
+        },
+        model,
+      );
+    }
+
     const tools = request.tools.map((entry) => entry.function.name);
     const instructions = request.messages
       .filter((entry) => ["system", "developer"].includes(entry.role))
       .map(messageText)
       .join("\n");
     if (model === codex) {
-      for (const name of ["spawn_agent", "send_message", "followup_task", "list_agents"])
+      for (const name of ["spawn_agent", "send_message", "followup_task", "list_agents"]) {
         assert.ok(tools.includes(name));
-      assert.ok(!tools.some((name) => ["Agent", "SendMessage", "ListAgents", "resume_agent"].includes(name)));
-      assert.match(instructions, /Use followup_task/u);
-    }
-    if (model === claude) {
-      assert.ok(tools.includes("Agent") && tools.includes("SendMessage") && tools.includes("ListAgents"));
+      }
       assert.ok(
         !tools.some((name) =>
-          ["spawn_agent", "send_message", "followup_task", "resume_agent", "list_agents"].includes(name),
+          ["Agent", "SendMessage", "ListAgents", "resume_agent"].includes(name),
+        ),
+      );
+      assert.match(instructions, /Use followup_task/u);
+    }
+
+    if (model === claude) {
+      assert.ok(
+        tools.includes("Agent") && tools.includes("SendMessage") && tools.includes("ListAgents"),
+      );
+      assert.ok(
+        !tools.some((name) =>
+          ["spawn_agent", "send_message", "followup_task", "resume_agent", "list_agents"].includes(
+            name,
+          ),
         ),
       );
       assert.match(instructions, /Use SendMessage/u);
     }
+
     if (text === "Try messaging the idle analyst") {
       return complete(
-        tool("send_message", { target: "retry_analyst", message: "Do not start another turn." }, "idle"),
+        tool(
+          "send_message",
+          { target: "retry_analyst", message: "Do not start another turn." },
+          "idle",
+        ),
         model,
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "idle") {
       assert.match(text, /idle.*followup_task/u);
+
       return complete(
         tool(
           "followup_task",
-          { target: "/root/retry_analyst", message: "Summarize the review for the lead", wait: true },
+          {
+            target: "/root/retry_analyst",
+            message: "Summarize the review for the lead",
+            wait: true,
+          },
           "continue",
         ),
         model,
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "continue") {
       assert.match(text, /Add jitter in the caller/u);
       return complete({ role: "assistant", content: "Codex follow-up confirmed." }, model);
     }
+
     if (text === "Ask the retry analyst to summarize") {
       return complete(tool("ListAgents", {}, "retained"), model, "tool_calls");
     }
+
     if (last.tool_call_id === "retained") {
       assert.match(text, /"name":"retry_analyst"/u);
       assert.match(text, /"assignment":"Review the retry policy in queue.ts"/u);
       assert.match(text, /"agent_status":"complete"/u);
       assert.match(text, /"resumable":true/u);
+
       return complete(
         tool(
           "SendMessage",
-          { to: "retry_analyst", summary: "Review findings", message: "Summarize the review for the lead", wait: true },
+          {
+            to: "retry_analyst",
+            summary: "Review findings",
+            message: "Summarize the review for the lead",
+            wait: true,
+          },
           "resume",
         ),
         model,
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "resume") {
       assert.match(text, /Add jitter in the caller/u);
-      return complete({ role: "assistant", content: "The retry analyst resumed with context." }, model);
+
+      return complete(
+        { role: "assistant", content: "The retry analyst resumed with context." },
+        model,
+      );
     }
+
     if (text === "Check the foreground setting") {
       assert.equal(model, claude);
+
       return complete(
         tool(
           "Agent",
@@ -231,35 +321,45 @@ const server = Bun.serve({
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "foreground") {
       assert.match(text, /I checked the queue/u);
       return complete({ role: "assistant", content: "Foreground report confirmed." }, model);
     }
+
     if (text === "Override the setting") {
       return complete(
         tool(
           "Agent",
-          { description: "Test cancellation", prompt: "Hold for cancellation", run_in_background: true },
+          {
+            description: "Test cancellation",
+            prompt: "Hold for cancellation",
+            run_in_background: true,
+          },
           "cancel",
         ),
         model,
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "cancel") {
       const id = /^Started explorer ([a-f0-9]{8})/u.exec(text)?.[1];
       assert(id !== undefined);
       cancelId = id;
+
       return complete(
         tool("SendMessage", { to: id, message: "Keep waiting for cancellation." }, "live"),
         model,
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "live") {
       assert.match(text, /Queued a message/u);
       return complete({ role: "assistant", content: "Waiting for cancellation." }, model);
     }
+
     if (text.startsWith("Inspect the retry")) {
       return complete(
         tool("spawn_agent", { task_name: "queue_explorer", message: assignments[0] }, "inspect"),
@@ -267,35 +367,65 @@ const server = Bun.serve({
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "inspect") {
       assert.match(text, /Started explorer .* named queue_explorer on /u);
+
       return complete(
-        tool("spawn_agent", { agent_type: "reviewer", task_name: "retry_analyst", message: assignments[1] }, "review"),
+        tool(
+          "spawn_agent",
+          { agent_type: "reviewer", task_name: "retry_analyst", message: assignments[1] },
+          "review",
+        ),
         model,
         "tool_calls",
       );
     }
+
     if (last.tool_call_id === "review") {
       assert.match(text, /Started reviewer .* named retry_analyst on /u);
       await reading.promise;
-      return complete(tool("list_agents", { path_prefix: "/root/queue_explorer" }, "roster"), model, "tool_calls");
+
+      return complete(
+        tool("list_agents", { path_prefix: "/root/queue_explorer" }, "roster"),
+        model,
+        "tool_calls",
+      );
     }
+
     if (last.tool_call_id === "roster") {
       assert.match(text, /"agent_name":"\/root\/queue_explorer"/u);
       assert.match(text, /"agent_status":"running"/u);
       assert.match(text, /"assignment":"Trace the retry limit in queue.ts"/u);
       assert.doesNotMatch(text, /retry_analyst/u);
-      return complete(tool("send_message", { target: "queue_explorer", message: steer }, "steer"), model, "tool_calls");
+
+      return complete(
+        tool("send_message", { target: "queue_explorer", message: steer }, "steer"),
+        model,
+        "tool_calls",
+      );
     }
+
     if (last.tool_call_id === "steer") {
       assert.match(text, /Queued a message for queue_explorer/u);
+
       return complete(
-        { role: "assistant", content: "I’ll check the caller while both agents inspect the queue." },
+        {
+          role: "assistant",
+          content: "I’ll check the caller while both agents inspect the queue.",
+        },
         model,
       );
     }
-    if (text.includes("Three attempts in queue.ts.")) reports.push("explorer");
-    if (text.includes("No delay between retries.")) reports.push("reviewer");
+
+    if (text.includes("Three attempts in queue.ts.")) {
+      reports.push("explorer");
+    }
+
+    if (text.includes("No delay between retries.")) {
+      reports.push("reviewer");
+    }
+
     return complete({ role: "assistant", content: "Report received." }, model);
   },
 });
@@ -329,7 +459,15 @@ try {
   await writeFile(join(project, ".gitignore"), ".worktrees/\n");
   await writeFile(join(project, "reference.txt"), reference);
   await git("add", "queue.ts", ".gitignore", "reference.txt");
-  await git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Add retry policy");
+  await git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-m",
+    "Add retry policy",
+  );
   const launch = (lead: string, session = join(home, "lead.jsonl")) =>
     new PiTerminal({
       project,
@@ -342,7 +480,11 @@ try {
     });
   let term = launch(codex);
   try {
-    await term.wait(() => term.text().includes("~/queue") && term.text().includes("lead"), "Indie startup", 30_000);
+    await term.wait(
+      () => term.text().includes("~/queue") && term.text().includes("lead"),
+      "Indie startup",
+      30_000,
+    );
     const footer = () => term.screen.display.at(-1) ?? "";
     assert.ok(!footer().includes("✧"));
     await term.keys(["Inspect the retry limit and review the policy independently.", "\r"]);
@@ -451,7 +593,10 @@ try {
     await term.contains("Follow-up:");
     await term.send("\x1b");
     await term.keys(["/agents stop " + cancelId, "\r"]);
-    await term.wait(() => term.text().includes("cancelled") && !footer().includes("✧"), "Agent did not stop");
+    await term.wait(
+      () => term.text().includes("cancelled") && !footer().includes("✧"),
+      "Agent did not stop",
+    );
     await term.keys(["/agents " + cancelId, "\r"]);
     await term.contains("Child cancelled");
     await term.contains("Try again later");
@@ -462,9 +607,16 @@ try {
     const attempts = join(home, "state/studio/attempts");
     const savedAnalyst = async () => {
       for (const file of await readdir(attempts)) {
-        if (!file.endsWith(".json")) continue;
-        const attempt = recordSchema.parse(JSON.parse(await readFile(join(attempts, file), "utf8")));
-        if (attempt.name === "retry_analyst") return attempt;
+        if (!file.endsWith(".json")) {
+          continue;
+        }
+
+        const attempt = recordSchema.parse(
+          JSON.parse(await readFile(join(attempts, file), "utf8")),
+        );
+        if (attempt.name === "retry_analyst") {
+          return attempt;
+        }
       }
       throw new Error("Missing named agent");
     };

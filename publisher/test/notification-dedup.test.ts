@@ -1,5 +1,9 @@
 import { test, expect } from "bun:test";
-import { renderDigest, renderDirectNotice, renderTerminalNotice } from "../src/notifications/render.js";
+import {
+  renderDigest,
+  renderDirectNotice,
+  renderTerminalNotice,
+} from "../src/notifications/render.js";
 import type { AgentMessage } from "../src/tracking/inbox.js";
 import type { SafeNotice } from "../src/security/notifications.js";
 
@@ -74,12 +78,21 @@ test("standalone failed-check notices give the PR owner the next action", () => 
 test("one linked PR revision shows its pending work in next-action order", () => {
   const prUrl = "https://github.com/owner/repo/pull/42";
   const head = "a".repeat(40);
-  const feedback: SafeNotice = { version: 1, kind: "review_feedback", assessment: "pending", prUrl, head };
+  const feedback: SafeNotice = {
+    version: 1,
+    kind: "review_feedback",
+    assessment: "pending",
+    prUrl,
+    head,
+  };
   const rows = [
     message("review-1", feedback),
     message("review-2", feedback),
     message("ready", { version: 1, kind: "merge", assessment: "not_required", prUrl }),
-    { ...message("checks", { ...feedback, kind: "check_failed", role: "owner" }), checkRepairAllowed: true as const },
+    {
+      ...message("checks", { ...feedback, kind: "check_failed", role: "owner" }),
+      checkRepairAllowed: true as const,
+    },
   ];
   const result = renderDigest(rows, (row) => (row.id === "ready" ? { status: "ready", head } : {}));
   const status = "Checks failed · Review feedback (2) · Readiness reported · Fix failing checks";

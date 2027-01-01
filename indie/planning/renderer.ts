@@ -11,10 +11,15 @@ import { withTaskAssignment } from "../tasks/presentation.ts";
 const previewTaskLimit = 6;
 const previewLineLimit = 10;
 
-export function registerHistoricalPlanRenderer(pi: ExtensionAPI, workerProfile?: () => StudioConfig["profile"]) {
+export function registerHistoricalPlanRenderer(
+  pi: ExtensionAPI,
+  workerProfile?: () => StudioConfig["profile"],
+) {
   pi.registerToolRenderer((name, next) =>
     name === "draft_implementation_plan"
-      ? { renderCall: (args, theme, context) => renderPlanCall(args, theme, context, workerProfile) }
+      ? {
+          renderCall: (args, theme, context) => renderPlanCall(args, theme, context, workerProfile),
+        }
       : next(),
   );
 }
@@ -34,15 +39,22 @@ export function renderPlanCall(
   const parsed = streaming ? undefined : draftSchema.safeParse(args);
   const draft = parsed?.success === true ? parsed.data : undefined;
   const partialSummary =
-    typeof args === "object" && args !== null && "summary" in args && typeof args.summary === "string"
+    typeof args === "object" &&
+    args !== null &&
+    "summary" in args &&
+    typeof args.summary === "string"
       ? args.summary
       : "";
   const graph = planGraph(draft?.tasks ?? []);
   const color = planGraphColor(theme);
+
   return {
     invalidate() {},
     render(width) {
-      if (width < 1) return [];
+      if (width < 1) {
+        return [];
+      }
+
       const heading = theme.fg(
         "toolTitle",
         theme.bold(streaming ? "Drafting implementation plan" : "Implementation plan"),
@@ -57,16 +69,28 @@ export function renderPlanCall(
         height: context.expanded ? Infinity : 2,
       });
       lines.push(...summary.map((line) => theme.fg("text", line)));
-      if (context.expanded && parsed?.success === false)
+      if (context.expanded && parsed?.success === false) {
         lines.push(...wrapTextWithAnsi(selectorText(z.prettifyError(parsed.error)), width));
-      if (graph.length > 0) lines.push("");
+      }
+
+      if (graph.length > 0) {
+        lines.push("");
+      }
+
       let shown = 0;
       let graphLines = 0;
       for (const row of graph) {
         const connectors = graph[shown - 1]?.connectors ?? [];
-        if (!context.expanded && (shown === previewTaskLimit || graphLines + connectors.length + 1 > previewLineLimit))
+        if (
+          !context.expanded &&
+          (shown === previewTaskLimit || graphLines + connectors.length + 1 > previewLineLimit)
+        ) {
           break;
-        for (const line of connectors) lines.push(renderGraphPrefix(line, color));
+        }
+
+        for (const line of connectors) {
+          lines.push(renderGraphPrefix(line, color));
+        }
         const { task } = row;
         const hold = task.hold === true ? theme.fg("warning", "  on hold") : "";
         lines.push(
@@ -91,6 +115,7 @@ export function renderPlanCall(
           ),
         );
       }
+
       if (context.expanded) {
         for (const { task } of graph) {
           lines.push(
@@ -100,6 +125,7 @@ export function renderPlanCall(
           );
         }
       }
+
       return lines.map((line) => truncateToWidth(line, width, "…"));
     },
   };

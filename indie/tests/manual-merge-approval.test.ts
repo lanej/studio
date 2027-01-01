@@ -10,7 +10,12 @@ import { Command } from "commander";
 import { runtimeProjectSchema } from "../config.ts";
 import { approveManualMerge, registerRuntimeCommands } from "../execution/cli.ts";
 import { fixtureProducerSocket } from "./fixtures/producer-socket.ts";
-import { ExecutionPhase, ExecutionStore, executionSchema, type Execution } from "../execution/store.ts";
+import {
+  ExecutionPhase,
+  ExecutionStore,
+  executionSchema,
+  type Execution,
+} from "../execution/store.ts";
 import { beadSchema } from "../tasks/service-contracts.ts";
 
 const head = "a".repeat(40);
@@ -58,17 +63,27 @@ async function manualDelivery(t: TestContext) {
   });
   t.after(async () => {
     server.closeAllConnections();
-    if (server.listening)
+    if (server.listening) {
       await new Promise<void>((resolve) => {
         server.close(() => {
           resolve();
         });
       });
+    }
+
     store.close();
-    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previousState;
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previousState;
+    }
+
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
+
     rmSync(root, { recursive: true, force: true });
   });
   server.listen(0, "127.0.0.1");
@@ -105,6 +120,7 @@ async function manualDelivery(t: TestContext) {
     message: "Waiting for explicit merge approval",
   });
   store.saveAttempt(delivery);
+
   return {
     config,
     settings,
@@ -137,8 +153,11 @@ await test("manual consent records the ready PR and head once despite an unrelat
   process.env["STUDIO_PRODUCER_SOCKET"] = endpoint;
   t.after(async () => {
     await stop();
-    if (previousSocket === undefined) delete process.env["STUDIO_PRODUCER_SOCKET"];
-    else process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
+    if (previousSocket === undefined) {
+      delete process.env["STUDIO_PRODUCER_SOCKET"];
+    } else {
+      process.env["STUDIO_PRODUCER_SOCKET"] = previousSocket;
+    }
   });
   const cli = new Command();
   registerRuntimeCommands(cli.command("runtime"), "indie runtime");

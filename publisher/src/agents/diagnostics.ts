@@ -1,8 +1,15 @@
 import { cleanText } from "../text.js";
 
 export function codexVersion(value: unknown): string | undefined {
-  if (typeof value !== "object" || value === null || !("userAgent" in value) || typeof value.userAgent !== "string")
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("userAgent" in value) ||
+    typeof value.userAgent !== "string"
+  ) {
     return undefined;
+  }
+
   return value.userAgent.match(/\/(\d+\.\d+\.\d+[^ ]*)/)?.[1];
 }
 
@@ -12,7 +19,10 @@ export function rpcRejection(method: string, error: unknown, version?: string): 
       ? error.code
       : "unknown";
   const message =
-    typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
       ? error.message
       : "No upstream message";
   return `Codex ${method} rejected (RPC ${String(code)}${version !== undefined && version !== "" ? `, runtime ${version}` : ""}): ${cleanText(message, 2000).replace(/\s+/g, " ")}`;

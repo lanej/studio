@@ -3,14 +3,23 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { bindNativeTaskStore } from "../tasks/service.ts";
-import { withBeads, fixtureMetricsEnv, type FixtureRetention, type NativeBeads } from "./beads-fixture.ts";
+import {
+  withBeads,
+  fixtureMetricsEnv,
+  type FixtureRetention,
+  type NativeBeads,
+} from "./beads-fixture.ts";
 
 export interface BeadsHttpSource {
   url: string;
   projectId: string;
 }
 
-function announcedAddress(service: ChildProcess, deadline: number, diagnostics: () => string): Promise<string> {
+function announcedAddress(
+  service: ChildProcess,
+  deadline: number,
+  diagnostics: () => string,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     let pending = "";
     let bytes = 0;
@@ -19,8 +28,11 @@ function announcedAddress(service: ChildProcess, deadline: number, diagnostics: 
       service.stdout?.off("data", data);
       service.off("error", failed);
       service.off("close", closed);
-      if (error) reject(error);
-      else if (url !== undefined) resolve(url);
+      if (error) {
+        reject(error);
+      } else if (url !== undefined) {
+        resolve(url);
+      }
     };
     const failed = (error: Error) => {
       finish(new Error(`Could not start Beads HTTP fixture: ${error.message}`));
@@ -38,25 +50,37 @@ function announcedAddress(service: ChildProcess, deadline: number, diagnostics: 
         finish(new Error("Beads HTTP fixture startup output exceeded 8000 bytes"));
         return;
       }
+
       pending += chunk.toString();
       for (;;) {
         const newline = pending.indexOf("\n");
-        if (newline < 0) return;
+        if (newline < 0) {
+          return;
+        }
+
         const line = pending.slice(0, newline).replace(/\r$/u, "");
         pending = pending.slice(newline + 1);
-        if (!line.startsWith("bd serve: listening on ")) continue;
-        const parsed = /^bd serve: listening on (http:\/\/127\.0\.0\.1:([1-9]\d{0,4}))$/u.exec(line);
+        if (!line.startsWith("bd serve: listening on ")) {
+          continue;
+        }
+
+        const parsed = /^bd serve: listening on (http:\/\/127\.0\.0\.1:([1-9]\d{0,4}))$/u.exec(
+          line,
+        );
         if (parsed?.[1] === undefined || parsed[2] === undefined || Number(parsed[2]) > 65535) {
           finish(new Error(`Invalid Beads HTTP fixture address announcement: ${line}`));
           return;
         }
+
         finish(undefined, parsed[1]);
         return;
       }
     };
     const timer = setTimeout(
       () => {
-        finish(new Error(`Beads HTTP fixture did not announce its bound address: ${diagnostics()}`));
+        finish(
+          new Error(`Beads HTTP fixture did not announce its bound address: ${diagnostics()}`),
+        );
       },
       Math.max(0, deadline - Date.now()),
     );
@@ -70,7 +94,12 @@ function announcedAddress(service: ChildProcess, deadline: number, diagnostics: 
 export async function withBeadsServer<T>(
   bd: string,
   options: { cwd: string; env: NodeJS.ProcessEnv },
-  use: (server: { url: string; deadline: number; assertRunning: () => void; diagnostics: () => string }) => Promise<T>,
+  use: (server: {
+    url: string;
+    deadline: number;
+    assertRunning: () => void;
+    diagnostics: () => string;
+  }) => Promise<T>,
   startupMs = 20_000,
 ): Promise<T> {
   const deadline = Date.now() + startupMs;
@@ -94,7 +123,10 @@ export async function withBeadsServer<T>(
     startupError = error;
   });
   const assertRunning = () => {
-    if (startupError) throw new Error(`Could not start Beads HTTP fixture: ${startupError.message}`);
+    if (startupError) {
+      throw new Error(`Could not start Beads HTTP fixture: ${startupError.message}`);
+    }
+
     assert.equal(service.exitCode, null, diagnostics);
     assert.equal(service.signalCode, null, diagnostics);
     assert(service.pid !== undefined, `Could not start ${bd} serve`);
@@ -114,14 +146,18 @@ export async function withBeadsServer<T>(
     if (service.exitCode === null && service.signalCode === null && service.pid !== undefined) {
       service.kill("SIGTERM");
       const timer = setTimeout(() => {
-        if (service.exitCode === null && service.signalCode === null) service.kill("SIGKILL");
+        if (service.exitCode === null && service.signalCode === null) {
+          service.kill("SIGKILL");
+        }
       }, 5000);
       try {
         await closed;
       } finally {
         clearTimeout(timer);
       }
-    } else await closed;
+    } else {
+      await closed;
+    }
   }
 }
 
@@ -132,6 +168,7 @@ export async function withBeadsHttp<T>(
   retention?: FixtureRetention,
 ): Promise<T> {
   bindNativeTaskStore();
+
   return withBeads(
     bd,
     dolt,
@@ -150,6 +187,7 @@ export async function withBeadsHttp<T>(
         GIT_CONFIG_GLOBAL: "/dev/null",
         GIT_CONFIG_NOSYSTEM: "1",
       };
+
       return await withBeadsServer(
         bd,
         { cwd: fixture.workspace, env },
@@ -161,13 +199,18 @@ export async function withBeadsHttp<T>(
               const response = await fetch(`${url}/v0/beads/context`, {
                 signal: AbortSignal.timeout(1000),
               });
-              if (response.ok)
-                projectId = z.object({ project_id: z.string().min(1) }).parse(await response.json()).project_id;
+              if (response.ok) {
+                projectId = z
+                  .object({ project_id: z.string().min(1) })
+                  .parse(await response.json()).project_id;
+              }
             } catch {
               // The bound service may still be preparing its project context.
             }
             assertRunning();
-            if (projectId === undefined) await new Promise((resolve) => setTimeout(resolve, 100));
+            if (projectId === undefined) {
+              await new Promise((resolve) => setTimeout(resolve, 100));
+            }
           }
           assert(
             projectId !== undefined && projectId.length > 0,

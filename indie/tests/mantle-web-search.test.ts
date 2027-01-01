@@ -33,7 +33,10 @@ await test("hosted search requires a supported AWS Mantle endpoint and model", (
     protocol: "openai-responses",
     capabilities: { hostedWebSearch: true },
   });
-  assert.equal(resolveProvider({ ...mantle, id: "openai.gpt-5.4" }).capabilities.hostedWebSearch, true);
+  assert.equal(
+    resolveProvider({ ...mantle, id: "openai.gpt-5.4" }).capabilities.hostedWebSearch,
+    true,
+  );
   for (const model of [
     { ...mantle, id: "openai.gpt-5.3-codex" },
     { ...mantle, id: "openai.gpt-99.0" },
@@ -44,8 +47,9 @@ await test("hosted search requires a supported AWS Mantle endpoint and model", (
     { ...mantle, baseUrl: "https://bedrock-mantle.eu-west-1.api.aws/openai/v1" },
     { ...mantle, baseUrl: "https://bedrock-mantle.us-gov-west-1.api.aws/openai/v1" },
     { ...mantle, baseUrl: "https://bedrock-mantle.us-east-1.api.aws.example.com/openai/v1" },
-  ])
+  ]) {
     assert.equal(resolveProvider(model).capabilities.hostedWebSearch, false, JSON.stringify(model));
+  }
   const govCloud = {
     ...mantle,
     id: "openai.gpt-5.6-terra",
@@ -67,7 +71,10 @@ await test("hosted search replaces duplicate search declarations without changin
       { type: "web_search", external_web_access: true },
     ],
   };
-  assert.deepEqual(mantleSearchRequest(payload, mantle, true), { ...payload, tools: [coding, native] });
+  assert.deepEqual(mantleSearchRequest(payload, mantle, true), {
+    ...payload,
+    tools: [coding, native],
+  });
   assert.equal(payload.tools.length, 5, "the provider payload must not be mutated");
   assert.equal(mantleSearchRequest(payload, mantle, false), undefined);
   assert.equal(mantleSearchRequest({ model: mantle.id, input: [] }, mantle, true), undefined);
@@ -85,9 +92,19 @@ await test("streamed and terminal annotations are deduplicated while retaining s
     end_index: 12,
   };
   const item = { id: "msg_1", type: "message", content: [{ annotations: [annotation] }] };
-  const search = { id: "ws_1", type: "web_search_call", status: "completed", action: { type: "search" } };
+  const search = {
+    id: "ws_1",
+    type: "web_search_call",
+    status: "completed",
+    action: { type: "search" },
+  };
   evidence.observe({ type: "response.web_search_call.searching", item_id: "ws_1" });
-  evidence.observe({ type: "response.output_text.annotation.added", item_id: "msg_1", content_index: 0, annotation });
+  evidence.observe({
+    type: "response.output_text.annotation.added",
+    item_id: "msg_1",
+    content_index: 0,
+    annotation,
+  });
   evidence.observe({ type: "response.output_item.done", item });
   evidence.observe({ type: "response.output_item.done", item: search });
   evidence.observe({
@@ -119,7 +136,8 @@ await test("Pi sends hosted search only when the active lead allows search and r
     start_index: 0,
     end_index: 6,
   };
-  const event = (type: string, value: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`;
+  const event = (type: string, value: object) =>
+    `event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`;
   const fixtureFetch: typeof fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
       const req = new Request(input, init);
@@ -135,10 +153,15 @@ await test("Pi sends hosted search only when the active lead allows search and r
         status: "completed",
         content: [{ type: "output_text", text: "Answer", annotations: [annotation] }],
       };
+
       return new Response(
         event("response.output_item.added", { output_index: 0, item: { ...item, content: [] } }) +
           event("response.output_text.delta", { output_index: 0, delta: "Answer" }) +
-          event("response.output_text.annotation.added", { item_id: item.id, content_index: 0, annotation }) +
+          event("response.output_text.annotation.added", {
+            item_id: item.id,
+            content_index: 0,
+            annotation,
+          }) +
           event("response.output_item.done", { output_index: 0, item }) +
           event("response.completed", {
             response: {
@@ -163,7 +186,15 @@ await test("Pi sends hosted search only when the active lead allows search and r
             baseUrl: mantle.baseUrl,
             api: mantle.api,
             apiKey: "fixture",
-            models: [{ id: mantle.id, reasoning: false, input: ["text"], contextWindow: 32000, maxTokens: 1024 }],
+            models: [
+              {
+                id: mantle.id,
+                reasoning: false,
+                input: ["text"],
+                contextWindow: 32000,
+                maxTokens: 1024,
+              },
+            ],
           },
         },
       }),

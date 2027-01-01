@@ -2,7 +2,11 @@ import { nativeBashAdmission, registerNativeBashAdmission } from "./bash-admissi
 import { mappedHost, runtimeIdentity } from "../scripts/host-identity.mjs";
 import { backgroundAuthorities } from "./background.ts";
 import { Zellij } from "../integrations/zellij.ts";
-import { parseArgs, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+  parseArgs,
+  type ExtensionAPI,
+  type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
@@ -81,8 +85,11 @@ const requestSchema = z.object({
     })
     .optional(),
 });
+
 type Checkpoint = z.infer<typeof checkpointSchema>;
+
 type Request = z.infer<typeof requestSchema>;
+
 const installationSchema = z.object({
   sha256: z.string().min(1),
   minimum: z.string().regex(/^>=\d+\.\d+\.\d+$/u),
@@ -92,16 +99,19 @@ const installationSchema = z.object({
 function privateDirectory(directory: string): void {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const info = lstatSync(directory);
-  if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0)
+  if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) {
     throw new Error(`Studio lifecycle directory is not private: ${directory}`);
+  }
 }
 
 function save(path: string, value: unknown): void {
   if (existsSync(path)) {
     const info = lstatSync(path);
-    if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0)
+    if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) {
       throw new Error("Preserving unexpected lifecycle file");
+    }
   }
+
   const staged = `${path}.${randomUUID()}`;
   try {
     writeFileSync(staged, `${JSON.stringify(value)}\n`, {
@@ -117,7 +127,9 @@ function save(path: string, value: unknown): void {
       closeSync(parent);
     }
   } finally {
-    if (existsSync(staged)) unlinkSync(staged);
+    if (existsSync(staged)) {
+      unlinkSync(staged);
+    }
   }
 }
 
@@ -127,8 +139,10 @@ export function loadedIdentity(): string {
   if (existsSync(installation)) {
     const record = installationSchema.parse(JSON.parse(readFileSync(installation, "utf8")));
     for (const name of record.files) {
-      if (isAbsolute(name) || name.split(/[\\/]/u).includes(".."))
+      if (isAbsolute(name) || name.split(/[\\/]/u).includes("..")) {
         throw new Error("Invalid installed lifecycle manifest");
+      }
+
       const file = join(packageRoot, name);
       const info = lstatSync(file);
       hash
@@ -139,19 +153,27 @@ export function loadedIdentity(): string {
         .update("\0");
       hash.update(info.isSymbolicLink() ? readlinkSync(file) : readFileSync(file)).update("\0");
     }
-    if (hash.digest("hex") !== record.sha256) throw new Error("Loaded Studio bundle differs from its installation");
+    if (hash.digest("hex") !== record.sha256) {
+      throw new Error("Loaded Studio bundle differs from its installation");
+    }
+
     const host = mappedHost().sha256;
     const cli = process.argv[1];
     const pinnedCLI = join(packageRoot, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
     const actualCLI =
-      cli !== undefined && existsSync(cli) ? createHash("sha256").update(readFileSync(cli)).digest("hex") : null;
+      cli !== undefined && existsSync(cli)
+        ? createHash("sha256").update(readFileSync(cli)).digest("hex")
+        : null;
     const expectedCLI = createHash("sha256").update(readFileSync(pinnedCLI)).digest("hex");
+
     return actualCLI === expectedCLI
       ? runtimeIdentity(record.sha256, host, record.minimum)
       : `unmanaged-host:${record.sha256}:${host}:${actualCLI ?? "unknown"}`;
   }
-  for (const name of ["activation/extension.ts", "extension.ts", "worker-extension.ts"])
+
+  for (const name of ["activation/extension.ts", "extension.ts", "worker-extension.ts"]) {
     hash.update(readFileSync(join(packageRoot, name)));
+  }
   hash.update(readFileSync(process.execPath));
   return `source:${hash.digest("hex")}`;
 }
@@ -163,7 +185,10 @@ function hasNativeChildren(): boolean {
     encoding: "utf8",
     env: { ...process.env, LC_ALL: "C" },
   });
-  if (observed.error || observed.status !== 0) throw new Error("Native subprocess ownership inspection unavailable");
+  if (observed.error || observed.status !== 0) {
+    throw new Error("Native subprocess ownership inspection unavailable");
+  }
+
   return observed.stdout.split("\n").some((line) => {
     const [pid, parent] = line.trim().split(/\s+/u).map(Number);
     return parent === process.pid && pid !== observed.pid;
@@ -172,14 +197,28 @@ function hasNativeChildren(): boolean {
 
 function readCheckpoint(path: string): Checkpoint {
   const info = lstatSync(path);
-  if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0 || info.size > 4 * 1024 * 1024)
+  if (
+    !info.isFile() ||
+    info.uid !== process.getuid?.() ||
+    (info.mode & 0o077) !== 0 ||
+    info.size > 4 * 1024 * 1024
+  ) {
     throw new Error("Lifecycle checkpoint is not private and owned");
+  }
+
   return checkpointSchema.parse(JSON.parse(readFileSync(path, "utf8")));
 }
 
-export async function recoverManagedBinding(ctx: ExtensionContext, db: Attempts, id: string): Promise<void> {
+export async function recoverManagedBinding(
+  ctx: ExtensionContext,
+  db: Attempts,
+  id: string,
+): Promise<void> {
   const path = process.env["STUDIO_ACTIVATION_CHECKPOINT"];
-  if (path === undefined) return;
+  if (path === undefined) {
+    return;
+  }
+
   const checkpoint = readCheckpoint(path);
   if (
     checkpoint.state !== "confirmed" ||
@@ -188,11 +227,14 @@ export async function recoverManagedBinding(ctx: ExtensionContext, db: Attempts,
     checkpoint.session.transcript_path !== ctx.sessionManager.getSessionFile() ||
     checkpoint.session.cwd !== ctx.cwd ||
     checkpoint.session.attempt_id !== id
-  )
+  ) {
     throw new Error("Restored managed session differs from its confirmed checkpoint");
+  }
+
   try {
-    if ((await processStart(checkpoint.process.pid)) === checkpoint.process.start_identity)
+    if ((await processStart(checkpoint.process.pid)) === checkpoint.process.start_identity) {
       throw new Error("The previous Pi owner has not exited");
+    }
   } catch (error) {
     let absent = false;
     try {
@@ -200,20 +242,34 @@ export async function recoverManagedBinding(ctx: ExtensionContext, db: Attempts,
     } catch (probe) {
       absent = z.object({ code: z.literal("ESRCH") }).safeParse(probe).success;
     }
-    if (!absent) throw error;
+    if (!absent) {
+      throw error;
+    }
   }
   db.change(id, (record) => {
-    if (record.pid === process.pid) return;
+    if (record.pid === process.pid) {
+      return;
+    }
+
     if (
       record.pid !== checkpoint.process.pid ||
       record.processStarted !== checkpoint.process.start_identity ||
       record.transcript !== checkpoint.session.transcript_path ||
       ![Phase.Running, Phase.Verified, Phase.CheckFailed].includes(record.phase)
-    )
+    ) {
       throw new Error("Managed attempt binding changed after checkpoint");
-    if (record.phase === Phase.Running || record.phase === Phase.Verified || record.phase === Phase.CheckFailed)
+    }
+
+    if (
+      record.phase === Phase.Running ||
+      record.phase === Phase.Verified ||
+      record.phase === Phase.CheckFailed
+    ) {
       record.resumePhase = record.phase;
-    else throw new Error("Attempt phase cannot be restored without reconciliation");
+    } else {
+      throw new Error("Attempt phase cannot be restored without reconciliation");
+    }
+
     record.phase = Phase.Launching;
     record.pid = null;
     record.pane = null;
@@ -225,11 +281,13 @@ export async function recoverManagedBinding(ctx: ExtensionContext, db: Attempts,
 }
 
 let registered = false;
+
 interface ActivationAdmissionState {
   fenced: () => boolean;
   pending: number;
   apis: WeakSet<ExtensionAPI>;
 }
+
 declare global {
   var studioActivationAdmissionState: ActivationAdmissionState | undefined;
 }
@@ -245,7 +303,10 @@ export function activationAdmissionBlocked(): boolean {
 }
 
 export function registerActivationAdmission(pi: ExtensionAPI): void {
-  if (admission.apis.has(pi)) return;
+  if (admission.apis.has(pi)) {
+    return;
+  }
+
   admission.apis.add(pi);
   const register = pi.registerCommand.bind(pi);
   pi.registerCommand = (name, options) => {
@@ -256,6 +317,7 @@ export function registerActivationAdmission(pi: ExtensionAPI): void {
           ctx.ui.notify("Studio is checkpointed; command admission is suspended", "warning");
           return;
         }
+
         admission.pending++;
         try {
           await options.handler(argument, ctx);
@@ -272,12 +334,18 @@ export function registerActivation(
   blocked: (ctx: ExtensionContext) => boolean,
   discovery?: (ctx: ExtensionContext) => string | undefined,
 ): void {
-  if (registered) return;
+  if (registered) {
+    return;
+  }
+
   registered = true;
   const incarnation = randomUUID();
   const zellijSession = process.env["ZELLIJ_SESSION_NAME"];
   const terminalIdentity = (() => {
-    if (zellijSession === undefined) return undefined;
+    if (zellijSession === undefined) {
+      return undefined;
+    }
+
     try {
       return new Zellij(zellijSession).identity;
     } catch {
@@ -306,7 +374,10 @@ export function registerActivation(
 
   const dailyLead =
     process.argv[2] === "--studio-lead"
-      ? { daily_lead: true as const, tool_selection_flags: parseArgs(process.argv.slice(3)).toolSelectionFlags }
+      ? {
+          daily_lead: true as const,
+          tool_selection_flags: parseArgs(process.argv.slice(3)).toolSelectionFlags,
+        }
       : {};
   const session = (ctx: ExtensionContext) => ({
     session_id: ctx.sessionManager.getSessionId(),
@@ -335,11 +406,15 @@ export function registerActivation(
       : {
           zellij_identity: new Zellij(process.env["ZELLIJ_SESSION_NAME"]).identity,
         }),
-    ...(process.env["STUDIO_ATTEMPT"] === undefined ? {} : { attempt_id: process.env["STUDIO_ATTEMPT"] }),
+    ...(process.env["STUDIO_ATTEMPT"] === undefined
+      ? {}
+      : { attempt_id: process.env["STUDIO_ATTEMPT"] }),
   });
   const target = () => {
-    if (!context || identity === undefined || started === undefined)
+    if (!context || identity === undefined || started === undefined) {
       throw new Error("Studio runtime has not initialized");
+    }
+
     mappedHost();
     const current = session(context);
     const publicSession = {
@@ -350,6 +425,7 @@ export function registerActivation(
       discovery_id: discovery?.(context),
       ...(current.attempt_id === undefined ? {} : { attempt_id: current.attempt_id }),
     };
+
     return {
       target: `pi:${current.session_id}`,
       running_identity: identity,
@@ -361,7 +437,10 @@ export function registerActivation(
       ...(!restoredCheckpoint ? {} : { restored_checkpoint: restoredCheckpoint }),
       ready: !fenced,
       terminal_environment: Object.fromEntries(
-        ["TERM", "COLORTERM", "NO_COLOR", "GIT_PAGER"].map((key) => [key, process.env[key] ?? null]),
+        ["TERM", "COLORTERM", "NO_COLOR", "GIT_PAGER"].map((key) => [
+          key,
+          process.env[key] ?? null,
+        ]),
       ),
       process: {
         pid: process.pid,
@@ -401,28 +480,50 @@ export function registerActivation(
     save(metadataPath, { schema_version: 1, socket: socketPath, ...target() });
   };
   const command = async (request: Request) => {
-    if (!context) throw new Error("Studio runtime is unavailable");
+    if (!context) {
+      throw new Error("Studio runtime is unavailable");
+    }
+
     const current = target();
-    if (request.action === "inventory" || request.action === "verify") return current;
-    if (["checkpoint", "stop"].includes(request.action) && backgroundAuthorities().length > 0)
+    if (request.action === "inventory" || request.action === "verify") {
+      return current;
+    }
+
+    if (["checkpoint", "stop"].includes(request.action) && backgroundAuthorities().length > 0) {
       throw new Error("uncheckpointed-native-background-runtime-authority");
-    if (["checkpoint", "stop"].includes(request.action) && admission.pending > 0)
+    }
+
+    if (["checkpoint", "stop"].includes(request.action) && admission.pending > 0) {
       throw new Error("native-async-command-is-still-admitted");
+    }
+
     if (["checkpoint", "stop"].includes(request.action)) {
       const bash = nativeBashAdmission();
       if (
         !bash.intact ||
-        process.argv[1] !== join(packageRoot, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
-      )
+        process.argv[1] !==
+          join(packageRoot, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
+      ) {
         throw new Error("native-host-Bash-admission-boundary-unavailable");
-      if (bash.pending > 0)
+      }
+
+      if (bash.pending > 0) {
         throw new Error(
-          bash.uncertain ? "native-Bash-authority-has-uncertain-outcomes" : "native-Bash-dispatch-is-still-admitted",
+          bash.uncertain
+            ? "native-Bash-authority-has-uncertain-outcomes"
+            : "native-Bash-dispatch-is-still-admitted",
         );
+      }
     }
-    if (stopSubmitted) throw new Error("native-Pi-stop-already-submitted");
-    if (request.native_id !== incarnation || request.start_identity !== started)
+
+    if (stopSubmitted) {
+      throw new Error("native-Pi-stop-already-submitted");
+    }
+
+    if (request.native_id !== incarnation || request.start_identity !== started) {
       throw new Error("Studio process incarnation changed");
+    }
+
     const expected = request.expected_session;
     const observed = session(context);
     if (
@@ -434,29 +535,55 @@ export function registerActivation(
         (!checkpoint || (!fenced && releasedRuns.has(checkpoint.run_id))
           ? observed.branch_id
           : checkpoint.session.pre_checkpoint_branch_id)
-    )
+    ) {
       throw new Error("Native Pi conversation binding changed before activation");
+    }
+
     if (request.action === "checkpoint") {
       if (
         request.run_id === undefined ||
         request.checkpoint_directory === undefined ||
         request.replacement_identity === undefined
-      )
+      ) {
         throw new Error("Checkpoint needs an operation, selected artifact and private directory");
-      if (releasedRuns.has(request.run_id)) return current;
-      if (checkpoint && checkpoint.run_id !== request.run_id && !fenced && releasedRuns.has(checkpoint.run_id)) {
+      }
+
+      if (releasedRuns.has(request.run_id)) {
+        return current;
+      }
+
+      if (
+        checkpoint &&
+        checkpoint.run_id !== request.run_id &&
+        !fenced &&
+        releasedRuns.has(checkpoint.run_id)
+      ) {
         checkpoint = undefined;
         checkpointPath = undefined;
       }
-      if (checkpoint && checkpoint.run_id !== request.run_id)
+
+      if (checkpoint && checkpoint.run_id !== request.run_id) {
         throw new Error("An earlier checkpoint still owns this Pi conversation");
+      }
+
       if (!checkpoint) {
-        if (tools.size > 0 || hasNativeChildren()) throw new Error("active-native-tool-or-child-lacks-safe-checkpoint");
-        if (context.hasPendingMessages() || blocked(context))
+        if (tools.size > 0 || hasNativeChildren()) {
+          throw new Error("active-native-tool-or-child-lacks-safe-checkpoint");
+        }
+
+        if (context.hasPendingMessages() || blocked(context)) {
           throw new Error("queued-input-or-unsettled-child-cannot-be-checkpointed");
+        }
+
         const snapshot = session(context);
-        if (snapshot.transcript_path === undefined) throw new Error("Pi transcript persistence is disabled");
-        if (!existsSync(snapshot.transcript_path)) throw new Error("native-Pi-conversation-has-not-been-persisted");
+        if (snapshot.transcript_path === undefined) {
+          throw new Error("Pi transcript persistence is disabled");
+        }
+
+        if (!existsSync(snapshot.transcript_path)) {
+          throw new Error("native-Pi-conversation-has-not-been-persisted");
+        }
+
         const transcript = openSync(snapshot.transcript_path, "r");
         try {
           fsyncSync(transcript);
@@ -483,8 +610,11 @@ export function registerActivation(
         // The durable intent precedes the single cancellation request.
         context.abort();
       }
+
       const deadline = Date.now() + 58_000;
-      while ((!context.isIdle() || tools.size > 0) && Date.now() < deadline) await delay(20);
+      while ((!context.isIdle() || tools.size > 0) && Date.now() < deadline) {
+        await delay(20);
+      }
       if (
         context.hasPendingMessages() ||
         blocked(context) ||
@@ -507,24 +637,40 @@ export function registerActivation(
           pre_checkpoint_branch_id: checkpoint.session.pre_checkpoint_branch_id,
         });
       }
-      if (checkpointPath === undefined) throw new Error("Checkpoint path is unavailable");
+
+      if (checkpointPath === undefined) {
+        throw new Error("Checkpoint path is unavailable");
+      }
+
       save(checkpointPath, checkpoint);
       publish();
       return target();
     }
-    if (checkpoint?.state !== "confirmed" || checkpoint.run_id !== request.run_id)
+
+    if (checkpoint?.state !== "confirmed" || checkpoint.run_id !== request.run_id) {
       throw new Error("A confirmed checkpoint for this operation is required");
+    }
+
     if (
       request.action === "stop" &&
       context.mode === "rpc" &&
-      process.argv[1] !== join(packageRoot, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
-    )
+      process.argv[1] !==
+        join(packageRoot, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
+    ) {
       throw new Error("native-RPC-host-shutdown-control-unavailable");
+    }
+
     if (
       request.action === "stop" &&
-      (!context.isIdle() || tools.size > 0 || context.hasPendingMessages() || blocked(context) || hasNativeChildren())
-    )
+      (!context.isIdle() ||
+        tools.size > 0 ||
+        context.hasPendingMessages() ||
+        blocked(context) ||
+        hasNativeChildren())
+    ) {
       throw new Error("native-owner-changed-after-checkpoint");
+    }
+
     if (request.action === "stop") {
       const latest = session(context);
       if (
@@ -532,20 +678,27 @@ export function registerActivation(
         latest.transcript_path !== checkpoint.session.transcript_path ||
         latest.branch_id !== checkpoint.session.branch_id ||
         latest.cwd !== checkpoint.session.cwd
-      )
+      ) {
         throw new Error("native-conversation-moved-after-checkpoint");
+      }
+
       stopSubmitted = true;
       checkpoint.stop_submitted = true;
       checkpoint.session.editor_text = latest.editor_text;
-      if (checkpointPath === undefined) throw new Error("Checkpoint path unavailable");
+      if (checkpointPath === undefined) {
+        throw new Error("Checkpoint path unavailable");
+      }
+
       save(checkpointPath, checkpoint);
     }
+
     if (request.action === "release") {
       fenced = false;
       restored = true;
       releasedRuns.add(checkpoint.run_id);
       publish();
     }
+
     return target();
   };
 
@@ -559,8 +712,12 @@ export function registerActivation(
         connection.destroy();
         return;
       }
+
       const newline = buffer.indexOf("\n");
-      if (newline < 0) return;
+      if (newline < 0) {
+        return;
+      }
+
       connection.removeAllListeners("data");
       let request: Request;
       try {
@@ -584,14 +741,22 @@ export function registerActivation(
               // RPC ctx.shutdown only settles after a subsequent RPC command;
               // this native endpoint must not depend on that caller transport.
               shutdownScheduled = true;
-              const nativeHost = join(packageRoot, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
-              if (process.argv[1] === nativeHost) process.kill(process.pid, "SIGTERM");
-              else context.shutdown();
+              const nativeHost = join(
+                packageRoot,
+                "node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
+              );
+              if (process.argv[1] === nativeHost) {
+                process.kill(process.pid, "SIGTERM");
+              } else {
+                context.shutdown();
+              }
             }
           });
         })
         .catch((cause: unknown) => {
-          connection.end(`${JSON.stringify({ error: cause instanceof Error ? cause.message : String(cause) })}\n`);
+          connection.end(
+            `${JSON.stringify({ error: cause instanceof Error ? cause.message : String(cause) })}\n`,
+          );
         });
     });
   };
@@ -609,6 +774,7 @@ export function registerActivation(
           reject(new Error("Lifecycle server unavailable"));
           return;
         }
+
         active.once("error", reject);
         active.listen(socketPath, () => {
           active.off("error", reject);
@@ -616,11 +782,14 @@ export function registerActivation(
         });
       });
     }
+
     publish();
   });
   const refresh = (ctx: ExtensionContext): void => {
     context = ctx;
-    if (server) publish();
+    if (server) {
+      publish();
+    }
   };
   pi.on("session_before_switch", () => (fenced ? { cancel: true } : undefined));
   pi.on("session_before_fork", () => (fenced ? { cancel: true } : undefined));
@@ -642,26 +811,39 @@ export function registerActivation(
     tools.delete(event.toolCallId);
   });
   pi.on("input", (event) => {
-    if (!fenced) return undefined;
+    if (!fenced) {
+      return undefined;
+    }
+
     if (checkpoint && checkpointPath !== undefined) {
       checkpoint.session.recoverable_inputs ??= [];
       checkpoint.session.recoverable_inputs.push(event.text);
       save(checkpointPath, checkpoint);
     }
+
     return { action: "handled" };
   });
   pi.on("user_bash", () => {
-    if (fenced) throw new Error("Studio is checkpointed; user Bash admission is suspended");
+    if (fenced) {
+      throw new Error("Studio is checkpointed; user Bash admission is suspended");
+    }
   });
   pi.on("before_provider_request", () => {
-    if (fenced) throw new Error("Studio is checkpointed; interrupted work is not replayed");
+    if (fenced) {
+      throw new Error("Studio is checkpointed; interrupted work is not replayed");
+    }
   });
-  pi.on("tool_call", () => (fenced ? { block: true, reason: "Studio is checkpointed" } : undefined));
+  pi.on("tool_call", () =>
+    fenced ? { block: true, reason: "Studio is checkpointed" } : undefined,
+  );
   pi.registerCommand("studio-activation-restore", {
     description: "Restore the confirmed native checkpoint without replaying operations",
     handler: async (_argument, ctx) => {
       const path = process.env["STUDIO_ACTIVATION_CHECKPOINT"];
-      if (path === undefined) throw new Error("A private activation checkpoint is required");
+      if (path === undefined) {
+        throw new Error("A private activation checkpoint is required");
+      }
+
       const retained = readCheckpoint(path);
       if (
         retained.state !== "confirmed" ||
@@ -669,34 +851,54 @@ export function registerActivation(
         retained.session.session_id !== ctx.sessionManager.getSessionId() ||
         retained.session.transcript_path !== ctx.sessionManager.getSessionFile() ||
         retained.session.cwd !== ctx.cwd
-      )
+      ) {
         throw new Error("Restored Pi runtime differs from the confirmed checkpoint");
+      }
+
       if (
         retained.session.daily_lead &&
         (!dailyLead.daily_lead ||
-          !isDeepStrictEqual(retained.session.tool_selection_flags ?? [], dailyLead.tool_selection_flags))
-      )
-        throw new Error("Restored Studio lead tool selection differs from its confirmed checkpoint");
-      if (retained.session.branch_id !== null && retained.session.branch_id !== ctx.sessionManager.getLeafId()) {
+          !isDeepStrictEqual(
+            retained.session.tool_selection_flags ?? [],
+            dailyLead.tool_selection_flags,
+          ))
+      ) {
+        throw new Error(
+          "Restored Studio lead tool selection differs from its confirmed checkpoint",
+        );
+      }
+
+      if (
+        retained.session.branch_id !== null &&
+        retained.session.branch_id !== ctx.sessionManager.getLeafId()
+      ) {
         restoring = true;
         try {
           const result = await ctx.navigateTree(retained.session.branch_id, {
             summarize: false,
           });
-          if (result.cancelled) throw new Error("Native Pi branch restoration was refused");
+          if (result.cancelled) {
+            throw new Error("Native Pi branch restoration was refused");
+          }
         } finally {
           restoring = false;
         }
       }
-      if (ctx.sessionManager.getLeafId() !== retained.session.branch_id)
+
+      if (ctx.sessionManager.getLeafId() !== retained.session.branch_id) {
         throw new Error("Native Pi restored another transcript branch");
+      }
+
       if (ctx.mode === "tui") {
         const draft = [...(retained.session.recoverable_inputs ?? []), retained.session.editor_text]
           .filter((text) => text.length > 0)
           .join("\n\n");
         ctx.ui.setEditorText(draft);
-        if (ctx.ui.getEditorText() !== draft) throw new Error("Native Pi recoverable editor input was not restored");
+        if (ctx.ui.getEditorText() !== draft) {
+          throw new Error("Native Pi recoverable editor input was not restored");
+        }
       }
+
       context = ctx;
       restoredCheckpoint = {
         run_id: retained.run_id,
@@ -714,12 +916,17 @@ export function registerActivation(
         resolve();
         return;
       }
+
       server.close(() => {
         resolve();
       });
     });
     server = undefined;
     registered = false;
-    for (const path of [socketPath, metadataPath]) if (existsSync(path)) unlinkSync(path);
+    for (const path of [socketPath, metadataPath]) {
+      if (existsSync(path)) {
+        unlinkSync(path);
+      }
+    }
   });
 }

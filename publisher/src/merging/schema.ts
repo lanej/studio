@@ -2,8 +2,14 @@ import type { DatabaseSync } from "node:sqlite";
 
 export function migrateMerging(db: DatabaseSync): void {
   const version = db.prepare("PRAGMA user_version").get()?.["user_version"];
-  if (version === 15 || version === 14 || version === 13) return;
-  if (version !== 12) throw new Error("Unsupported merge-chain database version");
+  if (version === 15 || version === 14 || version === 13) {
+    return;
+  }
+
+  if (version !== 12) {
+    throw new Error("Unsupported merge-chain database version");
+  }
+
   db.exec("BEGIN IMMEDIATE");
   try {
     if (
@@ -11,8 +17,10 @@ export function migrateMerging(db: DatabaseSync): void {
         .prepare("PRAGMA table_info(pr_observations)")
         .all()
         .some((row) => row["name"] === "description")
-    )
+    ) {
       db.exec("ALTER TABLE pr_observations ADD COLUMN description TEXT");
+    }
+
     db.exec(`CREATE TABLE IF NOT EXISTS pr_references(id TEXT PRIMARY KEY,pr_id TEXT NOT NULL REFERENCES tracked_prs(id),target_url TEXT NOT NULL,data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
  CREATE TABLE IF NOT EXISTS pr_dependencies(id TEXT PRIMARY KEY,dependent_id TEXT NOT NULL REFERENCES tracked_prs(id),prerequisite_id TEXT NOT NULL REFERENCES tracked_prs(id),data TEXT NOT NULL CHECK(json_valid(data)),UNIQUE(dependent_id,prerequisite_id),CHECK(dependent_id!=prerequisite_id)) STRICT;
  CREATE TABLE IF NOT EXISTS merge_chains(id TEXT PRIMARY KEY,request_id TEXT NOT NULL UNIQUE,state TEXT NOT NULL CHECK(state IN ('active','paused','cancelled','completed')),data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
@@ -27,7 +35,10 @@ export function migrateMerging(db: DatabaseSync): void {
  CREATE TRIGGER IF NOT EXISTS monotonic_merge_notice_receipt BEFORE UPDATE OF acknowledged_at_ms ON merge_notices WHEN OLD.acknowledged_at_ms IS NOT NULL AND NEW.acknowledged_at_ms IS NOT OLD.acknowledged_at_ms BEGIN SELECT RAISE(ABORT,'Workflow receipt is immutable');END;
  PRAGMA user_version=13;COMMIT;`);
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
+    if (db.isTransaction) {
+      db.exec("ROLLBACK");
+    }
+
     throw error;
   }
 }

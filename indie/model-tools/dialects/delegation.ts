@@ -6,7 +6,8 @@ import { toolDialect } from "../extension.ts";
 
 const strict = { additionalProperties: false };
 const specialist = Type.String({
-  description: "Prefer a unique name describing the job, such as retry_analyst. Honor names requested by the operator.",
+  description:
+    "Prefer a unique name describing the job, such as retry_analyst. Honor names requested by the operator.",
   pattern: "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
 });
 const assignment = Type.String({
@@ -19,14 +20,22 @@ const wait = Type.Optional(
   Type.Boolean({ description: "Wait for the report instead of returning a background receipt." }),
 );
 const purpose = Type.Optional(
-  Type.Literal("research", { description: "Morris only. Requires an Explorer and waits for the report." }),
+  Type.Literal("research", {
+    description: "Morris only. Requires an Explorer and waits for the report.",
+  }),
 );
 const profile = Type.Union([Type.Literal(AgentRole.Explorer), Type.Literal(AgentRole.Reviewer)]);
-const target = Type.String({ minLength: 1, description: "Specialist name or ID in this conversation." });
+const target = Type.String({
+  minLength: 1,
+  description: "Specialist name or ID in this conversation.",
+});
 const message = Type.String({ minLength: 1, maxLength: 8000 });
 const spawn = {
   name: delegateTool,
-  parameters: Type.Object({ name: Type.Optional(specialist), role: profile, brief: assignment, wait, purpose }, strict),
+  parameters: Type.Object(
+    { name: Type.Optional(specialist), role: profile, brief: assignment, wait, purpose },
+    strict,
+  ),
 };
 const codexSpawn = {
   name: delegateTool,
@@ -51,8 +60,12 @@ const claudeSpawn = {
       description: Type.String({ minLength: 1, description: "Short summary of the task." }),
       prompt: assignment,
       name: Type.Optional(specialist),
-      subagent_type: Type.Optional(Type.Union([Type.Literal("Explore"), Type.Literal("general-purpose"), profile])),
-      run_in_background: Type.Optional(Type.Boolean({ description: "Run asynchronously in an interactive session." })),
+      subagent_type: Type.Optional(
+        Type.Union([Type.Literal("Explore"), Type.Literal("general-purpose"), profile]),
+      ),
+      run_in_background: Type.Optional(
+        Type.Boolean({ description: "Run asynchronously in an interactive session." }),
+      ),
       wait,
       purpose,
     },
@@ -77,7 +90,10 @@ const send = {
 const claudeMessage = {
   action: "followup" as const,
   name: "SendMessage",
-  parameters: Type.Object({ to: target, message, summary: Type.Optional(Type.String()), wait }, strict),
+  parameters: Type.Object(
+    { to: target, message, summary: Type.Optional(Type.String()), wait },
+    strict,
+  ),
 };
 
 const list = {
@@ -120,21 +136,34 @@ export function delegationTools(modelId: string | undefined) {
 }
 
 type Family = ReturnType<typeof delegationTools>;
+
 type Spawn = Family["spawn"];
+
 type Contact = NonNullable<Family["followup"] | Family["send"]>;
 
 export function spawnInput(tool: Spawn, input: unknown) {
   Assert(tool.parameters, input);
   if ("task_name" in input) {
     const role = input.agent_type === AgentRole.Reviewer ? AgentRole.Reviewer : AgentRole.Explorer;
-    return { name: input.task_name, role, brief: input.message, wait: input.wait, purpose: input.purpose } as const;
+
+    return {
+      name: input.task_name,
+      role,
+      brief: input.message,
+      wait: input.wait,
+      purpose: input.purpose,
+    } as const;
   }
+
   if ("prompt" in input) {
     const background = input.run_in_background;
     if (background !== undefined && input.wait === background) {
       throw new Error("run_in_background and wait disagree. Specify only one.");
     }
-    const role = input.subagent_type === AgentRole.Reviewer ? AgentRole.Reviewer : AgentRole.Explorer;
+
+    const role =
+      input.subagent_type === AgentRole.Reviewer ? AgentRole.Reviewer : AgentRole.Explorer;
+
     return {
       name: input.name,
       role,
@@ -143,15 +172,23 @@ export function spawnInput(tool: Spawn, input: unknown) {
       purpose: input.purpose,
     } as const;
   }
+
   return input;
 }
 
 export function contactInput(tool: Contact, input: unknown) {
   Assert(tool.parameters, input);
   let address: string;
-  if ("target" in input) address = input.target.replace(/^\/root\//u, "");
-  else address = "to" in input ? input.to : input.name;
-  if (address.trim() === "" || input.message.trim() === "") throw new Error("A specialist and a message are required.");
+  if ("target" in input) {
+    address = input.target.replace(/^\/root\//u, "");
+  } else {
+    address = "to" in input ? input.to : input.name;
+  }
+
+  if (address.trim() === "" || input.message.trim() === "") {
+    throw new Error("A specialist and a message are required.");
+  }
+
   return { name: address, message: input.message, wait: "wait" in input ? input.wait : undefined };
 }
 

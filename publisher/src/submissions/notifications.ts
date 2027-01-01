@@ -31,10 +31,14 @@ export const NoticeSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type Notice = import("typebox").Static<typeof NoticeSchema>;
 
 export function parseNotice(value: unknown): Notice {
-  if (!Check(NoticeSchema, value)) throw new Error("Invalid operation notification");
+  if (!Check(NoticeSchema, value)) {
+    throw new Error("Invalid operation notification");
+  }
+
   return value;
 }
 
@@ -55,7 +59,10 @@ export class SubmissionNotifications {
 
   start(scheduler: WorkScheduler): void {
     this.task = scheduler.task("submission-notifications", async () => {
-      if (this.stopped) return;
+      if (this.stopped) {
+        return;
+      }
+
       const attempted = this.store
         .notices()
         .find(
@@ -71,12 +78,18 @@ export class SubmissionNotifications {
         this.work = undefined;
       }
       let next = Infinity;
-      for (const value of this.store.notices())
-        if (this.managedQueue?.(value.recipient) !== true && this.store.noticeApplicable(value.id)) {
+      for (const value of this.store.notices()) {
+        if (
+          this.managedQueue?.(value.recipient) !== true &&
+          this.store.noticeApplicable(value.id)
+        ) {
           const stalled =
-            value.id === attempted?.id && value.nextCheckAt <= attempted.nextCheckAt && value.nextCheckAt <= Date.now();
+            value.id === attempted?.id &&
+            value.nextCheckAt <= attempted.nextCheckAt &&
+            value.nextCheckAt <= Date.now();
           next = Math.min(next, stalled ? Date.now() + 30000 : value.nextCheckAt);
         }
+      }
       return Number.isFinite(next) ? next : undefined;
     });
     this.wake();
@@ -99,7 +112,9 @@ export class SubmissionNotifications {
       );
       return;
     }
-    const connection = this.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
+
+    const connection =
+      this.connect?.(agent) ?? new CodexConnection(endpoint.socket, endpoint.delivery);
     this.connection = connection;
     try {
       const prepared = await connection.prepare(agent);
@@ -108,15 +123,21 @@ export class SubmissionNotifications {
         this.tracking.store.acknowledgeMessage(notice.id, agent.id);
         return;
       }
+
       if (previous.found) {
         this.store.saveNotice(notice, "accepted", "Agent receipt pending", Date.now() + 30000);
         return;
       }
-      if (!this.store.noticeApplicable(notice.id)) return;
+
+      if (!this.store.noticeApplicable(notice.id)) {
+        return;
+      }
+
       if (prepared.busy) {
         this.store.saveNotice(notice, notice.state, "Caller is busy", Date.now() + 30000);
         return;
       }
+
       this.store.saveNotice(notice, "sending", "Sending to caller", Date.now() + 30000);
       const message = this.tracking.store.inbox.get(notice.id);
       if (!message || this.tracking.store.inbox.automatic(message).body !== notice.body) {
@@ -128,10 +149,18 @@ export class SubmissionNotifications {
         );
         return;
       }
+
       couldHaveSent = true;
       const sent = await connection.send(agent, notice.id, notice.body);
-      this.store.saveNotice(notice, "accepted", sent.queueId ?? sent.turnId ?? "Queue accepted", Date.now() + 30000);
-      if (sent.received === true) this.tracking.store.acknowledgeMessage(notice.id, agent.id);
+      this.store.saveNotice(
+        notice,
+        "accepted",
+        sent.queueId ?? sent.turnId ?? "Queue accepted",
+        Date.now() + 30000,
+      );
+      if (sent.received === true) {
+        this.tracking.store.acknowledgeMessage(notice.id, agent.id);
+      }
     } catch (error) {
       this.store.saveNotice(
         notice,

@@ -9,6 +9,7 @@ import type { TrackingConfig } from "../tracking/config.js";
 import type { TrackingOptions } from "../tracking/service.js";
 import type { PullRequestEventListener } from "../tracking/github-events.js";
 import type { readPullRequestDetails } from "../github/reviews.js";
+
 export interface ApplicationOptions {
   assess?: Assess;
   issueOptions?: IssueOptions;

@@ -23,14 +23,21 @@ try {
     refreshOnCreate: false,
   });
   const model = runtime.getModel(provider, modelId);
-  if (model === undefined || !(await runtime.checkAuth(provider)))
-    throw new Error(`Authenticate ${provider}/${modelId} in Pi before running the live tool-search benchmark`);
+  if (model === undefined || !(await runtime.checkAuth(provider))) {
+    throw new Error(
+      `Authenticate ${provider}/${modelId} in Pi before running the live tool-search benchmark`,
+    );
+  }
+
   let failures = 0;
   for (const diagram of [false, true]) {
     for (const deferred of [false, true]) {
       const cwd = join(root, `${diagram ? "diagram" : "read"}-${deferred ? "deferred" : "direct"}`);
       await mkdir(cwd);
-      await writeFile(join(cwd, "runner.txt"), "The queue runner consumes queued jobs. Verification word: MAPLE-39.\n");
+      await writeFile(
+        join(cwd, "runner.txt"),
+        "The queue runner consumes queued jobs. Verification word: MAPLE-39.\n",
+      );
       const config = join(cwd, "studio.json");
       await writeFile(
         config,
@@ -71,15 +78,22 @@ try {
             studio,
             (pi) => {
               pi.on("before_provider_request", (_event, ctx) => {
-                if (calls >= 4) ctx.abort();
-                else calls++;
+                if (calls >= 4) {
+                  ctx.abort();
+                } else {
+                  calls++;
+                }
               });
             },
           ],
         },
       });
       const manager = SessionManager.inMemory(cwd);
-      const { session } = await createAgentSessionFromServices({ services, model, sessionManager: manager });
+      const { session } = await createAgentSessionFromServices({
+        services,
+        model,
+        sessionManager: manager,
+      });
       try {
         session.setActiveToolsByName(["read", "show_diagram"]);
         await session.bindExtensions({ mode: "tui" });
@@ -92,13 +106,18 @@ try {
         );
         const measured = manager
           .getEntries()
-          .flatMap((entry) => (entry.type === "message" && entry.message.role === "assistant" ? [entry.message] : []));
+          .flatMap((entry) =>
+            entry.type === "message" && entry.message.role === "assistant" ? [entry.message] : [],
+          );
         const last = measured.at(-1);
         const tools = measured.flatMap((message) =>
           message.content.flatMap((part) => (part.type === "toolCall" ? [part.name] : [])),
         );
         let expectedTools = ["read"];
-        if (diagram) expectedTools = deferred ? [architectureToolSearch, "show_diagram"] : ["show_diagram"];
+        if (diagram) {
+          expectedTools = deferred ? [architectureToolSearch, "show_diagram"] : ["show_diagram"];
+        }
+
         const diagramReceipt = manager
           .getEntries()
           .some(
@@ -114,7 +133,10 @@ try {
           (diagram
             ? diagramReceipt
             : last.content.some((part) => part.type === "text" && part.text.includes("MAPLE-39")));
-        if (!accepted) failures++;
+        if (!accepted) {
+          failures++;
+        }
+
         const error = last?.errorMessage ?? "";
         console.log(
           JSON.stringify({
@@ -137,13 +159,17 @@ try {
             ),
           }),
         );
-        if (last?.stopReason === "error") break;
+        if (last?.stopReason === "error") {
+          break;
+        }
       } finally {
         session.dispose();
       }
     }
   }
-  if (failures > 0) process.exitCode = 1;
+  if (failures > 0) {
+    process.exitCode = 1;
+  }
 } finally {
   await rm(root, { recursive: true, force: true });
 }

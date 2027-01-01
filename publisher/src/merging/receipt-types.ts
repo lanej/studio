@@ -1,7 +1,12 @@
 import { Type, type Static } from "typebox";
 import type { NextStep } from "../repository/contracts.js";
 
-export type RepositoryNextStep = (prId: string, agentId: string, state: NextStep) => string | undefined;
+export type RepositoryNextStep = (
+  prId: string,
+  agentId: string,
+  state: NextStep,
+) => string | undefined;
+
 import { Method, Sha } from "./contracts.js";
 
 export const ReceiptTargetSchema = Type.Object(
@@ -17,7 +22,9 @@ export const ReceiptTargetSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type ReceiptTarget = Static<typeof ReceiptTargetSchema>;
+
 const CheckBlockerSchema = Type.Object(
   {
     name: Type.String({ minLength: 1, maxLength: 300 }),
@@ -25,7 +32,9 @@ const CheckBlockerSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type CheckBlocker = Static<typeof CheckBlockerSchema>;
+
 export const NoticeReadinessSchema = Type.Object(
   {
     target: ReceiptTargetSchema,
@@ -41,7 +50,9 @@ export const NoticeReadinessSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type NoticeReadiness = Static<typeof NoticeReadinessSchema>;
+
 export interface MessagePresentation {
   status?: "ready" | "review_unavailable" | "blocked" | "feedback_assessment";
   head?: string;

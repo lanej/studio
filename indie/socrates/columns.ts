@@ -12,7 +12,11 @@ import {
   type StatusMark,
   type StatusTone,
 } from "@lanej/pi-components";
-import { ImplementationPhase, ImplementationState, type ImplementationPresentation } from "./implementation.ts";
+import {
+  ImplementationPhase,
+  ImplementationState,
+  type ImplementationPresentation,
+} from "./implementation.ts";
 import { SpecStatus, type LeadSpecification } from "./spec.ts";
 
 import type { CoverageStatus } from "./assessment.ts";
@@ -32,7 +36,11 @@ function count(label: string, value: number, tone: StatusTone): StatusCount {
   return { label, value, tone };
 }
 
-function propertyCount(value: number, condition: Parameters<typeof conditionMark>[0], label?: string): StatusCount {
+function propertyCount(
+  value: number,
+  condition: Parameters<typeof conditionMark>[0],
+  label?: string,
+): StatusCount {
   const mark = conditionMark(condition);
   return count(label ?? mark.label.toLowerCase(), value, mark.tone);
 }
@@ -69,11 +77,15 @@ function propertyGroups(conditions: readonly AssessedCondition[]): StatusGroup[]
     [ConditionState.Satisfied]: "satisfied",
     [ConditionState.NotApplicable]: "na",
   };
+
   return groups
     .map((group) => ({
       ...group,
       items: conditions
-        .filter((property) => (property.stale === true ? "attention" : byState[property.state]) === group.id)
+        .filter(
+          (property) =>
+            (property.stale === true ? "attention" : byState[property.state]) === group.id,
+        )
         .map(
           (property): StatusItem => ({
             id: property.id,
@@ -99,10 +111,14 @@ export const taskMarks = {
   [ImplementationState.Unknown]: mark("Unknown", "?", "?", "muted"),
 } satisfies Record<ImplementationState, StatusMark>;
 
-export function planTaskMark(impl: ImplementationPresentation, state: ImplementationState): StatusMark {
+export function planTaskMark(
+  impl: ImplementationPresentation,
+  state: ImplementationState,
+): StatusMark {
   if (impl.phase === ImplementationPhase.Local && state === ImplementationState.Closed) {
     return mark("Done", "✓", "+", "success");
   }
+
   return taskMarks[state];
 }
 
@@ -118,7 +134,10 @@ const phaseMarks = {
   [ImplementationPhase.Tracking]: mark("", "◆", "*", "accent"),
 } satisfies Record<ImplementationPhase, StatusMark>;
 
-export function implementationColumn(impl: ImplementationPresentation, watching = false): StatusColumn {
+export function implementationColumn(
+  impl: ImplementationPresentation,
+  watching = false,
+): StatusColumn {
   const groups = new Map<number, StatusItem[]>();
   const priority = [
     ImplementationState.Blocked,
@@ -131,7 +150,9 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
   ];
   const byStatus = watching && impl.phase === ImplementationPhase.Tracking;
   const rows = byStatus
-    ? [...impl.rows].sort((left, right) => priority.indexOf(left.state) - priority.indexOf(right.state))
+    ? [...impl.rows].sort(
+        (left, right) => priority.indexOf(left.state) - priority.indexOf(right.state),
+      )
     : impl.rows;
   for (const row of rows) {
     const item = {
@@ -143,8 +164,11 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
     };
     const key = byStatus ? 0 : row.wave;
     const group = groups.get(key);
-    if (!group) groups.set(key, [item]);
-    else group.push(item);
+    if (!group) {
+      groups.set(key, [item]);
+    } else {
+      group.push(item);
+    }
   }
   const phase = impl.phase;
   const version = impl.specificationVersion;
@@ -153,12 +177,14 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
     phase === ImplementationPhase.HandoffUncertain ||
     phase === ImplementationPhase.LinkChanged ||
     phase === ImplementationPhase.Unavailable;
+
   return {
     id: "implementation",
     title: "Implementation",
     status: {
       ...phaseMarks[phase],
-      label: linked && version !== undefined ? `${impl.label} · spec v${String(version)}` : impl.label,
+      label:
+        linked && version !== undefined ? `${impl.label} · spec v${String(version)}` : impl.label,
     },
     counts: [
       ImplementationState.Blocked,
@@ -169,11 +195,18 @@ export function implementationColumn(impl: ImplementationPresentation, watching 
       ImplementationState.Unknown,
     ]
       .filter((state) => impl.counts[state] > 0)
-      .map((state) => count(planTaskMark(impl, state).label.toLowerCase(), impl.counts[state], taskMarks[state].tone)),
+      .map((state) =>
+        count(
+          planTaskMark(impl, state).label.toLowerCase(),
+          impl.counts[state],
+          taskMarks[state].tone,
+        ),
+      ),
     summary: needsExplanation ? impl.detail : impl.planSummary,
     groups: [...groups.entries()].map(([wave, items]) => ({
       id: `wave-${String(wave)}`,
-      label: impl.native === true ? "Native tasks" : byStatus ? "Linked beads" : `Wave ${String(wave)}`,
+      label:
+        impl.native === true ? "Native tasks" : byStatus ? "Linked beads" : `Wave ${String(wave)}`,
       items,
       showStatusLabels: !watching && phase !== ImplementationPhase.Proposed,
     })),
@@ -216,7 +249,7 @@ export function specificationColumn(
           .join(" · ");
   const groups = propertyGroups(conditions);
   const requirements = spec.draft?.requirements ?? [];
-  if (requirements.length > 0)
+  if (requirements.length > 0) {
     groups.push({
       id: "requirements",
       label: "Requirements",
@@ -224,7 +257,10 @@ export function specificationColumn(
       tone: "accent",
       showStatusLabels: false,
       items: requirements.map((requirement) => {
-        const linked = implementation.rows.filter((row) => row.requirements.includes(requirement.id));
+        const linked = implementation.rows.filter((row) =>
+          row.requirements.includes(requirement.id),
+        );
+
         return {
           id: requirement.id,
           label: `${requirement.id} · ${requirement.outcome}`,
@@ -236,6 +272,8 @@ export function specificationColumn(
         };
       }),
     });
+  }
+
   return {
     id: "specification",
     title: "Specification",

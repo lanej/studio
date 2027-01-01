@@ -24,7 +24,10 @@ export function registerDocumentWorkspace(pi: ExtensionAPI): void {
   let lastError: string | undefined;
   const report = (cause: unknown) => {
     const message = cause instanceof Error ? cause.message : String(cause);
-    if (message !== lastError) context?.ui.notify(`Studio documents: ${message}`, "warning");
+    if (message !== lastError) {
+      context?.ui.notify(`Studio documents: ${message}`, "warning");
+    }
+
     lastError = message;
   };
   const close = async (quitting = false) => {
@@ -39,22 +42,39 @@ export function registerDocumentWorkspace(pi: ExtensionAPI): void {
       const { preserveDocumentPanesOnQuit } = await import("./editor.ts");
       await preserveDocumentPanesOnQuit().catch(report);
     }
+
     await previous?.dispose();
   };
   const refreshNow = async (open: boolean) => {
     const ctx = context;
-    if (!ctx || piModeSchema.parse(ctx.mode) !== PiMode.Tui) return;
-    const activation = epoch;
-    const config = await loadConfig();
-    if (activation !== epoch) return;
-    if (!config.integrations.neovim.enabled || !config.integrations.zellij.enabled) {
-      if (workspace) await close();
-      if (open) throw new Error("Enable integrations.neovim and integrations.zellij to open documents");
+    if (!ctx || piModeSchema.parse(ctx.mode) !== PiMode.Tui) {
       return;
     }
+
+    const activation = epoch;
+    const config = await loadConfig();
+    if (activation !== epoch) {
+      return;
+    }
+
+    if (!config.integrations.neovim.enabled || !config.integrations.zellij.enabled) {
+      if (workspace) {
+        await close();
+      }
+
+      if (open) {
+        throw new Error("Enable integrations.neovim and integrations.zellij to open documents");
+      }
+
+      return;
+    }
+
     const authority = getPlanningDocuments(pi);
     const binding = authority?.binding();
-    if (!authority || !binding) return;
+    if (!authority || !binding) {
+      return;
+    }
+
     if (authority !== observedHost) {
       releaseHost?.();
       observedHost = authority;
@@ -62,22 +82,33 @@ export function registerDocumentWorkspace(pi: ExtensionAPI): void {
         refresh().catch(report);
       });
     }
+
     if (workspace && !isDeepStrictEqual(bound, binding)) {
       const previous = workspace;
       workspace = undefined;
       bound = undefined;
       await previous.dispose();
-      if (activation !== epoch) return;
+      if (activation !== epoch) {
+        return;
+      }
     }
+
     if (!workspace) {
       const session = process.env["ZELLIJ_SESSION_NAME"];
-      if (session === undefined) throw new Error("Start Studio inside Zellij to open the companion editor");
-      const [{ createWorkspace }, { StudioDocumentProvider }, { StudioEditorLauncher }] = await Promise.all([
-        import("@lanej/copydesk"),
-        import("./provider.ts"),
-        import("./editor.ts"),
-      ]);
-      if (activation !== epoch) return;
+      if (session === undefined) {
+        throw new Error("Start Studio inside Zellij to open the companion editor");
+      }
+
+      const [{ createWorkspace }, { StudioDocumentProvider }, { StudioEditorLauncher }] =
+        await Promise.all([
+          import("@lanej/copydesk"),
+          import("./provider.ts"),
+          import("./editor.ts"),
+        ]);
+      if (activation !== epoch) {
+        return;
+      }
+
       authority.assertBinding(binding);
       const provider = new StudioDocumentProvider(authority, binding);
       const candidate = await createWorkspace({
@@ -93,13 +124,20 @@ export function registerDocumentWorkspace(pi: ExtensionAPI): void {
         await candidate.dispose();
         return;
       }
+
       workspace = candidate;
       bound = binding;
-    } else await workspace.refresh();
+    } else {
+      await workspace.refresh();
+    }
+
     if (open) {
       const result = await workspace.open();
-      if (result.state === "uncertain") throw new Error(result.reason);
+      if (result.state === "uncertain") {
+        throw new Error(result.reason);
+      }
     }
+
     lastError = undefined;
   };
   const refresh = (open = false): Promise<void> => {
@@ -108,6 +146,7 @@ export function registerDocumentWorkspace(pi: ExtensionAPI): void {
       again = true;
       return refreshing;
     }
+
     refreshing = (async () => {
       do {
         again = false;

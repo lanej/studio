@@ -5,7 +5,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { AssistantMessageComponent, ToolExecutionComponent, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
+import {
+  AssistantMessageComponent,
+  ToolExecutionComponent,
+  getMarkdownTheme,
+} from "@earendil-works/pi-coding-agent";
 import { ProcessTerminal, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
 import hljs from "highlight.js/lib/core.js";
 import { z } from "zod";
@@ -31,7 +35,9 @@ const request = z.strictObject({
   width: z.coerce.number().int().min(8).max(1000),
   colorMode: z.enum(["truecolor", "256color"]).default("truecolor"),
 });
+
 type Request = z.output<typeof request>;
+
 type AssistantMessage = Parameters<AssistantMessageComponent["updateContent"]>[0];
 
 interface HighlightObservation {
@@ -40,6 +46,7 @@ interface HighlightObservation {
   languages: Set<string>;
   failures: string[];
 }
+
 let observation: HighlightObservation | undefined;
 // Observe the same core instance Pi calls. Never replace its grammar, formatter, or output.
 hljs.addPlugin({
@@ -52,8 +59,13 @@ hljs.addPlugin({
   "after:highlight"(result) {
     if (observation) {
       observation.completed++;
-      if (result.errorRaised) observation.failures.push(result.errorRaised.message);
-      if (result.illegal) observation.failures.push("Native grammar rejected the source");
+      if (result.errorRaised) {
+        observation.failures.push(result.errorRaised.message);
+      }
+
+      if (result.illegal) {
+        observation.failures.push("Native grammar rejected the source");
+      }
     }
   },
 });
@@ -63,11 +75,19 @@ function digest(bytes: Uint8Array): string {
 }
 
 function assistant(source: string, language: Request["language"]): AssistantMessageComponent {
-  const longestFence = Math.max(2, ...Array.from(source.matchAll(/`+/gu), (match) => match[0].length));
+  const longestFence = Math.max(
+    2,
+    ...Array.from(source.matchAll(/`+/gu), (match) => match[0].length),
+  );
   const fence = "`".repeat(longestFence + 1);
   const message: AssistantMessage = {
     role: "assistant",
-    content: [{ type: "text", text: `${fence}${language}\n${source}${source.endsWith("\n") ? "" : "\n"}${fence}` }],
+    content: [
+      {
+        type: "text",
+        text: `${fence}${language}\n${source}${source.endsWith("\n") ? "" : "\n"}${fence}`,
+      },
+    ],
     api: "openai-completions",
     model: "syntax-fixture",
     provider: "syntax-fixture",
@@ -117,26 +137,40 @@ export async function captureSyntax(input: unknown) {
   const options = request.parse(input);
   await loadAllHighlightLanguages();
   const expected = registeredGrammar(options.language);
-  if (expected === undefined) throw new Error(`Native grammar unavailable: ${options.language}`);
+  if (expected === undefined) {
+    throw new Error(`Native grammar unavailable: ${options.language}`);
+  }
+
   const sourceBytes = readFileSync(resolve(options.source));
   const source = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(sourceBytes);
   const themePath = resolve(options.theme);
   const themeBytes = readFileSync(themePath);
   const selectedTheme = loadThemeFromPath(themePath, options.colorMode);
-  if (!themeBytes.equals(readFileSync(themePath))) throw new Error("Theme changed while loading");
-  const git = (args: string[]) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
+  if (!themeBytes.equals(readFileSync(themePath))) {
+    throw new Error("Theme changed while loading");
+  }
+
+  const git = (args: string[]) =>
+    execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
   const studio = {
     revision: git(["rev-parse", "HEAD"]),
     dirty: git(["status", "--porcelain", "--untracked-files=normal"]).length > 0,
   };
   const previousTheme = theme;
-  const observed: HighlightObservation = { started: 0, completed: 0, languages: new Set(), failures: [] };
+  const observed: HighlightObservation = {
+    started: 0,
+    completed: 0,
+    languages: new Set(),
+    failures: [],
+  };
   let rows: readonly string[];
   setThemeInstance(selectedTheme);
   observation = observed;
   try {
     const component =
-      options.surface === "codeblock" ? assistant(source, options.language) : readOutput(source, options.language);
+      options.surface === "codeblock"
+        ? assistant(source, options.language)
+        : readOutput(source, options.language);
     rows = component.render(options.width);
   } finally {
     observation = undefined;
@@ -151,12 +185,16 @@ export async function captureSyntax(input: unknown) {
     observed.languages.size !== 1 ||
     !grammar ||
     grammar !== hljs.getLanguage(expected)
-  )
+  ) {
     throw new Error(
       `Native highlighting did not complete: ${JSON.stringify({ ...observed, languages: [...observed.languages] })}`,
     );
-  if (rows.length === 0 || rows.some((row) => visibleWidth(row) > options.width))
+  }
+
+  if (rows.length === 0 || rows.some((row) => visibleWidth(row) > options.width)) {
     throw new Error("Native component returned empty or overflowing rows");
+  }
+
   return {
     schema: 1 as const,
     mode: "native-component" as const,
@@ -166,7 +204,12 @@ export async function captureSyntax(input: unknown) {
     source: { sha256: digest(sourceBytes), bytes: sourceBytes.length },
     theme: { sha256: digest(themeBytes), name: selectedTheme.name },
     highlight: { language: highlightLanguage, grammar: grammar.name },
-    native: { engine: "highlight.js" as const, version: hljs.versionString, pi: pi.version, pi_tui: piTui.version },
+    native: {
+      engine: "highlight.js" as const,
+      version: hljs.versionString,
+      pi: pi.version,
+      pi_tui: piTui.version,
+    },
     studio,
     ansi_rows: rows,
   };

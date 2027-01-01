@@ -22,6 +22,7 @@ function terminal(timeout: number) {
   const probe = queryPaneGraphics(
     (handler) => {
       listener = handler;
+
       return () => {
         listener = undefined;
       };
@@ -33,6 +34,7 @@ function terminal(timeout: number) {
   );
   const id = /,i=(\d+),/u.exec(request)?.[1];
   assert.ok(id !== undefined);
+
   return {
     ...probe,
     id,
@@ -71,7 +73,10 @@ await test("a split fullscreen viewport paints a cropped Kitty image and its sid
     setCapabilities(saved);
   });
   setCapabilities({ ...saved, images: "kitty" });
-  const data = await readFile(new URL("../docs/assets/diagram-containers.png", import.meta.url), "base64");
+  const data = await readFile(
+    new URL("../docs/assets/diagram-containers.png", import.meta.url),
+    "base64",
+  );
   const image = new Image(data, "image/png", { fallbackColor: (s) => s });
   let output = "";
   const noop = () => undefined;
@@ -138,14 +143,19 @@ await test("Zellij auto-detection precedes leaked host hints and preserves expli
   const saved = keys.map((key) => [key, env[key]] as const);
   t.after(() => {
     for (const [key, value] of saved) {
-      if (value === undefined) Reflect.deleteProperty(env, key);
-      else env[key] = value;
+      if (value === undefined) {
+        Reflect.deleteProperty(env, key);
+      } else {
+        env[key] = value;
+      }
     }
     setCapabilityOverrides({});
     setZellijKittySupport(false);
     resetCapabilitiesCache();
   });
-  for (const key of keys) Reflect.deleteProperty(env, key);
+  for (const key of keys) {
+    Reflect.deleteProperty(env, key);
+  }
   env["TERM"] = "xterm-256color";
   env["KITTY_WINDOW_ID"] = "17";
   env["PI_HYPERLINKS"] = "1";

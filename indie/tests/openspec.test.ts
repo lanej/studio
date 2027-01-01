@@ -28,9 +28,18 @@ function fixture() {
   const reply = (cwd: string, args: string[]): string => {
     assert.equal(cwd, project);
     assert(args.includes("--json"));
-    if (args[0] === "list") return JSON.stringify({ root, changes: [{ name: change }] });
-    if (args[0] === "status") return JSON.stringify({ root, changeName: change, isPlanningComplete: true });
-    if (args[0] === "validate") return JSON.stringify({ root, items: [{ id: change, valid: true }] });
+    if (args[0] === "list") {
+      return JSON.stringify({ root, changes: [{ name: change }] });
+    }
+
+    if (args[0] === "status") {
+      return JSON.stringify({ root, changeName: change, isPlanningComplete: true });
+    }
+
+    if (args[0] === "validate") {
+      return JSON.stringify({ root, items: [{ id: change, valid: true }] });
+    }
+
     assert.deepEqual(args.slice(0, 4), ["instructions", "apply", "--change", change]);
     // Fixture response models the upstream 2.4.1 apply response. Production
     // never reads task text or generates native task IDs.
@@ -43,6 +52,7 @@ function fixture() {
       done: lines[line - 1]?.startsWith("- [x]") ?? false,
     }));
     const complete = tasks.filter((task) => task.done).length;
+
     return JSON.stringify({
       root,
       changeName: change,
@@ -54,6 +64,7 @@ function fixture() {
       instruction: "Implement the remaining native tasks",
     });
   };
+
   return {
     project,
     binding,
@@ -77,7 +88,11 @@ await test("native observations, toggles and approval use the same repository ar
     const token = initial.tokens["1"];
     assert(token !== undefined);
     await toggleOpenSpecTask(f.binding, "1", token, f.run);
-    assert.deepEqual((await readOpenSpec(f.binding, f.run)).apply.progress, { total: 2, complete: 1, remaining: 1 });
+    assert.deepEqual((await readOpenSpec(f.binding, f.run)).apply.progress, {
+      total: 2,
+      complete: 1,
+      remaining: 1,
+    });
     assert.equal((await reviewOpenSpec(f.binding, f.run)).digest, approved.digest);
     await assert.rejects(toggleOpenSpecTask(f.binding, "1", token, f.run), /Task changed/u);
     const current = await readOpenSpec(f.binding, f.run);
@@ -96,7 +111,9 @@ await test("native root mismatch, missing task evidence and validation failure f
   const f = fixture();
   try {
     const wrongRoot = () =>
-      Promise.resolve(JSON.stringify({ root: { ...f.root, source: "global_default" }, changes: [] }));
+      Promise.resolve(
+        JSON.stringify({ root: { ...f.root, source: "global_default" }, changes: [] }),
+      );
     await assert.rejects(listChanges(f.binding, wrongRoot), /different root/u);
     const partial = async (cwd: string, args: string[]) => {
       const result = z.looseObject({}).parse(JSON.parse(await f.run(cwd, args)));
@@ -104,8 +121,10 @@ await test("native root mismatch, missing task evidence and validation failure f
     };
     await assert.rejects(readOpenSpec(f.binding, partial), /counts disagree/u);
     const invalid = async (cwd: string, args: string[]) => {
-      if (args[0] === "validate")
+      if (args[0] === "validate") {
         return JSON.stringify({ root: f.root, items: [{ id: f.binding.change, valid: false }] });
+      }
+
       return f.run(cwd, args);
     };
     await assert.rejects(reviewOpenSpec(f.binding, invalid), /validation did not accept/u);
@@ -164,7 +183,10 @@ await test(
       const root = join(project, "openspec", "changes", change);
       mkdirSync(root, { recursive: true });
       writeFileSync(join(project, "openspec", "config.yaml"), "schema: spec-driven\n");
-      writeFileSync(join(root, ".openspec.yaml"), "schema: spec-driven\ncreated: 2026-12-17\nskip_specs: true\n");
+      writeFileSync(
+        join(root, ".openspec.yaml"),
+        "schema: spec-driven\ncreated: 2026-12-17\nskip_specs: true\n",
+      );
       writeFileSync(
         join(root, "proposal.md"),
         "# Proposal\n\n## Why\n\nReduce duplication.\n\n## What Changes\n\nConsolidate a helper.\n\n## Capabilities\n\n### New Capabilities\n\n### Modified Capabilities\n\n## Impact\n\nInternal only.\n",
@@ -187,7 +209,11 @@ await test(
       const token = native.tokens[first.id];
       assert(token !== undefined);
       await toggleOpenSpecTask(binding, first.id, token);
-      assert.deepEqual((await readOpenSpec(binding)).apply.progress, { total: 1, complete: 1, remaining: 0 });
+      assert.deepEqual((await readOpenSpec(binding)).apply.progress, {
+        total: 1,
+        complete: 1,
+        remaining: 0,
+      });
       assert.equal((await reviewOpenSpec(binding)).digest, reviewed.digest);
     } finally {
       rmSync(project, { recursive: true, force: true });

@@ -18,7 +18,10 @@ import { Messages } from "../src/notifications/messages.js";
 
 async function waitForQueue(predicate: () => boolean) {
   for (let attempt = 0; attempt < 100; attempt++) {
-    if (predicate()) return;
+    if (predicate()) {
+      return;
+    }
+
     await Bun.sleep(10);
   }
   throw new Error("Queue did not reconcile after the state change");
@@ -72,7 +75,10 @@ for (const callback of ["presentation", "ownerFeedbackCovered"] as const) {
         config,
       );
       const delivery = coordinator.store.tracking.deliveries()[0];
-      if (delivery === undefined) throw new Error("Missing delivery");
+      if (delivery === undefined) {
+        throw new Error("Missing delivery");
+      }
+
       const action = coordinator.store.tracking.action(delivery.actionId);
       const notice = coordinator.store.tracking.noticeForAction(action, pr.ownerAgentId);
       const inbox = coordinator.store.tracking.inbox;
@@ -100,13 +106,15 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
   let serial = 0;
   const queue: QueueConnection = {
     prepare: () => Promise.resolve({ busy: true }),
-    queued: (agent) => Promise.resolve([...slots].flatMap(([id, item]) => (id === agent.id ? [item] : []))),
+    queued: (agent) =>
+      Promise.resolve([...slots].flatMap(([id, item]) => (id === agent.id ? [item] : []))),
     enqueueQueued: (agent, clientId, body) => {
       const item = { queueId: `q-${String(++serial)}`, clientId, body };
       slots.set(agent.id, item);
       return Promise.resolve(item);
     },
-    cancelQueued: (agent, id) => Promise.resolve(slots.get(agent.id)?.queueId === id && slots.delete(agent.id)),
+    cancelQueued: (agent, id) =>
+      Promise.resolve(slots.get(agent.id)?.queueId === id && slots.delete(agent.id)),
     received: () => Promise.resolve({ ids: [], complete: true }),
     close: () => {},
   };
@@ -154,31 +162,44 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
   };
   const owner = { harness: "codex", endpoint: "local", sessionId: "owner" };
   const observer = { ...owner, sessionId: "observer" };
+
   function freezePendingNotices() {
     const tracking = store.tracking;
     for (const delivery of tracking.deliveries()) {
-      if (tracking.inbox.get(delivery.id) !== undefined) continue;
+      if (tracking.inbox.get(delivery.id) !== undefined) {
+        continue;
+      }
+
       const action = tracking.action(delivery.actionId);
-      if (action.blocker.kind !== "check_failed" && action.blocker.kind !== "review_feedback") continue;
+      if (action.blocker.kind !== "check_failed" && action.blocker.kind !== "review_feedback") {
+        continue;
+      }
+
       const notice = tracking.noticeForAction(action, delivery.recipientAgentId);
       tracking.inbox.freezeNotice(delivery.id, notice);
       tracking.inbox.record(delivery.id, tracking.inbox.render(delivery.id, notice));
     }
   }
+
   try {
     const pr = store.tracking.track(url, owner);
     const watcher = coordinator.tracking.registerAgent(observer);
     store.tracking.subscribe(pr.id, observer);
-    for (const agentId of [pr.ownerAgentId, watcher.id])
-      for (const message of store.tracking.inbox.list(agentId).messages)
+    for (const agentId of [pr.ownerAgentId, watcher.id]) {
+      for (const message of store.tracking.inbox.list(agentId).messages) {
         store.tracking.acknowledgeMessage(message.id, agentId);
+      }
+    }
     store.tracking.observe(pr.id, input, config);
     freezePendingNotices();
     digests.start(scheduler);
     scheduler.start();
     await digests.flush();
     const original = slots.get(pr.ownerAgentId);
-    if (original === undefined) throw new Error("Missing initial owner digest");
+    if (original === undefined) {
+      throw new Error("Missing initial owner digest");
+    }
+
     expect(original.body).toContain("Checks failed");
     expect(original.body).toContain("Review feedback");
     expect(original.body).toContain("Fix failing checks");
@@ -202,9 +223,10 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
     const current = read.items.find((item) => item.applicable);
     expect(current?.summary).toBe("Checks failed");
     expect(read.items.find((item) => !item.applicable)?.summary).toBe("Stale · Review feedback");
-    expect(store.tracking.actions().find((action) => action.blocker.kind === "review_feedback")?.progress.state).toBe(
-      ActionState.Open,
-    );
+    expect(
+      store.tracking.actions().find((action) => action.blocker.kind === "review_feedback")?.progress
+        .state,
+    ).toBe(ActionState.Open);
 
     store.tracking.observe(
       pr.id,
@@ -221,7 +243,9 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
     await waitForQueue(() => !slots.has(pr.ownerAgentId));
     const historical = messages.read(original.clientId, pr.ownerAgentId);
     expect(historical.message.items.every((item) => !item.applicable)).toBe(true);
-    expect(historical.message.items.every((item) => item.acknowledgedAtMs !== undefined)).toBe(true);
+    expect(historical.message.items.every((item) => item.acknowledgedAtMs !== undefined)).toBe(
+      true,
+    );
     expect(historical.instructions).toEqual([]);
 
     store.tracking.observe(
@@ -243,8 +267,14 @@ test("owner readiness wakes queue cleanup and old receipts flag stale items", as
     );
     const edited = store.tracking
       .actions()
-      .find((action) => action.blocker.kind === "review_feedback" && action.progress.state === ActionState.Open);
-    if (edited === undefined) throw new Error("Missing edited action");
+      .find(
+        (action) =>
+          action.blocker.kind === "review_feedback" && action.progress.state === ActionState.Open,
+      );
+    if (edited === undefined) {
+      throw new Error("Missing edited action");
+    }
+
     freezePendingNotices();
     await waitForQueue(() =>
       /Review feedback|Address the review feedback/u.test(slots.get(pr.ownerAgentId)?.body ?? ""),
@@ -331,12 +361,17 @@ test("coordinator combines both producers and atomically receipts exact members 
       if (
         current !== undefined &&
         coordinator.store.digests.version(current.id, current.revision).messageIds.length === 2
-      )
+      ) {
         break;
+      }
+
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const digest = coordinator.store.digests.active(actor.id);
-    if (digest === undefined) throw new Error("No shared digest");
+    if (digest === undefined) {
+      throw new Error("No shared digest");
+    }
+
     const version = coordinator.store.digests.version(digest.id, digest.revision);
     expect(version.messageIds).toHaveLength(2);
     expect(version.body).not.toContain("publisher read");
@@ -357,8 +392,13 @@ test("coordinator combines both producers and atomically receipts exact members 
     expect(JSON.stringify(record.inspection, cliJSON)).toContain(digest.id);
     const inspection: unknown = JSON.parse(JSON.stringify(record.inspection, cliJSON));
     const events = objectRecord(inspection)["events"];
-    if (!Array.isArray(events)) throw new Error("Missing digest events");
-    const replacement: unknown = events.find((value: unknown) => objectRecord(value)["kind"] === "queue_replaced");
+    if (!Array.isArray(events)) {
+      throw new Error("Missing digest events");
+    }
+
+    const replacement: unknown = events.find(
+      (value: unknown) => objectRecord(value)["kind"] === "queue_replaced",
+    );
     expect(objectRecord(replacement)["detail"]).toEqual({
       ...reconciliation,
       omittedFields: ["futureEvidence"],
@@ -371,12 +411,14 @@ test("coordinator combines both producers and atomically receipts exact members 
       }),
       /match/u,
     );
-    for (const id of version.messageIds)
+    for (const id of version.messageIds) {
       expect(coordinator.store.tracking.inbox.get(id)?.acknowledgedAt).toBeUndefined();
-    for (let index = 0; index < 200; index++)
+    }
+    for (let index = 0; index < 200; index++) {
       coordinator.store.digests.event(actor.id, digest.id, "synthetic_history", {
         detail: "historical event ".repeat(100),
       });
+    }
     const receipt = await client.acknowledgeAgentDigest({
       id: digest.id,
       revision: digest.revision,
@@ -384,9 +426,9 @@ test("coordinator combines both producers and atomically receipts exact members 
       expectedBody: version.body,
     });
     expect(receipt.messages).toHaveLength(2);
-    expect(receipt.messages.find((message) => message.submissionId === submission.id)?.summary).toBe(
-      "Submission update",
-    );
+    expect(
+      receipt.messages.find((message) => message.submissionId === submission.id)?.summary,
+    ).toBe("Submission update");
     expect(Buffer.byteLength(JSON.stringify(receipt.receipt, cliJSON))).toBeLessThan(300);
     expect(JSON.stringify(receipt.receipt, cliJSON)).not.toContain("synthetic_history");
     expect(JSON.stringify(receipt.receipt, cliJSON)).not.toContain("messageIds");
@@ -441,19 +483,23 @@ test("opaque receipts infer the caller, hide revision machinery and never acknow
     endpoint: "local",
     sessionId: "receipt-owner",
   };
+
   async function run(id: string, env: NodeJS.ProcessEnv) {
-    const child = Bun.spawn([process.execPath, resolve("src/cli.ts"), "ack", id, "--state", directory], {
-      env: {
-        ...process.env,
-        CODEX_THREAD_ID: undefined,
-        OCTO_MANAGER_AGENT_ID: undefined,
-        OCTO_MANAGER_ENDPOINT: undefined,
-        OCTO_MANAGER_AGENT: "1",
-        ...env,
+    const child = Bun.spawn(
+      [process.execPath, resolve("src/cli.ts"), "ack", id, "--state", directory],
+      {
+        env: {
+          ...process.env,
+          CODEX_THREAD_ID: undefined,
+          OCTO_MANAGER_AGENT_ID: undefined,
+          OCTO_MANAGER_ENDPOINT: undefined,
+          OCTO_MANAGER_AGENT: "1",
+          ...env,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
       },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    );
     const [stdout, stderr, code] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
@@ -461,17 +507,22 @@ test("opaque receipts infer the caller, hide revision machinery and never acknow
     ]);
     return { stdout, stderr, code };
   }
+
   async function current(count: number) {
     for (let n = 0; n < 200; n++) {
       const value = coordinator.store.digests.active(actor.id);
       if (value !== undefined) {
         const version = coordinator.store.digests.version(value.id, value.revision);
-        if (version.messageIds.length === count) return version;
+        if (version.messageIds.length === count) {
+          return version;
+        }
       }
+
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     throw new Error("Missing notification");
   }
+
   const actor = coordinator.tracking.registerAgent(owner);
   try {
     const first = coordinator.store.tracking.track("https://github.com/owner/repo/pull/1", owner);
@@ -506,9 +557,14 @@ test("opaque receipts infer the caller, hide revision machinery and never acknow
     expect(received.code).toBe(0);
     expect(received.stdout).not.toContain('"revision"');
     expect(received.stdout).not.toContain("digest");
-    expect(coordinator.store.tracking.inbox.get(previous.messageIds[0] ?? "")?.acknowledgedAt).toBeDefined();
+    expect(
+      coordinator.store.tracking.inbox.get(previous.messageIds[0] ?? "")?.acknowledgedAt,
+    ).toBeDefined();
     const added = replacement.messageIds.find((id) => !previous.messageIds.includes(id));
-    if (added === undefined) throw new Error("No newer member");
+    if (added === undefined) {
+      throw new Error("No newer member");
+    }
+
     expect(coordinator.store.tracking.inbox.get(added)?.acknowledgedAt).toBeUndefined();
     expect((await run(token, { OCTO_MANAGER_AGENT_ID: actor.id })).code).toBe(0);
     expect(coordinator.store.tracking.inbox.get(added)?.acknowledgedAt).toBeUndefined();

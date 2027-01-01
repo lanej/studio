@@ -29,7 +29,13 @@ const model = (provider: string, path: string, apiKey: string, id: string, name:
     ],
   }),
 });
-export const admittedModel = model("openai-codex", "/v1", "fixture", "gpt-6.1-sol", "Local native acceptance fixture");
+export const admittedModel = model(
+  "openai-codex",
+  "/v1",
+  "fixture",
+  "gpt-6.1-sol",
+  "Local native acceptance fixture",
+);
 export const alternateModel = model(
   "alternate-fixture",
   "/alternate/v1",
@@ -41,8 +47,16 @@ export const alternateModel = model(
 export const textDelta = (content: string) => ({ role: "assistant", content });
 export const toolDelta = (id: string, name: string, argumentsValue: unknown) => ({
   role: "assistant",
-  tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: JSON.stringify(argumentsValue) } }],
+  tool_calls: [
+    {
+      index: 0,
+      id,
+      type: "function",
+      function: { name, arguments: JSON.stringify(argumentsValue) },
+    },
+  ],
 });
+
 export type Delta = ReturnType<typeof textDelta> | ReturnType<typeof toolDelta>;
 
 export function toolNames(request: CompletionRequest): Set<string> {
@@ -59,9 +73,12 @@ function complete(request: CompletionRequest): Delta {
   const text = messageText(last);
   const specification = specificationTool(request);
   if (specification !== undefined) {
-    const calls = messages.filter(({ tool_calls }) => tool_calls !== undefined && tool_calls.length !== 0).length;
+    const calls = messages.filter(
+      ({ tool_calls }) => tool_calls !== undefined && tool_calls.length !== 0,
+    ).length;
     return toolDelta(`fixture-spec-${String(calls)}`, specification.name, specification.arguments);
   }
+
   const reading = documentReadResult(messages);
   const source = reading === undefined ? last : messages.at(-3);
   if (source?.role === "user") {
@@ -69,23 +86,39 @@ function complete(request: CompletionRequest): Delta {
     const search = /HL_FIXTURE_(SED|RG)/u.exec(prompt)?.[1];
     if (search !== undefined) {
       const command =
-        search === "SED" ? "sed -n '1,3p' highlight-fixture.ts" : "rg -n --with-filename rgMarker highlight-fixture.ts";
+        search === "SED"
+          ? "sed -n '1,3p' highlight-fixture.ts"
+          : "rg -n --with-filename rgMarker highlight-fixture.ts";
       return toolDelta(`fixture-search-${search}`, "bash", { command });
     }
+
     const names = toolNames(request);
     if (prompt === managedAmendment) {
       assert(names.has("update_plan") && !names.has("draft_implementation_plan"));
-      if (reading === undefined) return toolDelta("fixture-read-amendment", READ_TOOL, {});
+      if (reading === undefined) {
+        return toolDelta("fixture-read-amendment", READ_TOOL, {});
+      }
+
       return toolDelta("fixture-amend-plan", "update_plan", {
         expectedRevision: documentRevision(reading, "plan"),
         operations: [{ op: "amend", key: "verify", changes: { acceptance: managedAcceptance } }],
       });
     }
+
     const refreshed = prompt === "Draft a revised plan without new children.";
-    if (refreshed || prompt.startsWith("Draft a plan for ") || prompt.startsWith("The operator froze")) {
+    if (
+      refreshed ||
+      prompt.startsWith("Draft a plan for ") ||
+      prompt.startsWith("The operator froze")
+    ) {
       assert.ok(names.has(READ_TOOL), [...names].join(", "));
-      assert.ok(names.has("draft_plan") && !["write", "edit", "bash"].some((name) => names.has(name)));
-      if (reading === undefined) return toolDelta("fixture-read-plan", READ_TOOL, {});
+      assert.ok(
+        names.has("draft_plan") && !["write", "edit", "bash"].some((name) => names.has(name)),
+      );
+      if (reading === undefined) {
+        return toolDelta("fixture-read-plan", READ_TOOL, {});
+      }
+
       return toolDelta("fixture-draft-plan", "draft_plan", {
         summary: "Plan native fixture delivery",
         expectedRevision: documentRevision(reading, "plan"),
@@ -111,12 +144,20 @@ function complete(request: CompletionRequest): Delta {
             ],
       });
     }
+
     if (prompt.includes("SUBMIT_WITH_TOOL_accepted")) {
       assert.ok(names.has("task_submit_result"));
-      return toolDelta("fixture-task-submit", "task_submit_result", { summary: "Acceptance accepted evidence" });
+
+      return toolDelta("fixture-task-submit", "task_submit_result", {
+        summary: "Acceptance accepted evidence",
+      });
     }
   }
-  if (last.role === "tool") return textDelta("ACK_TOOL_SUBMITTED");
+
+  if (last.role === "tool") {
+    return textDelta("ACK_TOOL_SUBMITTED");
+  }
+
   return textDelta(`ACK_${/GUIDANCE_[a-z_]+/u.exec(text)?.[0] ?? "ACCEPTED_CONTEXT"}`);
 }
 
@@ -129,6 +170,7 @@ export interface LocalProvider {
   alternateRequests: CompletionRequest[];
   stop: () => Promise<void>;
 }
+
 export function startProvider(respond: Respond = complete): LocalProvider {
   const requests: CompletionRequest[] = [];
   const requestEvidence: unknown[] = [];
@@ -144,7 +186,10 @@ export function startProvider(respond: Respond = complete): LocalProvider {
         requestEvidence.push(body);
         const request = completionSchema.parse(body);
         requests.push(request);
-        if (new URL(input.url).pathname.startsWith("/alternate/")) alternateRequests.push(request);
+        if (new URL(input.url).pathname.startsWith("/alternate/")) {
+          alternateRequests.push(request);
+        }
+
         const delta = await respond(request, requests.length);
         const chunk = (delta: object, finish_reason: string | null) => ({
           id: "fixture-completion",
@@ -153,6 +198,7 @@ export function startProvider(respond: Respond = complete): LocalProvider {
           model: admittedModel.id,
           choices: [{ index: 0, delta, finish_reason }],
         });
+
         return new Response(
           `data: ${JSON.stringify(chunk(delta, null))}\n\ndata: ${JSON.stringify(chunk({}, "tool_calls" in delta ? "tool_calls" : "stop"))}\n\ndata: [DONE]\n\n`,
           { headers: { "Content-Type": "text/event-stream", Connection: "close" } },
@@ -164,6 +210,7 @@ export function startProvider(respond: Respond = complete): LocalProvider {
     },
   });
   assert.ok(server.port !== undefined);
+
   return {
     port: server.port,
     requests,
@@ -171,7 +218,9 @@ export function startProvider(respond: Respond = complete): LocalProvider {
     alternateRequests,
     async stop() {
       await server.stop(true);
-      if (errors.length !== 0) throw new AggregateError(errors, "Local provider fixture errors");
+      if (errors.length !== 0) {
+        throw new AggregateError(errors, "Local provider fixture errors");
+      }
     },
   };
 }
@@ -179,6 +228,7 @@ export function startProvider(respond: Respond = complete): LocalProvider {
 export function latch() {
   const gate = Promise.withResolvers<undefined>();
   let opened = false;
+
   return {
     get opened() {
       return opened;

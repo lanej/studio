@@ -9,7 +9,8 @@ import {
 } from "../diagram/mermaid-layout.ts";
 
 await test("change only top-level direction and leave other diagram types and explicit reverse directions alone", () => {
-  const source = "---\ntitle: Test\n---\n%% comment\nflowchart TD\n subgraph X\n direction TB\n A[LR] --> B\n end";
+  const source =
+    "---\ntitle: Test\n---\n%% comment\nflowchart TD\n subgraph X\n direction TB\n A[LR] --> B\n end";
   assert.equal(alternateFlowchart(source), source.replace("flowchart TD", "flowchart LR"));
   assert.equal(alternateFlowchart("graph LR; A --> B"), "graph TD; A --> B");
   assert.equal(alternateFlowchart("sequenceDiagram\n A->>B: flowchart TD"), undefined);
@@ -18,7 +19,9 @@ await test("change only top-level direction and leave other diagram types and ex
 
 await test("use actual SVG bounds and ignore unrelated tooltip font", () => {
   assert.deepEqual(
-    diagramBounds('<svg viewBox="-10 5 500 1200"><style>#my-svg{font-size:16px}.tooltip{font-size:12px}</style></svg>'),
+    diagramBounds(
+      '<svg viewBox="-10 5 500 1200"><style>#my-svg{font-size:16px}.tooltip{font-size:12px}</style></svg>',
+    ),
     { width: 500, height: 1200, fontSize: 16 },
   );
   assert.equal(diagramBounds('<svg viewBox="0 0 0 9"></svg>'), undefined);
@@ -48,7 +51,10 @@ await test("a hard minimum accounts for smaller labels, actual PNG aspect and wh
   assert(placement);
   assert(placement.labelPx >= 18);
   assert(((placement.rows * 20) / variant.height) * variant.fontSize >= 18);
-  assert.equal(chooseDiagram([variant], { ...viewport, widthPx: (placement.columns - 1) * 10 }), undefined);
+  assert.equal(
+    chooseDiagram([variant], { ...viewport, widthPx: (placement.columns - 1) * 10 }),
+    undefined,
+  );
   assert.equal(
     readablePlacement({ ...variant, pixelHeight: 121 }, viewport),
     undefined,

@@ -5,7 +5,12 @@ import { draftSchema } from "./plan.ts";
 import { savedCoverageSchema } from "../socrates/assessment.ts";
 import { deliveryPolicySchema } from "../socrates/delivery-policy.ts";
 import { isTrackedDecision, specDraft, specRecord } from "../socrates/spec.ts";
-import { DocumentKind, type EditableDocument, type PlanDraft, type SpecificationDraft } from "./model.ts";
+import {
+  DocumentKind,
+  type EditableDocument,
+  type PlanDraft,
+  type SpecificationDraft,
+} from "./model.ts";
 
 const specificationSchema = specRecord.shape.draft.unwrap();
 const requirementMetadata = specDraft.shape.requirements.element.pick({
@@ -35,6 +40,7 @@ const taskMetadata = draftSchema.shape.tasks.element.omit({
 });
 const fence = String.fromCharCode(96).repeat(3);
 const limit = 1024 * 1024;
+
 type Field = { path: string; heading: string; body: string };
 
 function heading(path: string, table?: Record<string, unknown>): string {
@@ -57,16 +63,28 @@ function heading(path: string, table?: Record<string, unknown>): string {
     case "merge-policy":
       return "## Pull request merge policy";
     case "requirements":
-      if (field === "metadata") return `## Requirement ${id ?? ""}`;
+      if (field === "metadata") {
+        return `## Requirement ${id ?? ""}`;
+      }
+
       break;
     case "decisions":
-      if (field === "metadata") return `## Decision ${id ?? number ?? ""}`;
+      if (field === "metadata") {
+        return `## Decision ${id ?? number ?? ""}`;
+      }
+
       break;
     case "assessments":
-      if (field === "metadata") return `## Assessment ${propertyId ?? ""}`;
+      if (field === "metadata") {
+        return `## Assessment ${propertyId ?? ""}`;
+      }
+
       break;
     case "tasks":
-      if (field === "metadata") return `## Task ${number ?? ""}`;
+      if (field === "metadata") {
+        return `## Task ${number ?? ""}`;
+      }
+
       break;
     default:
       throw new Error(`Unknown document field: ${path}`);
@@ -83,13 +101,18 @@ function heading(path: string, table?: Record<string, unknown>): string {
     description: "Description",
   };
   const label = labels[field ?? ""];
-  if (label === undefined) throw new Error(`Unknown document field: ${path}`);
+  if (label === undefined) {
+    throw new Error(`Unknown document field: ${path}`);
+  }
+
   return `### ${label}`;
 }
 
 function checkHeading(field: Field, table?: Record<string, unknown>): void {
   const expected = heading(field.path, table);
-  if (field.heading !== expected) throw new Error(`Keep the field heading ${expected} for ${field.path}`);
+  if (field.heading !== expected) {
+    throw new Error(`Keep the field heading ${expected} for ${field.path}`);
+  }
 }
 
 function metadata(value: unknown): string {
@@ -99,8 +122,11 @@ function metadata(value: unknown): string {
 function render(kind: DocumentKind, fields: Field[]): string {
   const content = fields.map(({ body }) => body).join("\n");
   let token = createHash("sha256").update(`studio-document:v1:${kind}`).digest("hex").slice(0, 16);
-  while (content.includes(`studio:${token}`)) token = createHash("sha256").update(token).digest("hex").slice(0, 16);
+  while (content.includes(`studio:${token}`)) {
+    token = createHash("sha256").update(token).digest("hex").slice(0, 16);
+  }
   const title = kind === DocumentKind.Specification ? "Specification" : "Implementation plan";
+
   return [
     `# ${title}`,
     `<!-- studio-document:v1:${kind}:${token} -->`,
@@ -120,14 +146,24 @@ function render(kind: DocumentKind, fields: Field[]): string {
 class Fields {
   private readonly values = new Map<string, Field>();
   constructor(markdown: string, kind: DocumentKind) {
-    if (Buffer.byteLength(markdown) > limit) throw new Error("The document exceeds the 1 MiB editing limit");
+    if (Buffer.byteLength(markdown) > limit) {
+      throw new Error("The document exceeds the 1 MiB editing limit");
+    }
+
     const lines = markdown.replaceAll("\r\n", "\n").split("\n");
     const title = kind === DocumentKind.Specification ? "# Specification" : "# Implementation plan";
-    if (lines.shift() !== title) throw new Error(`Keep the document title: ${title}`);
-    const header = /^<!-- studio-document:v1:(specification|plan):([a-f0-9]{16}) -->$/u.exec(lines.shift() ?? "");
+    if (lines.shift() !== title) {
+      throw new Error(`Keep the document title: ${title}`);
+    }
+
+    const header = /^<!-- studio-document:v1:(specification|plan):([a-f0-9]{16}) -->$/u.exec(
+      lines.shift() ?? "",
+    );
     const token = header?.[2];
-    if (header?.[1] !== kind || token === undefined)
+    if (header?.[1] !== kind || token === undefined) {
       throw new Error("The Studio document format marker is missing or invalid");
+    }
+
     const start = `<!-- studio:${token}:`;
     const end = `<!-- /studio:${token} -->`;
     let index = 0;
@@ -137,19 +173,31 @@ class Fields {
         index += 1;
         continue;
       }
-      if (!line.startsWith(start) || !line.endsWith(" -->"))
+
+      if (!line.startsWith(start) || !line.endsWith(" -->")) {
         throw new Error(`Text outside a document field at line ${String(index + 3)}`);
+      }
+
       const path = line.slice(start.length, -" -->".length);
-      if (!/^[a-zA-Z0-9/-]+$/u.test(path) || this.values.has(path))
+      if (!/^[a-zA-Z0-9/-]+$/u.test(path) || this.values.has(path)) {
         throw new Error(`Invalid or repeated document field: ${path}`);
+      }
+
       const heading = lines[index + 1];
-      if (heading === undefined || !/^#{2,4} /u.test(heading) || lines[index + 2] !== "")
+      if (heading === undefined || !/^#{2,4} /u.test(heading) || lines[index + 2] !== "") {
         throw new Error(`Keep the heading and blank line for ${path}`);
+      }
+
       const close = lines.indexOf(end, index + 3);
-      if (close === -1) throw new Error(`Missing closing boundary for ${path}`);
+      if (close === -1) {
+        throw new Error(`Missing closing boundary for ${path}`);
+      }
+
       const body = lines.slice(index + 3, close);
-      if (body.some((entry) => entry.startsWith(start)))
+      if (body.some((entry) => entry.startsWith(start))) {
         throw new Error(`Missing closing boundary before another field in ${path}`);
+      }
+
       this.values.set(path, {
         path,
         heading,
@@ -161,7 +209,10 @@ class Fields {
 
   private take(path: string): Field {
     const field = this.values.get(path);
-    if (!field) throw new Error(`Missing document field: ${path}`);
+    if (!field) {
+      throw new Error(`Missing document field: ${path}`);
+    }
+
     this.values.delete(path);
     return field;
   }
@@ -181,7 +232,10 @@ class Fields {
     const body = field.body;
     const open = `${fence}toml\n`;
     const close = `\n${fence}`;
-    if (!body.startsWith(open) || !body.endsWith(close)) throw new Error(`Keep the TOML block for ${path}`);
+    if (!body.startsWith(open) || !body.endsWith(close)) {
+      throw new Error(`Keep the TOML block for ${path}`);
+    }
+
     try {
       const table = parseToml(body.slice(open.length, -close.length));
       checkHeading(field, table);
@@ -199,16 +253,22 @@ class Fields {
     const keys = [...this.values.keys()]
       .filter((key) => key.startsWith(`${prefix}/`) && key.endsWith(suffix))
       .map((key) => key.slice(prefix.length + 1, suffix.length === 0 ? undefined : -suffix.length));
-    if (keys.some((key) => key.includes("/") || !/^[1-9]\d*$/u.test(key)))
+    if (keys.some((key) => key.includes("/") || !/^[1-9]\d*$/u.test(key))) {
       throw new Error(`Use numbered ${prefix} fields starting at 1`);
+    }
+
     keys.sort((left, right) => Number(left) - Number(right));
-    if (keys.some((key, index) => Number(key) !== index + 1))
+    if (keys.some((key, index) => Number(key) !== index + 1)) {
       throw new Error(`Keep ${prefix} field numbering consecutive`);
+    }
+
     return keys;
   }
 
   finish(): void {
-    if (this.values.size !== 0) throw new Error(`Unknown document fields: ${[...this.values.keys()].join(", ")}`);
+    if (this.values.size !== 0) {
+      throw new Error(`Unknown document fields: ${[...this.values.keys()].join(", ")}`);
+    }
   }
 }
 
@@ -224,7 +284,12 @@ export function renderSpecification(value: SpecificationDraft): string {
   });
   draft.requirements.forEach((requirement, index) => {
     const path = `requirements/${String(index + 1)}`;
-    add(fields, `${path}/metadata`, `## Requirement ${requirement.id}`, metadata({ id: requirement.id }));
+    add(
+      fields,
+      `${path}/metadata`,
+      `## Requirement ${requirement.id}`,
+      metadata({ id: requirement.id }),
+    );
     add(fields, `${path}/outcome`, "### Outcome", requirement.outcome);
     add(fields, `${path}/acceptance`, "### Acceptance", requirement.acceptance);
   });
@@ -248,12 +313,21 @@ export function renderSpecification(value: SpecificationDraft): string {
     );
     add(fields, `${path}/decision`, "### Decision", decision.decision);
     add(fields, `${path}/evidence`, "### Evidence", decision.evidence);
-    if (tracked) add(fields, `${path}/uncertainty`, "### Remaining uncertainty", decision.uncertainty);
+    if (tracked) {
+      add(fields, `${path}/uncertainty`, "### Remaining uncertainty", decision.uncertainty);
+    }
   });
-  if ("deliveryPolicy" in draft && draft.deliveryPolicy)
+  if ("deliveryPolicy" in draft && draft.deliveryPolicy) {
     add(fields, "delivery-policy", "## Delivery policy", metadata(draft.deliveryPolicy));
+  }
+
   draft.blockingQuestions.forEach((question, index) => {
-    add(fields, `questions/${String(index + 1)}`, `## Open question ${String(index + 1)}`, question);
+    add(
+      fields,
+      `questions/${String(index + 1)}`,
+      `## Open question ${String(index + 1)}`,
+      question,
+    );
   });
   if ("coverage" in draft && draft.coverage) {
     const coverage = draft.coverage;
@@ -277,12 +351,16 @@ export function renderSpecification(value: SpecificationDraft): string {
           status: assessment.status,
         }),
       );
-      if (assessment.reason !== undefined)
+      if (assessment.reason !== undefined) {
         add(fields, `${path}/reason`, "### Evidence or rationale", assessment.reason);
-      if (assessment.nextAction !== undefined)
+      }
+
+      if (assessment.nextAction !== undefined) {
         add(fields, `${path}/next-action`, "### Next action", assessment.nextAction);
+      }
     });
   }
+
   return render(DocumentKind.Specification, fields);
 }
 
@@ -292,6 +370,7 @@ export function parseSpecification(markdown: string): SpecificationDraft {
   const scope = fields.entries("scope", "").map((index) => fields.text(`scope/${index}`));
   const requirements = fields.entries("requirements", "/metadata").map((index) => {
     const path = `requirements/${index}`;
+
     return {
       ...requirementMetadata.parse(fields.table(`${path}/metadata`)),
       outcome: fields.text(`${path}/outcome`),
@@ -302,6 +381,7 @@ export function parseSpecification(markdown: string): SpecificationDraft {
     const path = `decisions/${index}`;
     const uncertainty = fields.optionalText(`${path}/uncertainty`);
     const table = fields.table(`${path}/metadata`);
+
     return {
       ...("id" in table ? decisionMetadata.parse(table) : legacyDecisionMetadata.parse(table)),
       decision: fields.text(`${path}/decision`),
@@ -309,7 +389,9 @@ export function parseSpecification(markdown: string): SpecificationDraft {
       ...(uncertainty === undefined ? {} : { uncertainty }),
     };
   });
-  const blockingQuestions = fields.entries("questions", "").map((index) => fields.text(`questions/${index}`));
+  const blockingQuestions = fields
+    .entries("questions", "")
+    .map((index) => fields.text(`questions/${index}`));
   const deliveryTable = fields.optionalTable("delivery-policy");
   const deliveryPolicy = !deliveryTable ? undefined : deliveryPolicySchema.parse(deliveryTable);
   const coverageTable = fields.optionalTable("coverage");
@@ -321,6 +403,7 @@ export function parseSpecification(markdown: string): SpecificationDraft {
         const path = `assessments/${index}`;
         const reason = fields.optionalText(`${path}/reason`);
         const nextAction = fields.optionalText(`${path}/next-action`);
+
         return {
           ...assessmentMetadata.parse(fields.table(`${path}/metadata`)),
           ...(reason === undefined ? {} : { reason }),
@@ -329,7 +412,9 @@ export function parseSpecification(markdown: string): SpecificationDraft {
       }),
     };
   }
+
   fields.finish();
+
   return specificationSchema.parse({
     objective,
     scope,
@@ -344,8 +429,15 @@ export function parseSpecification(markdown: string): SpecificationDraft {
 export function renderPlan(value: PlanDraft): string {
   const draft = draftSchema.parse(value);
   const fields: Field[] = [{ path: "summary", heading: "## Summary", body: draft.summary }];
-  if (draft.pullRequestMerge !== undefined)
-    add(fields, "merge-policy", "## Pull request merge policy", metadata({ pullRequestMerge: draft.pullRequestMerge }));
+  if (draft.pullRequestMerge !== undefined) {
+    add(
+      fields,
+      "merge-policy",
+      "## Pull request merge policy",
+      metadata({ pullRequestMerge: draft.pullRequestMerge }),
+    );
+  }
+
   draft.tasks.forEach((task, index) => {
     const path = `tasks/${String(index + 1)}`;
     const { title, description, acceptance, ...options } = task;
@@ -364,6 +456,7 @@ export function parsePlan(markdown: string): PlanDraft {
   const mergePolicy = !mergeTable ? {} : planMergeMetadata.parse(mergeTable);
   const tasks = fields.entries("tasks", "/metadata").map((index) => {
     const path = `tasks/${index}`;
+
     return {
       ...taskMetadata.parse(fields.table(`${path}/metadata`)),
       title: fields.text(`${path}/title`),

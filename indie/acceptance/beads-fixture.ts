@@ -14,15 +14,21 @@ export const fixtureMetricsEnv = {
   BD_DISABLE_EVENT_FLUSH: "1",
   DOLT_DISABLE_EVENT_FLUSH: "1",
 };
+
 export interface CommandResult {
   code: number;
   stdout: string;
   stderr: string;
 }
+
 export interface NativeBeads {
   workspace: string;
   directory: string;
-  command: (args: string[], actor?: string, environment?: NodeJS.ProcessEnv) => Promise<CommandResult>;
+  command: (
+    args: string[],
+    actor?: string,
+    environment?: NodeJS.ProcessEnv,
+  ) => Promise<CommandResult>;
 }
 
 export interface FixtureRetention {
@@ -42,7 +48,9 @@ export async function withBeads<T>(
   const data = join(directory, "dolt");
   await mkdir(workspace);
   await mkdir(data);
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(BEADS_|BD_|DOLT_|GIT_)/.test(key)));
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^(BEADS_|BD_|DOLT_|GIT_)/.test(key)),
+  );
   Object.assign(env, fixtureMetricsEnv, {
     HOME: directory,
     DOLT_ROOT_PATH: join(directory, "dolt-home"),
@@ -54,19 +62,29 @@ export async function withBeads<T>(
   listener.listen(0, "127.0.0.1");
   await once(listener, "listening");
   const address = listener.address();
-  if (address === null || typeof address === "string") throw new Error("Cannot reserve fixture port");
+  if (address === null || typeof address === "string") {
+    throw new Error("Cannot reserve fixture port");
+  }
+
   const port = address.port;
   await new Promise<void>((resolve, reject) => {
     listener.close((error) => {
-      if (error) reject(error);
-      else resolve();
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
     });
   });
-  const server = spawn(dolt, ["sql-server", "--host", "127.0.0.1", "--port", String(port), "--data-dir", data], {
-    cwd: data,
-    env,
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+  const server = spawn(
+    dolt,
+    ["sql-server", "--host", "127.0.0.1", "--port", String(port), "--data-dir", data],
+    {
+      cwd: data,
+      env,
+      stdio: ["ignore", "ignore", "pipe"],
+    },
+  );
   let serverError = "";
   server.stderr.on("data", (chunk: Buffer) => {
     serverError = (serverError + chunk.toString()).slice(-4000);
@@ -90,10 +108,14 @@ export async function withBeads<T>(
       return { code: 0, ...result };
     } catch (error) {
       const failure = processFailure(error);
+
       return {
         code: typeof failure.code === "number" ? failure.code : -1,
         stdout: failure.stdout ?? "",
-        stderr: failure.stderr !== undefined && failure.stderr.length > 0 ? failure.stderr : failure.message,
+        stderr:
+          failure.stderr !== undefined && failure.stderr.length > 0
+            ? failure.stderr
+            : failure.message,
       };
     }
   };
@@ -111,9 +133,14 @@ export async function withBeads<T>(
           resolve(false);
         });
       });
-      if (connected) break;
-      if (Date.now() >= deadline || server.exitCode !== null)
+      if (connected) {
+        break;
+      }
+
+      if (Date.now() >= deadline || server.exitCode !== null) {
         throw new Error(`Dolt fixture did not start: ${serverError}`);
+      }
+
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     const initialized = await command([
@@ -132,7 +159,10 @@ export async function withBeads<T>(
       "--skip-hooks",
       "--non-interactive",
     ]);
-    if (initialized.code !== 0) throw new Error(initialized.stderr);
+    if (initialized.code !== 0) {
+      throw new Error(initialized.stderr);
+    }
+
     return await use({ workspace, directory, command });
   } finally {
     if (server.exitCode === null) {
@@ -144,8 +174,11 @@ export async function withBeads<T>(
         clearTimeout(timer);
       }
     }
-    if (retention.retainDirectory?.() === true)
+
+    if (retention.retainDirectory?.() === true) {
       console.error(`Preserved fixture directory for cleanup inspection: ${directory}`);
-    else await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+    } else {
+      await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+    }
   }
 }

@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { ExecutionPhase, ExecutionStore, executionSchema, pendingDecision } from "../execution/store.ts";
+import {
+  ExecutionPhase,
+  ExecutionStore,
+  executionSchema,
+  pendingDecision,
+} from "../execution/store.ts";
 import { StudioProfile } from "../config.ts";
-import { CURSOR_MARKER, ProcessTerminal, getKeybindings, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  CURSOR_MARKER,
+  ProcessTerminal,
+  getKeybindings,
+  TuiMainScreen,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { paneKeybindingsSchema } from "../pane-keybindings-config.ts";
 import { DecisionEditor } from "../tasks/decision-editor.ts";
 import { TaskBrowser } from "../tasks/browser.ts";
@@ -24,6 +35,7 @@ await test("long questions scroll independently of multiline answers, and Escape
   class TestTui extends TuiMainScreen {
     override requestRender(): void {}
   }
+
   const tui = new TestTui(new ProcessTerminal());
   const results: (string | undefined)[] = [];
   const question = `Question begins ${"Which contract should be kept? ".repeat(56)}Final option?`;
@@ -55,7 +67,9 @@ await test("long questions scroll independently of multiline answers, and Escape
     true,
   );
   assert.doesNotMatch(render(), /Question begins/u);
-  for (let index = 0; index < 20; index++) editor.handleInput("\x1b[100;7u");
+  for (let index = 0; index < 20; index++) {
+    editor.handleInput("\x1b[100;7u");
+  }
   assert.match(render(), /Final option/u);
   const first = "Keep this requirement. ".repeat(20);
   editor.handleInput(`\x1b[200~${first}\x1b[201~`);
@@ -80,9 +94,11 @@ await test("the reply cursor stays inside the drawer when the terminal shrinks",
       return this.rowCount;
     }
   }
+
   class TestTui extends TuiMainScreen {
     override requestRender(): void {}
   }
+
   const terminal = new ResizableTerminal();
   const tui = new TestTui(terminal);
   const editor = new DecisionEditor(tui, theme, "A long question ".repeat(10), () => {});
@@ -114,6 +130,7 @@ await test("the answer editor follows Pi text bindings and keeps pane mnemonics 
   class TestTui extends TuiMainScreen {
     override requestRender(): void {}
   }
+
   const tui = new TestTui(new ProcessTerminal());
   const keys = getKeybindings();
   const previous = keys.getUserBindings();
@@ -150,7 +167,9 @@ await test("the answer editor follows Pi text bindings and keeps pane mnemonics 
     assert.doesNotMatch(view(), /First option/u);
     editor.handleInput("discard");
     editor.handleInput("\x1b[117;7u");
-    for (const character of "qjk wts") editor.handleInput(character);
+    for (const character of "qjk wts") {
+      editor.handleInput(character);
+    }
     editor.handleInput("\x1bOR"); // F3
     editor.handleInput("continue");
     editor.handleInput("\x1bOQ"); // F2 also appears in decision.pageUp
@@ -167,6 +186,7 @@ await test("explicit Studio scroll bindings retain precedence over Pi editor def
   class TestTui extends TuiMainScreen {
     override requestRender(): void {}
   }
+
   const editor = new DecisionEditor(
     new TestTui(new ProcessTerminal()),
     theme,

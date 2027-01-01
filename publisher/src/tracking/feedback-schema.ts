@@ -13,9 +13,14 @@ export function migrateFeedback(db: DatabaseSync): void {
     version === 12 ||
     version === 11 ||
     version === 10
-  )
+  ) {
     return;
-  if (version !== 5) throw new Error("Unsupported feedback database version");
+  }
+
+  if (version !== 5) {
+    throw new Error("Unsupported feedback database version");
+  }
+
   // rationale: SQLite requires rebuilding the table to extend its checked action kinds; dependent rows retain their original keys.
   db.exec("PRAGMA foreign_keys=OFF");
   try {
@@ -45,8 +50,10 @@ export function migrateFeedback(db: DatabaseSync): void {
     CREATE INDEX actions_by_owner ON actions(owner_agent_id,state);
 
     ALTER TABLE pr_observations ADD COLUMN feedback_json TEXT CHECK(feedback_json IS NULL OR json_valid(feedback_json));`);
-    if (db.prepare("PRAGMA foreign_key_check").all().length !== 0)
+    if (db.prepare("PRAGMA foreign_key_check").all().length !== 0) {
       throw new Error("Feedback migration violated foreign keys");
+    }
+
     db.exec("PRAGMA user_version=6; COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

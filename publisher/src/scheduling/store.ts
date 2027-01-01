@@ -12,8 +12,14 @@ import {
 
 export function migrateScheduling(db: DatabaseSync): void {
   const version = db.prepare("PRAGMA user_version").get()?.["user_version"];
-  if (version === 15) return;
-  if (version !== 14) throw new Error("Unsupported GitHub scheduling database version");
+  if (version === 15) {
+    return;
+  }
+
+  if (version !== 14) {
+    throw new Error("Unsupported GitHub scheduling database version");
+  }
+
   db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS github_schedules (
       key TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('tracking','reviews')),
@@ -37,19 +43,26 @@ class ValidatedValues<T extends object> {
 
   read(data: string): T {
     const cached = this.values.get(data);
-    if (cached !== undefined) return structuredClone(cached);
+    if (cached !== undefined) {
+      return structuredClone(cached);
+    }
+
     const value = this.decodeValue(data);
     const bytes = data.length * 2;
     if (bytes <= 1024 * 1024) {
       while (this.values.size >= 256 || this.bytes + bytes > 1024 * 1024) {
         const oldest = this.values.keys().next();
-        if (oldest.done === true) break;
+        if (oldest.done === true) {
+          break;
+        }
+
         this.values.delete(oldest.value);
         this.bytes -= oldest.value.length * 2;
       }
       this.values.set(data, value);
       this.bytes += bytes;
     }
+
     return structuredClone(value);
   }
 }
@@ -101,13 +114,15 @@ export class ScheduleStore {
       dispatch: db.prepare("SELECT value FROM settings WHERE key='github_dispatch'"),
       saveDispatch: db.prepare("UPDATE settings SET value=? WHERE key='github_dispatch'"),
     };
-    for (const row of this.list())
-      if (row.state === ScheduleState.Running)
+    for (const row of this.list()) {
+      if (row.state === ScheduleState.Running) {
         this.save({
           ...row,
           state: ScheduleState.Queued,
           deferredReason: "Interrupted refresh queued after restart",
         });
+      }
+    }
   }
 
   list(): ScheduledRefresh[] {
@@ -115,7 +130,9 @@ export class ScheduleStore {
   }
 
   queuedKeys(): Set<string> {
-    return new Set(this.statements.queued.all(ScheduleState.Queued).map((row) => String(row["key"])));
+    return new Set(
+      this.statements.queued.all(ScheduleState.Queued).map((row) => String(row["key"])),
+    );
   }
 
   reviews(): ScheduledRefresh[] {
@@ -130,7 +147,14 @@ export class ScheduleStore {
   }
 
   save(value: ScheduledRefresh): void {
-    this.statements.save.run(value.key, value.kind, value.subject, value.dueAtMs, value.state, JSON.stringify(value));
+    this.statements.save.run(
+      value.key,
+      value.kind,
+      value.subject,
+      value.dueAtMs,
+      value.state,
+      JSON.stringify(value),
+    );
   }
 
   remove(key: string): void {
@@ -139,7 +163,10 @@ export class ScheduleStore {
 
   view(url: string): PullRequestDetails | undefined {
     const row = this.statements.view.get(url);
-    if (!row) return undefined;
+    if (!row) {
+      return undefined;
+    }
+
     return decode(ViewSchema, String(row["data"]));
   }
 
@@ -147,14 +174,20 @@ export class ScheduleStore {
     this.statements.saveView.run(value.url, JSON.stringify(value), this.now());
     for (let remaining = 129; remaining > 0; remaining--) {
       const usage = this.statements.usage.get();
-      if (Number(usage?.["count"]) <= 128 && Number(usage?.["bytes"]) <= 16 * 1024 * 1024) break;
+      if (Number(usage?.["count"]) <= 128 && Number(usage?.["bytes"]) <= 16 * 1024 * 1024) {
+        break;
+      }
+
       this.statements.evictView.run();
     }
   }
 
   dispatch() {
     const row = this.statements.dispatch.get();
-    if (!row) throw new Error("GitHub dispatch state missing");
+    if (!row) {
+      throw new Error("GitHub dispatch state missing");
+    }
+
     return this.dispatchValues.read(String(row["value"]));
   }
 

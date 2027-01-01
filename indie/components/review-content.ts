@@ -23,7 +23,12 @@ export function reviewFieldRows(
           : theme.fg("muted", "·");
     const heading = `${marker} ${theme.fg("muted", theme.bold(label))}`;
     const content = kind === "primary" ? theme.bold(value) : value;
-    return [...(index === 0 ? [] : [""]), heading, ...new Text(theme.fg("text", content), 1, 0).render(width)];
+
+    return [
+      ...(index === 0 ? [] : [""]),
+      heading,
+      ...new Text(theme.fg("text", content), 1, 0).render(width),
+    ];
   });
 }
 

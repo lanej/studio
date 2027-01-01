@@ -129,7 +129,10 @@ async function fixture(
     inspect(url) {
       options.inspect?.(coordinator, url);
       const value = snapshots.get(url);
-      if (value === undefined) throw new Error("Unexpected provider read");
+      if (value === undefined) {
+        throw new Error("Unexpected provider read");
+      }
+
       return Promise.resolve(structuredClone(value));
     },
     merge(url, head, _method, _signal, beforeSend) {
@@ -138,17 +141,31 @@ async function fixture(
       writes.push(`${url}@${head}`);
       const value = snapshots.get(url);
       assert(value !== undefined);
-      if (options.authMerge === true) return Promise.reject(new GitHubHTTPError(401, "Authentication required"));
-      if (options.conflictMerge === true) return Promise.reject(new GitHubHTTPError(409));
-      if (options.failMerge === true) return Promise.reject(new GitHubHTTPError(405));
+      if (options.authMerge === true) {
+        return Promise.reject(new GitHubHTTPError(401, "Authentication required"));
+      }
+
+      if (options.conflictMerge === true) {
+        return Promise.reject(new GitHubHTTPError(409));
+      }
+
+      if (options.failMerge === true) {
+        return Promise.reject(new GitHubHTTPError(405));
+      }
+
       value.observation.lifecycle = "merged";
       value.mergeCommit = url === first ? d : e;
-      if (options.unknownMerge === true) return Promise.reject(new Error("Connection lost after request"));
-      if (options.asyncMerge === true)
+      if (options.unknownMerge === true) {
+        return Promise.reject(new Error("Connection lost after request"));
+      }
+
+      if (options.asyncMerge === true) {
         return Promise.resolve({
           state: "pending" as const,
           requestId: "11111111-1111-4111-8111-111111111111",
         });
+      }
+
       return Promise.resolve(value.mergeCommit);
     },
   };
@@ -169,16 +186,21 @@ async function fixture(
       provider,
       prepare(input) {
         writes.push("prepare");
-        if (options.pausedPush === true)
+        if (options.pausedPush === true) {
           coordinator.merging.command({
             op: "pause",
             id: coordinator.store.merging.chains()[0]?.id,
           });
+        }
+
         input.beforePush(e, "controlled-workspace");
         const value = snapshots.get(second);
         assert(value !== undefined);
         value.observation = observation(e);
-        if (options.unknownPush === true) return Promise.reject(new Error("Push outcome unknown"));
+        if (options.unknownPush === true) {
+          return Promise.reject(new Error("Push outcome unknown"));
+        }
+
         return Promise.resolve(e);
       },
     },
@@ -304,7 +326,10 @@ test("reference suggestions do not enroll, arm, or lose confirmed edges when sou
     const ref = store.refs().find((ref) => ref.targetUrl === first);
     assert(ref !== undefined);
     store.confirm(second, first, downstream.ownerAgentId, "Required library", ref.id);
-    assert.equal(store.refs().find((item) => item.id === ref.id)?.decision, ReferenceDecision.Confirmed);
+    assert.equal(
+      store.refs().find((item) => item.id === ref.id)?.decision,
+      ReferenceDecision.Confirmed,
+    );
     assert.throws(() => store.confirm(first, second, upstream.ownerAgentId, "Cycle"), /cycle/);
     assert.throws(() => store.confirm(first, first, upstream.ownerAgentId, "Self"), /Self/);
     coordinator.store.tracking.observe(
@@ -333,9 +358,15 @@ test("reference discovery skips unchanged facts but observes enrollment, changed
       });
       await coordinator.merging.tick();
       assert.equal(scan.mock.calls.length, 0);
-      store.tracking.observe(pr.id, { ...observation(a), description: "Depends on #44" }, coordinator.tracking.config);
+      store.tracking.observe(
+        pr.id,
+        { ...observation(a), description: "Depends on #44" },
+        coordinator.tracking.config,
+      );
       await coordinator.merging.tick();
-      assert(store.merging.refs(pr.id).some((ref) => ref.active && ref.targetKind === "issue_or_pr"));
+      assert(
+        store.merging.refs(pr.id).some((ref) => ref.active && ref.targetKind === "issue_or_pr"),
+      );
       enroll(coordinator, "https://github.com/owner/library/pull/44");
       await coordinator.merging.tick();
       const refs = store.merging.refs(pr.id);
@@ -353,6 +384,7 @@ test("reference discovery skips unchanged facts but observes enrollment, changed
             coordinator.tracking.config,
           );
         }
+
         return result;
       });
       try {
@@ -525,7 +557,10 @@ test("schema upgrade preserves records and operation leases block policy edits a
     store = new Store(directory);
     store.merging.recover();
     assert.equal(store.merging.operations()[0]?.state, OperationState.Uncertain);
-    assert.throws(() => store.merging.configure(first, pr.ownerAgentId, ["CI"], false), /Reconcile/);
+    assert.throws(
+      () => store.merging.configure(first, pr.ownerAgentId, ["CI"], false),
+      /Reconcile/,
+    );
     assert.equal(store.merging.chain(chain.id).requestId, "restart");
     const db = new DatabaseSync(join(directory, "jobs.sqlite"));
     try {
@@ -563,7 +598,10 @@ test("policy changes during GitHub inspection revoke the earlier assessment", ()
     },
     {
       inspect(c, url) {
-        if (url !== first) return;
+        if (url !== first) {
+          return;
+        }
+
         const pr = c.store.tracking.pr(first);
         c.store.merging.configure(first, pr.ownerAgentId, ["Stricter CI"], false);
       },
@@ -636,7 +674,10 @@ test("resume republishes the current owner handoff once while preserving withdra
     const old = pending()[0];
     assert(old !== undefined);
     assert.equal(old.notice?.subject?.kind, "merge_entry");
-    assert.equal(old.notice.subject.id, c.store.merging.entries().find((entry) => entry.chainId === chain.id)?.id);
+    assert.equal(
+      old.notice.subject.id,
+      c.store.merging.entries().find((entry) => entry.chainId === chain.id)?.id,
+    );
     c.store.merging.control(chain.id, ChainState.Paused);
     assert.equal(pending().length, 0);
     c.store.merging.control(chain.id, ChainState.Active);
@@ -773,13 +814,18 @@ test("cancellation during Git target preflight prevents subsequent push dispatch
     }
 
     override git(args: string[]): Promise<string> {
-      if (args[0] === "push") pushes++;
+      if (args[0] === "push") {
+        pushes++;
+      }
+
       return Promise.resolve("");
     }
   })("unused", source, new AbortController().signal);
   await assert.rejects(
     workspace.push(c, () => {
-      if (!active) throw new Error("Cancelled before push");
+      if (!active) {
+        throw new Error("Cancelled before push");
+      }
     }),
     /Cancelled/,
   );
@@ -888,7 +934,10 @@ test("accepted asynchronous merges retain their identity and reconcile even afte
       c.store.merging.ready(first, pr.ownerAgentId, a);
       await c.merging.tick();
       assert.equal(c.store.merging.operations()[0]?.state, OperationState.Running);
-      assert.equal(c.store.merging.operations()[0]?.requestId, "11111111-1111-4111-8111-111111111111");
+      assert.equal(
+        c.store.merging.operations()[0]?.requestId,
+        "11111111-1111-4111-8111-111111111111",
+      );
       c.store.merging.autoMerge(first, pr.ownerAgentId, false, "async-off");
       advance();
       await c.merging.tick();
@@ -910,7 +959,10 @@ test("native stack prerequisites block unintended downstack merges", () =>
   }));
 test("asynchronous result decoding preserves pending identity and final failures", () => {
   const id = "11111111-1111-4111-8111-111111111111";
-  assert.deepEqual(mergeProgress({ status: "pending", details: { uuid: id } }), { state: "pending", requestId: id });
+  assert.deepEqual(mergeProgress({ status: "pending", details: { uuid: id } }), {
+    state: "pending",
+    requestId: id,
+  });
   assert.deepEqual(mergeProgress({ uuid: id }), {
     state: "pending",
     requestId: id,
@@ -962,7 +1014,9 @@ test("schema13 upgrades preserve explicit queue intent and known async requests 
     store.merging.saveOperation(operation);
     store.close();
     const db = new DatabaseSync(join(directory, "jobs.sqlite"));
-    db.exec("UPDATE merge_entries SET data=json_remove(data,'$.autoMerge'); PRAGMA user_version=13");
+    db.exec(
+      "UPDATE merge_entries SET data=json_remove(data,'$.autoMerge'); PRAGMA user_version=13",
+    );
     db.close();
     store = new Store(directory);
     store.merging.recover();
@@ -1177,9 +1231,14 @@ test("dependency edits during prerequisite inspection cannot execute a captured 
     },
     {
       inspect(c, url) {
-        if (url !== first) return;
+        if (url !== first) {
+          return;
+        }
+
         const edge = c.store.merging.dependencies()[0];
-        if (edge !== undefined) c.store.merging.removeDependency(edge.id, c.store.tracking.pr(second).ownerAgentId);
+        if (edge !== undefined) {
+          c.store.merging.removeDependency(edge.id, c.store.tracking.pr(second).ownerAgentId);
+        }
       },
     },
   ));
@@ -1271,7 +1330,7 @@ test("workflow invocation numbers establish replacement when timestamps tie", ()
     return Promise.resolve();
   }));
 
-for (const kind of ["pending", "submitted"] as const)
+for (const kind of ["pending", "submitted"] as const) {
   test(`new ${kind} review input immediately before dispatch cancels automatic merge authority`, () =>
     fixture(
       async (coordinator, _advance, _snapshots, writes) => {
@@ -1290,7 +1349,7 @@ for (const kind of ["pending", "submitted"] as const)
         beforeSend(coordinator) {
           const pr = coordinator.store.tracking.pr(first);
           const value = observation();
-          if (kind === "pending")
+          if (kind === "pending") {
             value.reviews = {
               state: "complete",
               value: [
@@ -1304,7 +1363,7 @@ for (const kind of ["pending", "submitted"] as const)
                 },
               ],
             };
-          else
+          } else {
             value.feedback = {
               state: "complete",
               value: [
@@ -1318,7 +1377,10 @@ for (const kind of ["pending", "submitted"] as const)
                 }),
               ],
             };
+          }
+
           coordinator.store.tracking.observe(pr.id, value, coordinator.tracking.config);
         },
       },
     ));
+}

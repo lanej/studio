@@ -6,8 +6,9 @@ import { prLifecycle, type PRLifecycle } from "./states.js";
 import type { CheckObservation, ObservationInput, PRObservation } from "./types.js";
 
 export function migrateObservationTitle(db: DatabaseSync): void {
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('pr_observations') WHERE name='title'").get())
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('pr_observations') WHERE name='title'").get()) {
     db.exec("ALTER TABLE pr_observations ADD COLUMN title TEXT");
+  }
 }
 
 export type ReferenceObservation = Pick<PRObservation, "description" | "feedback">;
@@ -58,6 +59,7 @@ export class SQLiteObservationRepository implements ObservationRepository {
         input.description ?? null,
         input.title ?? null,
       );
+
     return {
       ...input,
       lifecycle,
@@ -93,8 +95,12 @@ export class SQLiteObservationRepository implements ObservationRepository {
     const row = (this.referenceStatement ??= this.db.prepare(
       "SELECT description,feedback_json FROM pr_observations WHERE pr_id=? ORDER BY id DESC LIMIT 1",
     )).get(prId);
-    if (!row) return undefined;
+    if (!row) {
+      return undefined;
+    }
+
     const feedback = storedFeedback(row["feedback_json"]);
+
     return {
       ...(typeof row["description"] === "string" ? { description: row["description"] } : {}),
       ...(!feedback ? {} : { feedback }),
@@ -103,14 +109,23 @@ export class SQLiteObservationRepository implements ObservationRepository {
 
   check(id: number, sourceId: string): CheckObservation | undefined {
     const row = this.db.prepare("SELECT checks_json FROM pr_observations WHERE id=?").get(id);
-    if (!row) return undefined;
+    if (!row) {
+      return undefined;
+    }
+
     const checks = storedCheckEvidence(row["checks_json"]);
-    return !checks || checks.state === "unavailable" ? undefined : checks.value.find((check) => check.id === sourceId);
+
+    return !checks || checks.state === "unavailable"
+      ? undefined
+      : checks.value.find((check) => check.id === sourceId);
   }
 
   lifecycle(id: number): PRLifecycle {
     const row = this.db.prepare("SELECT lifecycle FROM pr_observations WHERE id=?").get(id);
-    if (!row) throw new Error("Opening PR observation not found");
+    if (!row) {
+      throw new Error("Opening PR observation not found");
+    }
+
     return prLifecycle(row["lifecycle"]);
   }
 
@@ -119,7 +134,10 @@ export class SQLiteObservationRepository implements ObservationRepository {
     const feedback = storedFeedback(row["feedback_json"]);
     const workflows = storedCheckEvidence(row["workflow_runs_json"]);
     const checks = storedCheckEvidence(row["checks_json"]);
-    if (!checks) throw new Error("Missing stored check evidence");
+    if (!checks) {
+      throw new Error("Missing stored check evidence");
+    }
+
     return {
       id: integer(row["id"]),
       prId: text(row["pr_id"]),
@@ -140,12 +158,18 @@ export class SQLiteObservationRepository implements ObservationRepository {
 }
 
 function text(value: unknown): string {
-  if (typeof value !== "string") throw new Error("Invalid stored observation text");
+  if (typeof value !== "string") {
+    throw new Error("Invalid stored observation text");
+  }
+
   return value;
 }
 
 function integer(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error("Invalid stored observation number");
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new Error("Invalid stored observation number");
+  }
+
   return value;
 }
 

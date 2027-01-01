@@ -12,6 +12,7 @@ import {
 import type { CodingOperation } from "./policy.ts";
 
 type RendererHost = Pick<ExtensionAPI, "registerToolRenderer">;
+
 const studioRenderers = new WeakMap<RendererHost, ToolRendererResolver[]>();
 
 export function registerCodingRenderer(pi: RendererHost, renderer: ToolRendererResolver) {
@@ -56,10 +57,17 @@ export function modelToolRenderers(
   const native = nativeRenderers[operation]();
   const base: ToolRenderers = native;
   const chain = studioRenderers.get(pi) ?? [];
-  const renderer = chain.reduceRight<ToolRenderers>((next, resolve) => resolve(native.name, () => next) ?? next, base);
-  if (display?.compose) return display.compose(renderer, tool.name);
+  const renderer = chain.reduceRight<ToolRenderers>(
+    (next, resolve) => resolve(native.name, () => next) ?? next,
+    base,
+  );
+  if (display?.compose) {
+    return display.compose(renderer, tool.name);
+  }
+
   const call = renderer.renderCall;
   const result = renderer.renderResult;
+
   return {
     ...(renderer.renderShell === undefined ? {} : { renderShell: renderer.renderShell }),
     ...(!call
@@ -67,6 +75,7 @@ export function modelToolRenderers(
       : {
           renderCall(args, theme, ctx) {
             const mapped = display?.arguments?.(args, ctx.cwd) ?? args;
+
             return call(mapped, theme, {
               ...ctx,
               args: mapped,
@@ -98,6 +107,7 @@ export function modelToolRenderers(
                   }
                 : outcome;
             const invocationArgs: unknown = ctx.args;
+
             return result(displayResult, options, theme, {
               ...ctx,
               // The shell header shows Pi's translated command. Its usage

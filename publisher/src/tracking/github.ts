@@ -34,19 +34,31 @@ async function collection<T>(
   try {
     // WHY: Bounded pagination exposes incomplete evidence instead of clearing blockers from a truncated read.
     for (let page = 1; page <= 10; page++) {
-      const raw = await read(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${String(page)}`, signal);
+      const raw = await read(
+        `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${String(page)}`,
+        signal,
+      );
       const values = field === undefined ? raw : record(raw) ? raw[field] : undefined;
-      if (!Array.isArray(values)) throw new Error("Invalid GitHub collection");
+      if (!Array.isArray(values)) {
+        throw new Error("Invalid GitHub collection");
+      }
+
       items.push(...values.map(map));
-      if (values.length < 100) return { state: "complete", value: items };
+      if (values.length < 100) {
+        return { state: "complete", value: items };
+      }
     }
+
     return {
       state: "partial",
       value: items,
       reason: "First 1000 records; more may exist",
     };
   } catch (error) {
-    if (error instanceof GitHubRateLimitError) throw error;
+    if (error instanceof GitHubRateLimitError) {
+      throw error;
+    }
+
     return items.length > 0
       ? {
           state: "partial",
@@ -66,9 +78,13 @@ function positive(value: unknown): value is number {
 }
 
 function checkReference(value: unknown, root: string, id: string): boolean {
-  if (typeof value !== "string") return false;
+  if (typeof value !== "string") {
+    return false;
+  }
+
   try {
     const address = new URL(value);
+
     return (
       address.protocol === "https:" &&
       address.hostname === "api.github.com" &&
@@ -86,24 +102,34 @@ async function reconcileCheck(
   signal?: AbortSignal,
 ): Promise<CheckObservation | undefined> {
   const checkId = /^run:([1-9][0-9]*)$/.exec(check.id)?.[1];
-  if (checkId === undefined) return undefined;
+  if (checkId === undefined) {
+    return undefined;
+  }
+
   let address: URL;
   try {
     address = new URL(check.url);
   } catch {
     return undefined;
   }
-  const job = /^\/([^/]+)\/([^/]+)\/actions\/runs\/([1-9][0-9]*)\/job\/([1-9][0-9]*)$/.exec(address.pathname);
+  const job = /^\/([^/]+)\/([^/]+)\/actions\/runs\/([1-9][0-9]*)\/job\/([1-9][0-9]*)$/.exec(
+    address.pathname,
+  );
   if (
     address.protocol !== "https:" ||
     address.hostname !== "github.com" ||
     job === null ||
     `repos/${job[1]?.toLowerCase() ?? ""}/${job[2]?.toLowerCase() ?? ""}` !== root
-  )
+  ) {
     return undefined;
+  }
+
   const runId = Number(job[3]),
     jobId = Number(job[4]);
-  if (!positive(runId) || !positive(jobId)) return undefined;
+  if (!positive(runId) || !positive(jobId)) {
+    return undefined;
+  }
+
   try {
     const raw: unknown = await read(`${root}/actions/jobs/${String(jobId)}`, signal);
     if (
@@ -116,8 +142,10 @@ async function reconcileCheck(
       !checkReference(raw["check_run_url"], root, checkId) ||
       typeof raw["status"] !== "string" ||
       (raw["conclusion"] !== null && typeof raw["conclusion"] !== "string")
-    )
+    ) {
       return undefined;
+    }
+
     const reconciled = {
       ...check,
       workflowRunId: runId,
@@ -126,13 +154,26 @@ async function reconcileCheck(
       conclusion: raw["conclusion"] ?? "",
     };
     const durationMs = checkDurationMs(raw);
-    if (durationMs !== undefined) reconciled.durationMs = durationMs;
-    else if (reconciled.status !== "completed") delete reconciled.durationMs;
-    if (reconciled.status !== "completed" || reconciled.conclusion !== check.conclusion) delete reconciled.errorOutput;
+    if (durationMs !== undefined) {
+      reconciled.durationMs = durationMs;
+    } else if (reconciled.status !== "completed") {
+      delete reconciled.durationMs;
+    }
+
+    if (reconciled.status !== "completed" || reconciled.conclusion !== check.conclusion) {
+      delete reconciled.errorOutput;
+    }
+
     return reconciled;
   } catch (error) {
-    if (error instanceof GitHubRateLimitError || error instanceof GitHubRequestCancelledError) throw error;
-    if (signal?.aborted === true) throw error;
+    if (error instanceof GitHubRateLimitError || error instanceof GitHubRequestCancelledError) {
+      throw error;
+    }
+
+    if (signal?.aborted === true) {
+      throw error;
+    }
+
     return undefined;
   }
 }
@@ -148,7 +189,10 @@ export async function readObservation(
   reconciliation: CheckReconciliationContext = { checks: [] },
 ): Promise<ObservationInput> {
   const [, owner, repo, , number] = new URL(canonicalPR(url)).pathname.split("/");
-  if (owner === undefined || repo === undefined || number === undefined) throw new Error("Invalid GitHub PR URL");
+  if (owner === undefined || repo === undefined || number === undefined) {
+    throw new Error("Invalid GitHub PR URL");
+  }
+
   const root = `repos/${owner}/${repo}`;
   const initial = readMetadata ? await readMetadata(canonicalPR(url), signal) : undefined;
   const pr = initial?.pr ?? trackingPR(await read(`${root}/pulls/${number}`, signal));
@@ -165,11 +209,17 @@ export async function readObservation(
       !("sha" in raw.object) ||
       typeof raw.object.sha !== "string" ||
       raw.object.sha === ""
-    )
+    ) {
       throw new Error("Invalid GitHub target branch observation");
+    }
+
     return { ref: pr.base.ref, sha: raw.object.sha };
   };
-  const target = initial ? initial.target : pr.state === "open" && !pr.merged ? await readTarget() : undefined;
+  const target = initial
+    ? initial.target
+    : pr.state === "open" && !pr.merged
+      ? await readTarget()
+      : undefined;
   const observedAt = now();
   const [runs, statuses, reviews, inline, conversation, workflows] = await Promise.all([
     collection(
@@ -188,13 +238,16 @@ export async function readObservation(
           !positive(value["id"]) ||
           typeof value["context"] !== "string" ||
           typeof value["state"] !== "string"
-        )
+        ) {
           throw new Error("Invalid GitHub commit status");
+        }
+
         const at = Date.parse(typeof value["created_at"] === "string" ? value["created_at"] : "");
         const errorOutput =
           value["state"] === "failure" || value["state"] === "error"
             ? checkOutputExcerpt({ summary: value["description"] })
             : undefined;
+
         return {
           id: `status:${String(value["id"])}`,
           key: `status:${value["context"]}`,
@@ -210,7 +263,13 @@ export async function readObservation(
       read,
       signal,
     ),
-    collection(`${root}/pulls/${number}/reviews`, undefined, (r: unknown) => reviewObservation(r, url), read, signal),
+    collection(
+      `${root}/pulls/${number}/reviews`,
+      undefined,
+      (r: unknown) => reviewObservation(r, url),
+      read,
+      signal,
+    ),
     collection(
       `${root}/pulls/${number}/comments`,
       undefined,
@@ -234,7 +293,9 @@ export async function readObservation(
     ),
   ]);
   const retainedContext = reconciliation.forHead?.(pr.head.sha) ?? reconciliation;
-  const observedIds = new Set(runs.state === "unavailable" ? [] : runs.value.map((check) => check.id));
+  const observedIds = new Set(
+    runs.state === "unavailable" ? [] : runs.value.map((check) => check.id),
+  );
   const missing = [
     ...new Map(
       retainedContext.checks
@@ -243,15 +304,22 @@ export async function readObservation(
     ).values(),
   ];
   missing.sort((a, b) => a.id.localeCompare(b.id));
-  const next = missing.findIndex((check) => check.id.localeCompare(retainedContext.after ?? "") > 0);
+  const next = missing.findIndex(
+    (check) => check.id.localeCompare(retainedContext.after ?? "") > 0,
+  );
   const offset = next < 0 ? 0 : next;
   const selected = [...missing.slice(offset), ...missing.slice(0, offset)].slice(0, 10);
   const last = selected.at(-1);
-  if (last) retainedContext.selected?.(last.id);
+  if (last) {
+    retainedContext.selected?.(last.id);
+  }
+
   const reconciled = new Map<string, CheckObservation>();
   for (const check of selected) {
     const result = await reconcileCheck(check, root, read, signal);
-    if (result) reconciled.set(check.id, result);
+    if (result) {
+      reconciled.set(check.id, result);
+    }
   }
   const retained = missing.map((check) => reconciled.get(check.id) ?? check);
   const workflowEvidence = workflows.state === "unavailable" ? [] : workflows.value;
@@ -284,7 +352,9 @@ export async function readObservation(
         )),
     ...(conversation.state === "unavailable" ? [] : conversation.value),
   ].filter((f) => f.body.trim() !== "");
-  const completeFeedback = [reviews.state, inline.state, conversation.state].every((state) => state === "complete");
+  const completeFeedback = [reviews.state, inline.state, conversation.state].every(
+    (state) => state === "complete",
+  );
   const feedback: NonNullable<ObservationInput["feedback"]> = completeFeedback
     ? { state: "complete", value: feedbackItems }
     : {
@@ -313,7 +383,10 @@ export async function readObservation(
           };
   const latest = !readMetadata ? undefined : await readMetadata(canonicalPR(url), signal);
   const [latestPR, latestTarget] = !latest
-    ? await Promise.all([read(`${root}/pulls/${number}`, signal).then(trackingPR), !target ? undefined : readTarget()])
+    ? await Promise.all([
+        read(`${root}/pulls/${number}`, signal).then(trackingPR),
+        !target ? undefined : readTarget(),
+      ])
     : [latest.pr, latest.target];
   if (
     latestPR.head.sha !== pr.head.sha ||
@@ -324,8 +397,10 @@ export async function readObservation(
     latestPR.state !== pr.state ||
     latestPR.merged !== pr.merged ||
     latestPR.mergeable !== pr.mergeable
-  )
+  ) {
     throw new GitHubObservationChangedError();
+  }
+
   return {
     observedAt,
     headSha: pr.head.sha,
@@ -335,7 +410,8 @@ export async function readObservation(
     ...(initial?.description === undefined ? {} : { description: initial.description }),
     ...(latestPR.title === undefined ? {} : { title: latestPR.title }),
     lifecycle: pr.merged ? PRLifecycle.Merged : prLifecycle(pr.state),
-    mergeability: pr.mergeable === true ? "mergeable" : pr.mergeable === false ? "conflicting" : "unknown",
+    mergeability:
+      pr.mergeable === true ? "mergeable" : pr.mergeable === false ? "conflicting" : "unknown",
     checks,
     reviews,
     feedback,

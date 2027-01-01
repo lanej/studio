@@ -76,28 +76,35 @@ interface ColumnCursor {
 }
 
 function snapshotColumns(columns: readonly StatusColumn[]): StatusColumn[] {
-  if (columns.length > 2)
+  if (columns.length > 2) {
     throw new RangeError("A status board supports one or two columns");
+  }
+
   const distinct = (ids: string[]) =>
     ids.every((id) => id.trim().length > 0) && new Set(ids).size === ids.length;
-  if (!distinct(columns.map((column) => column.id)))
+  if (!distinct(columns.map((column) => column.id))) {
     throw new RangeError("Status columns require distinct nonempty IDs");
+  }
+
   for (const column of columns) {
     if (
       !distinct(column.groups.map((group) => group.id)) ||
       !distinct(
         column.groups.flatMap((group) => group.items.map((item) => item.id)),
       )
-    )
+    ) {
       throw new RangeError(
         "Status groups and items require distinct nonempty IDs within each column",
       );
+    }
+
     if (
       column.counts?.some(
         (count) => !Number.isSafeInteger(count.value) || count.value < 0,
       ) === true
-    )
+    ) {
       throw new RangeError("Status counts must be nonnegative safe integers");
+    }
   }
   return structuredClone([...columns]);
 }
@@ -111,6 +118,7 @@ function cursorFor(
     cursor = { offset: 0, folds: new Map() };
     cursors.set(column.id, cursor);
   }
+
   return cursor;
 }
 
@@ -134,7 +142,10 @@ function itemDetails(
   presentation: StatusPresentation,
 ): string[] {
   const item = row.item;
-  if (item === undefined) return [];
+  if (item === undefined) {
+    return [];
+  }
+
   const sections = [
     theme.muted(
       [statusText(column.title), statusText(row.group.label)].join(
@@ -155,8 +166,10 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
   if (
     options.initialColumnId !== undefined &&
     !columns.some((column) => column.id === options.initialColumnId)
-  )
+  ) {
     throw new RangeError("Initial status column must be present");
+  }
+
   let currentId = options.initialColumnId ?? columns[0]?.id;
   let activity =
     options.activity === undefined ? undefined : { ...options.activity };
@@ -171,20 +184,29 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
   const activeColumn = () => columns.find((column) => column.id === currentId);
   const getSelection = () => {
     const column = activeColumn();
-    if (column === undefined) return undefined;
+    if (column === undefined) {
+      return undefined;
+    }
+
     const cursor = cursorFor(cursors, column);
     const rows = boardRows(column, cursor.folds);
     const row = selectionRow(rows, cursor);
     return { column, cursor, rows, row };
   };
   const close = () => {
-    if (closed || options.onClose === undefined) return;
+    if (closed || options.onClose === undefined) {
+      return;
+    }
+
     closed = true;
     options.onClose();
   };
   const switchColumn = () => {
     const next = columns.find((column) => column.id !== currentId);
-    if (next !== undefined) currentId = next.id;
+    if (next !== undefined) {
+      currentId = next.id;
+    }
+
     inspect = false;
     detailOffset = 0;
   };
@@ -193,7 +215,10 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
     invalidate() {},
     selection() {
       const selected = getSelection();
-      if (selected === undefined) return undefined;
+      if (selected === undefined) {
+        return undefined;
+      }
+
       return {
         columnId: selected.column.id,
         groupId: selected.row?.group.id,
@@ -204,21 +229,26 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
       const replacement = snapshotColumns(next);
       const previous = getSelection();
       columns = replacement;
-      if (!columns.some((column) => column.id === currentId))
+      if (!columns.some((column) => column.id === currentId)) {
         currentId = columns[0]?.id;
+      }
+
       for (const savedId of cursors.keys()) {
-        if (!columns.some((column) => column.id === savedId))
+        if (!columns.some((column) => column.id === savedId)) {
           cursors.delete(savedId);
+        }
       }
       for (const column of columns) {
         const cursor = cursorFor(cursors, column);
-        for (const key of cursor.folds.keys())
+        for (const key of cursor.folds.keys()) {
           if (
             !column.groups.some(
               (group) => group.id === key && group.collapsed !== undefined,
             )
-          )
+          ) {
             cursor.folds.delete(key);
+          }
+        }
       }
       const selected = getSelection();
       if (
@@ -227,8 +257,12 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
       ) {
         inspect = false;
         detailOffset = 0;
-      } else if (selected?.row?.item?.details !== previous?.row?.item?.details)
+      } else if (
+        selected?.row?.item?.details !== previous?.row?.item?.details
+      ) {
         detailOffset = 0;
+      }
+
       options.requestRender();
     },
     setActivity(next) {
@@ -240,13 +274,17 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
       if (
         activity?.state === ActivityState.Working &&
         options.presentation?.reducedMotion !== true
-      )
+      ) {
         options.requestRender();
+      }
     },
     render(requestedWidth) {
       const width = extent(requestedWidth);
       const height = extent(options.height());
-      if (width === 0 || height === 0) return [];
+      if (width === 0 || height === 0) {
+        return [];
+      }
+
       const { theme } = options;
       const presentation = { ...options.presentation, frame };
       const selected = getSelection();
@@ -269,8 +307,9 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
       );
       const bodyHeight = Math.max(0, height - 2);
       let body: string[] = [];
-      if (selected === undefined) body = [theme.muted("No columns")];
-      else if (inspect && selected.row?.item !== undefined) {
+      if (selected === undefined) {
+        body = [theme.muted("No columns")];
+      } else if (inspect && selected.row?.item !== undefined) {
         const detail = itemDetails(
           selected.column,
           selected.row,
@@ -300,11 +339,16 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
             0,
             Math.min(index, Math.max(position, index - available + 1)),
           );
-          if (column.id === currentId) pageSize = Math.max(1, available);
-          if (rows.length === 0)
+          if (column.id === currentId) {
+            pageSize = Math.max(1, available);
+          }
+
+          if (rows.length === 0) {
             return [
               theme.muted(statusText(column.emptyMessage ?? "No items")),
             ].slice(0, available);
+          }
+
           return rows
             .slice(cursor.offset, cursor.offset + available)
             .map((row) =>
@@ -367,17 +411,21 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
                 ? "> "
                 : "› "
               : "  ";
+
             return focused
               ? theme.selected(fit(prefix + label, width))
               : prefix + label;
           });
           const summary = selected.column.summary;
-          if (summary !== undefined)
+          if (summary !== undefined) {
             tabs.push(theme.muted(statusText(summary)));
+          }
+
           const remaining = Math.max(0, bodyHeight - tabs.length - 1);
           body = [...tabs, "", ...content(selected.column, width, remaining)];
         }
       }
+
       return [
         header,
         ...body.slice(0, bodyHeight),
@@ -388,7 +436,10 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
         .map((line) => truncateToWidth(line, width));
     },
     handleInput(input) {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
+
       const selected = getSelection();
       const match = (action: BoardAction, fallback: () => boolean) =>
         options.controls?.matches(input, action) ?? fallback();
@@ -418,21 +469,24 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
             (!inspect && matchesKey(input, "escape")),
         ) &&
         !back
-      )
+      ) {
         close();
-      else if (match("help", () => input === "?")) help = !help;
-      else if (inspect) {
-        if (back) inspect = false;
-        else if (down || pageDown || end)
+      } else if (match("help", () => input === "?")) {
+        help = !help;
+      } else if (inspect) {
+        if (back) {
+          inspect = false;
+        } else if (down || pageDown || end) {
           detailOffset = Math.min(
             detailMaximum,
             end ? detailMaximum : detailOffset + (pageDown ? pageSize : 1),
           );
-        else if (up || pageUp || home)
+        } else if (up || pageUp || home) {
           detailOffset = Math.max(
             0,
             home ? 0 : detailOffset - (pageUp ? pageSize : 1),
           );
+        }
       } else if (
         match(
           "switchColumn",
@@ -444,9 +498,9 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
             input === "h" ||
             input === "l",
         )
-      )
+      ) {
         switchColumn();
-      else if (selected !== undefined) {
+      } else if (selected !== undefined) {
         const { cursor, rows, row } = selected;
         if (
           match("activate", () => matchesKey(input, "enter")) &&
@@ -455,7 +509,9 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
           if (row.item !== undefined) {
             inspect = true;
             detailOffset = 0;
-          } else cursor.folds.set(row.group.id, !row.folded);
+          } else {
+            cursor.folds.set(row.group.id, !row.folded);
+          }
         } else if (down || up || pageDown || pageUp || home || end) {
           const choices = rows.filter((entry) => entry.focusable);
           const at = row === undefined ? 0 : choices.indexOf(row);
@@ -469,6 +525,7 @@ export function createStatusBoard(options: StatusBoardOptions): StatusBoard {
             choices[Math.min(Math.max(0, next), choices.length - 1)]?.key;
         }
       }
+
       options.requestRender();
     },
   };

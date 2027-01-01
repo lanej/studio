@@ -11,15 +11,20 @@ export function dashboardLink(value: string): DashboardLink | undefined {
     !/^https?:\/\//u.test(value) ||
     /[\s\p{Cc}\p{Cf}<>\\]/u.test(value) ||
     Buffer.byteLength(value) > MAX_LINK_URL_BYTES
-  )
+  ) {
     return undefined;
+  }
+
   let address: URL;
   try {
     address = new URL(value);
   } catch {
     return undefined;
   }
-  if (address.username !== "" || address.password !== "") return undefined;
+  if (address.username !== "" || address.password !== "") {
+    return undefined;
+  }
+
   if (address.origin !== "https://github.com") {
     return {
       label: address.host + address.pathname + address.search + address.hash,
@@ -32,12 +37,22 @@ export function dashboardLink(value: string): DashboardLink | undefined {
     const anchor = address.hash.slice(1);
     const detail = /^(pullrequestreview|discussion_r|issuecomment)-?(\d+)$/u.exec(anchor);
     const description =
-      detail?.[1] === "pullrequestreview" ? "review" : detail?.[1] === "discussion_r" ? "thread" : "comment";
-    const suffix = detail?.[2] !== undefined ? ` · ${description} ${detail[2]}` : anchor === "" ? "" : ` · ${anchor}`;
+      detail?.[1] === "pullrequestreview"
+        ? "review"
+        : detail?.[1] === "discussion_r"
+          ? "thread"
+          : "comment";
+    const suffix =
+      detail?.[2] !== undefined
+        ? ` · ${description} ${detail[2]}`
+        : anchor === ""
+          ? ""
+          : ` · ${anchor}`;
     return { label: `${pull[1].slice(1)} #${pull[2]}${suffix}`, url: value };
   }
 
   const path = address.pathname.slice(1);
+
   return {
     label: (path === "" ? address.host : path) + address.search + address.hash,
     url: value,
@@ -46,7 +61,10 @@ export function dashboardLink(value: string): DashboardLink | undefined {
 
 export function markdownReference(value: string): string | undefined {
   const address = dashboardLink(value);
-  if (!address) return undefined;
+  if (!address) {
+    return undefined;
+  }
+
   const label = address.label.replace(/[\\[\]]/gu, "\\$&");
   return `[${label}](<${address.url}>)`;
 }
@@ -56,7 +74,10 @@ export const compactMarkdownLinks: MarkdownInlineHook = (spans) => {
   // OpenTUI appends a linked parenthesized destination after a Markdown label.
   let hiddenThrough = -1;
   for (const [index, span] of spans.entries()) {
-    if (index <= hiddenThrough) continue;
+    if (index <= hiddenThrough) {
+      continue;
+    }
+
     const label = spans[index - 1];
     const open = spans[index + 1];
     const address = spans[index + 2];
@@ -76,6 +97,7 @@ export const compactMarkdownLinks: MarkdownInlineHook = (spans) => {
       hiddenThrough = index + 3;
       continue;
     }
+
     if (span.link && !dashboardLink(span.link.url)) {
       const unlinked = { ...span };
       delete unlinked.link;

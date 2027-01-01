@@ -10,10 +10,13 @@ export const beadSchema = z.looseObject({
   revision: z.string().min(1),
   metadata: z.record(z.string(), z.unknown()).default({}),
 });
+
 export type NativeBead = z.infer<typeof beadSchema>;
 
 export const owner = (attempt: string): string => `pi:${attempt}`;
+
 export class ClaimRefused extends Error {}
+
 export class BeadChanged extends Error {}
 
 export function sameBrief(left: NativeBead, right: NativeBead): boolean {

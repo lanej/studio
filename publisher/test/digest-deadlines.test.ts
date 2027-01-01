@@ -13,10 +13,11 @@ import { TrackingService } from "../src/tracking/service.js";
 
 async function until(predicate: () => boolean): Promise<void> {
   const deadline = Date.now() + 1000;
-  while (!predicate() && Date.now() < deadline)
+  while (!predicate() && Date.now() < deadline) {
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 5);
     });
+  }
   expect(predicate()).toBe(true);
 }
 
@@ -61,6 +62,7 @@ async function fixture(intervalMs?: number) {
         loseAdmission = false;
         return Promise.reject(new Error("Controlled admission response loss"));
       }
+
       return Promise.resolve(item);
     },
     cancelQueued: (_agent, id) => {
@@ -77,21 +79,29 @@ async function fixture(intervalMs?: number) {
       }),
     close() {},
   };
-  const digests = (service = new DigestService(store.digests, tracking, store.submissions, directory, () => now, {
-    inputRevision: () => String(revision),
-    connect: (_agent, socket) =>
-      socket === "/controlled"
-        ? queue
-        : {
-            ...queue,
-            queued: () => {
-              inspections++;
-              return Promise.resolve([]);
+  const digests = (service = new DigestService(
+    store.digests,
+    tracking,
+    store.submissions,
+    directory,
+    () => now,
+    {
+      inputRevision: () => String(revision),
+      connect: (_agent, socket) =>
+        socket === "/controlled"
+          ? queue
+          : {
+              ...queue,
+              queued: () => {
+                inspections++;
+                return Promise.resolve([]);
+              },
             },
-          },
-    ...(intervalMs === undefined ? {} : { intervalMs }),
-  }));
+      ...(intervalMs === undefined ? {} : { intervalMs }),
+    },
+  ));
   let serial = 0;
+
   return {
     store,
     actor,
@@ -117,7 +127,10 @@ async function fixture(intervalMs?: number) {
     },
     consume() {
       for (const item of slots) {
-        if (item.body === undefined) throw new Error("Queued fixture message has no body");
+        if (item.body === undefined) {
+          throw new Error("Queued fixture message has no body");
+        }
+
         history.push({ id: item.clientId, body: item.body });
       }
       slots = [];
@@ -146,7 +159,10 @@ async function fixture(intervalMs?: number) {
       });
       store.submissions.notify(value, actor.id);
       const message = store.submissions.notices().at(-1);
-      if (message === undefined) throw new Error("Missing fixture notice");
+      if (message === undefined) {
+        throw new Error("Missing fixture notice");
+      }
+
       return message.id;
     },
     async advance(milliseconds: number) {
@@ -172,7 +188,9 @@ test("confirmed admission sleeps for sixty seconds while external consumption re
     expect(f.inspections).toBe(1);
     expect(f.store.digests.active(f.actor.id)?.nextCheckAt).toBe(f.now + 60000);
     f.consume();
-    for (let second = 1; second < 60; second++) await f.advance(1000);
+    for (let second = 1; second < 60; second++) {
+      await f.advance(1000);
+    }
     expect(f.inspections).toBe(1);
     expect(f.store.digests.active(f.actor.id)?.state).toBe(DigestState.Queued);
     await f.advance(1000);
@@ -191,12 +209,21 @@ test("new notices and receipts wake confirmed queues before their housekeeping d
     f.notice();
     await until(() => f.slots.length === 1);
     const first = f.store.digests.active(f.actor.id);
-    if (first === undefined) throw new Error("Missing admitted digest");
+    if (first === undefined) {
+      throw new Error("Missing admitted digest");
+    }
+
     expect(first.nextCheckAt).toBe(f.now + 60000);
     f.notice();
-    await until(() => (f.store.digests.active(f.actor.id)?.revision ?? 0) > first.revision && f.admissions === 2);
+    await until(
+      () =>
+        (f.store.digests.active(f.actor.id)?.revision ?? 0) > first.revision && f.admissions === 2,
+    );
     const current = f.store.digests.active(f.actor.id);
-    if (current === undefined) throw new Error("Missing revised digest");
+    if (current === undefined) {
+      throw new Error("Missing revised digest");
+    }
+
     f.digests.acknowledge(current.id, current.revision, f.actor.id);
     await until(() => f.slots.length === 0);
     expect(f.now).toBe(1000);
@@ -249,11 +276,17 @@ test("queued housekeeping does not delay cleanup on other transport routes", asy
         body: "Historical fixture",
         messageIds: [messageId],
       }));
-      return f.store.digests.save({ ...value, state: DigestState.Cancelled, cleanupPending: false }, "fixture_settled");
+
+      return f.store.digests.save(
+        { ...value, state: DigestState.Cancelled, cleanupPending: false },
+        "fixture_settled",
+      );
     });
     await f.digests.flush();
     expect(f.store.digests.active(f.actor.id)?.state).toBe(DigestState.Queued);
-    for (const value of history) f.store.digests.save({ ...value, cleanupPending: true }, "fixture_cleanup_required");
+    for (const value of history) {
+      f.store.digests.save({ ...value, cleanupPending: true }, "fixture_cleanup_required");
+    }
     f.notice();
     await f.digests.flush();
     expect(f.store.digests.cleanup(f.actor.id)).toHaveLength(1);

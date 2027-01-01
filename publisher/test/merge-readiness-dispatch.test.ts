@@ -68,6 +68,7 @@ test("readiness reuses tracking evidence and fits default request spacing with o
               errors: [],
             }
           : [];
+
       return Promise.resolve({
         status: 200,
         headers: new Map<string, string>(),
@@ -135,6 +136,7 @@ test("fresh GitHub closure or mergeability changes cannot reuse cached Ready fac
     let requests = 0;
     const reader = new GitHubReads(() => {
       requests++;
+
       return Promise.resolve({
         status: 200,
         headers: new Map<string, string>(),
@@ -165,7 +167,12 @@ test("fresh GitHub closure or mergeability changes cannot reuse cached Ready fac
       });
     });
     await assert.rejects(
-      readMergeReadiness("https://github.com/owner/repo/pull/38", observation, new AbortController().signal, reader),
+      readMergeReadiness(
+        "https://github.com/owner/repo/pull/38",
+        observation,
+        new AbortController().signal,
+        reader,
+      ),
       /changed/u,
     );
     expect(requests).toBe(1);
@@ -206,6 +213,7 @@ test("closed readiness confirms facts without open mergeability or native-stack 
     const paths: string[] = [];
     const reader = new GitHubReads((request) => {
       paths.push(request.path);
+
       return Promise.resolve({
         status: 200,
         headers: new Map<string, string>(),
@@ -244,7 +252,10 @@ test("closed readiness confirms facts without open mergeability or native-stack 
   );
   assert.equal(closed.mergeCommit, undefined);
   await assert.rejects(inspect({ ...gate, headRefOid: "d".repeat(40) }), /changed/u);
-  await assert.rejects(inspect({ ...gate, state: "CLOSED", merged: false, mergeCommit: null }), /changed/u);
+  await assert.rejects(
+    inspect({ ...gate, state: "CLOSED", merged: false, mergeCommit: null }),
+    /changed/u,
+  );
   await assert.rejects(inspect({ ...gate, mergeCommit: { oid: "invalid" } }));
   const openObservation: ObservationInput = {
     ...observation,
@@ -350,13 +361,19 @@ test("named Actions status only counts on the current test merge commit", async 
     status: { s0: success },
   };
   const checks = [linux, `merge-status:${context}`];
-  const selected = async (potentialMergeCommit: GitHubGate["potentialMergeCommit"], expectedChecks = checks) => {
+  const selected = async (
+    potentialMergeCommit: GitHubGate["potentialMergeCommit"],
+    expectedChecks = checks,
+  ) => {
     const reads = {
       query: (query: string) => {
         expect(query.includes("potentialMergeCommit")).toBe(
           expectedChecks.some((name) => name.startsWith("merge-status:")),
         );
-        if (expectedChecks === checks) expect(query).toContain('context(name:"Pi macOS verification")');
+        if (expectedChecks === checks) {
+          expect(query).toContain('context(name:"Pi macOS verification")');
+        }
+
         return Promise.resolve({
           data: {
             repository: {
@@ -418,7 +435,9 @@ test("named Actions status only counts on the current test merge commit", async 
       },
     },
   ]) {
-    expect(await selected(invalid)).toBe("Waiting for passing test-merge status: Pi macOS verification");
+    expect(await selected(invalid)).toBe(
+      "Waiting for passing test-merge status: Pi macOS verification",
+    );
   }
   expect(await selected(commit, [...checks, "required verification"])).toBe(
     "Waiting for expected check: required verification",

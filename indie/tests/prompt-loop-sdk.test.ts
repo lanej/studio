@@ -62,7 +62,13 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
       modelsPath: null,
       refreshOnCreate: false,
     });
-    const runner = new ExtensionRunner(extensions, runtime, directory, session, new ModelRegistry(modelRuntime));
+    const runner = new ExtensionRunner(
+      extensions,
+      runtime,
+      directory,
+      session,
+      new ModelRegistry(modelRuntime),
+    );
     runners.push(runner);
     runtime.getThinkingLevel = () => "off";
     runtime.appendEntry = (type, data) => {
@@ -77,6 +83,7 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
         ...runner.getUIContext(),
         onTerminalInput: (handler) => {
           input = handler;
+
           return () => {
             input = undefined;
           };
@@ -87,6 +94,7 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
     await runner.emit({ type: "session_start", reason: "startup" });
     const command = runner.getCommand("loop");
     assert.ok(command !== undefined);
+
     return {
       runner,
       input: (data: string) => input?.(data),
@@ -108,8 +116,9 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
       "configure -1 prompt",
       "configure 0.0001 prompt",
       "configure 99999999 prompt",
-    ])
+    ]) {
       await assert.rejects(first.command(invalid));
+    }
     blocked = true;
     await assert.rejects(first.command("configure 0.01 Check progress"), /ordinary foreground/u);
     blocked = false;
@@ -175,7 +184,10 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
     assert.ok(store.iterations(session.getSessionId())[0]?.acknowledgedAt !== undefined);
     assert.notEqual(store.get(session.getSessionId())?.intent?.id, intent.id);
     await third.runner.emitInput("Check progress", undefined, "extension");
-    await third.runner.emitBeforeAgentStart({ messageType: "user", prompt: "Check progress" }, { cwd: directory });
+    await third.runner.emitBeforeAgentStart(
+      { messageType: "user", prompt: "Check progress" },
+      { cwd: directory },
+    );
     await third.command("stop");
     await third.runner.emit({ type: "agent_settled", aborted: false });
     assert.equal(store.get(session.getSessionId())?.state, "stopped");
@@ -193,7 +205,10 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
       toolName: "spawn_agent",
       args: {},
     });
-    await assert.rejects(third.command("configure 0.01 Original stays fenced"), /ordinary foreground/u);
+    await assert.rejects(
+      third.command("configure 0.01 Original stays fenced"),
+      /ordinary foreground/u,
+    );
     assert.equal(
       (
         await third.runner.emit({
@@ -205,7 +220,10 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
       true,
     );
     session.branch(originalLeaf);
-    await assert.rejects(third.command("configure 0.01 Earlier branch stays fenced"), /ordinary foreground/u);
+    await assert.rejects(
+      third.command("configure 0.01 Earlier branch stays fenced"),
+      /ordinary foreground/u,
+    );
     await third.runner.emit({ type: "session_shutdown", reason: "new" });
     session.newSession();
     session.appendMessage({
@@ -241,7 +259,10 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
     session.setSessionFile(originalFile);
     assert.equal(session.getSessionId(), originalSession);
     const fifth = await fixture();
-    await assert.rejects(fifth.command("configure 0.01 Reload cannot clear child uncertainty"), /ordinary foreground/u);
+    await assert.rejects(
+      fifth.command("configure 0.01 Reload cannot clear child uncertainty"),
+      /ordinary foreground/u,
+    );
     assert.equal(
       (
         await fifth.runner.emit({
@@ -255,10 +276,16 @@ await test("actual SDK commands preserve live loop ownership, activation gates, 
     assert.equal(store.get(originalSession)?.state, "paused");
   } finally {
     admission.fenced = originalFence;
-    for (const runner of runners) await runner.emit({ type: "session_shutdown", reason: "quit" });
+    for (const runner of runners) {
+      await runner.emit({ type: "session_shutdown", reason: "quit" });
+    }
     store?.close();
-    if (previous === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previous;
+    if (previous === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previous;
+    }
+
     await rm(directory, { recursive: true, force: true });
   }
 });

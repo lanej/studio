@@ -52,10 +52,12 @@ test("all read clients share a serial queue; cancellation and failure release th
   const calls: GitHubRequest[] = [];
   const reader = new GitHubReads((args) => {
     calls.push(args);
-    if (calls.length === 1)
+    if (calls.length === 1) {
       return new Promise<GitHubResponse>((resolve) => {
         finish = resolve;
       });
+    }
+
     return Promise.resolve(http(200, { data: { ok: true } }));
   });
   const first = reader.read("first");
@@ -80,7 +82,7 @@ test("primary rate limits pause REST reads until reset without blocking the sepa
   const reader = new GitHubReads(
     (args) => {
       calls++;
-      if (calls === 1)
+      if (calls === 1) {
         return Promise.resolve(
           http(
             403,
@@ -91,11 +93,16 @@ test("primary rate limits pause REST reads until reset without blocking the sepa
             },
           ),
         );
-      return Promise.resolve(args.path === "graphql" ? http(200, { data: { ok: true } }) : http(200, { fresh: true }));
+      }
+
+      return Promise.resolve(
+        args.path === "graphql" ? http(200, { data: { ok: true } }) : http(200, { fresh: true }),
+      );
     },
     () => at,
   );
-  const limited = (error: unknown) => error instanceof GitHubRateLimitError && error.retryAtMs === 101000;
+  const limited = (error: unknown) =>
+    error instanceof GitHubRateLimitError && error.retryAtMs === 101000;
   await assert.rejects(reader.read("first"), limited);
   at = 100000;
   await assert.rejects(reader.read("other"), limited);
@@ -114,8 +121,11 @@ test("secondary limits honor retry-after and repeated limits back off exponentia
   const reader = new GitHubReads(
     () => {
       calls++;
+
       return Promise.resolve(
-        calls === 1 ? http(429, {}, { "Retry-After": "120" }) : http(403, { message: "Secondary rate limit" }),
+        calls === 1
+          ? http(429, {}, { "Retry-After": "120" })
+          : http(403, { message: "Secondary rate limit" }),
       );
     },
     () => at,
@@ -143,6 +153,7 @@ test("the last successful REST response is usable but pauses subsequent reads", 
   const reader = new GitHubReads(
     () => {
       calls++;
+
       return Promise.resolve(
         http(
           200,
@@ -163,7 +174,10 @@ test("the last successful REST response is usable but pauses subsequent reads", 
 test("invalid, missing, partial, and forbidden responses cannot become cached evidence", async () => {
   const run: GitHubTransport = () => Promise.resolve(http(304, null));
   await assert.rejects(new GitHubReads(run).read("first"), /without cached evidence/);
-  await assert.rejects(new GitHubReads(() => Promise.resolve(http(403, {}))).read("first"), /HTTP 403/);
+  await assert.rejects(
+    new GitHubReads(() => Promise.resolve(http(403, {}))).read("first"),
+    /HTTP 403/,
+  );
   await assert.rejects(
     new GitHubReads(() =>
       Promise.resolve({
@@ -191,6 +205,7 @@ test("HTTP 200 GraphQL secondary rate-limit errors pause both API resources", as
   const reader = new GitHubReads(
     () => {
       calls++;
+
       return Promise.resolve(
         http(
           200,
@@ -222,7 +237,9 @@ test("the REST cache evicts older objects within its bounded entry count", async
     calls.push(args);
     return Promise.resolve(http(200, {}, { etag: '"one"' }));
   });
-  for (let index = 0; index < 129; index++) await reader.read(`object/${String(index)}`);
+  for (let index = 0; index < 129; index++) {
+    await reader.read(`object/${String(index)}`);
+  }
   await reader.read("object/0");
   assert.equal(calls.at(-1)?.headers?.["if-none-match"] !== undefined, false);
 });
@@ -231,10 +248,12 @@ test("merge writes share cooldown and validate authority only when their queue s
   let writes = 0;
   let allowed = true;
   const reader = new GitHubReads((args, _signal, beforeSend) => {
-    if (args.path === "hold")
+    if (args.path === "hold") {
       return new Promise<GitHubResponse>((resolve) => {
         release = resolve;
       });
+    }
+
     beforeSend?.();
     writes++;
     return Promise.resolve(http(200, { merged: true, sha: "a".repeat(40) }));
@@ -245,7 +264,9 @@ test("merge writes share cooldown and validate authority only when their queue s
     { sha: "a".repeat(40), merge_method: "squash" },
     undefined,
     () => {
-      if (!allowed) throw new Error("Authority withdrawn");
+      if (!allowed) {
+        throw new Error("Authority withdrawn");
+      }
     },
   );
   const rejected = assert.rejects(effect, /withdrawn/);

@@ -33,7 +33,10 @@ export async function issueGit(issue: IssueRecord, signal: AbortSignal, authoriz
   for (const entry of await readdir(join(common, "worktrees"), {
     withFileTypes: true,
   })) {
-    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    if (!entry.isDirectory() || entry.isSymbolicLink()) {
+      continue;
+    }
+
     const directory = join(common, "worktrees", entry.name);
     const pointer = (await readFile(join(directory, "gitdir"), "utf8")).trim();
     if (resolve(pointer) === join(workspace, ".git")) {
@@ -41,7 +44,10 @@ export async function issueGit(issue: IssueRecord, signal: AbortSignal, authoriz
       break;
     }
   }
-  if (metadata === "") throw new Error("Workspace is not a registered linked checkout of the enrolled repository");
+  if (metadata === "") {
+    throw new Error("Workspace is not a registered linked checkout of the enrolled repository");
+  }
+
   const prefix = [`--git-dir=${metadata}`, `--work-tree=${workspace}`, ...safe];
   let config = "";
   try {
@@ -60,7 +66,9 @@ export async function issueGit(issue: IssueRecord, signal: AbortSignal, authoriz
       )
     ).stdout;
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === 1)) throw error;
+    if (!(error instanceof Error && "code" in error && error.code === 1)) {
+      throw error;
+    }
   }
   const drivers = new Set(
     config
@@ -68,9 +76,11 @@ export async function issueGit(issue: IssueRecord, signal: AbortSignal, authoriz
       .map((key) => /^filter\.(.+)\.(?:clean|smudge|process|required)$/u.exec(key)?.[1])
       .filter((name): name is string => name !== undefined),
   );
-  for (const driver of drivers)
-    for (const operation of ["clean", "smudge", "process", "required"])
+  for (const driver of drivers) {
+    for (const operation of ["clean", "smudge", "process", "required"]) {
       prefix.push("-c", `filter.${driver}.${operation}=${operation === "required" ? "false" : ""}`);
+    }
+  }
   const git = async (...args: string[]): Promise<string> => {
     authorize();
     const value = await exec("git", [...prefix, ...args], {
@@ -84,11 +94,18 @@ export async function issueGit(issue: IssueRecord, signal: AbortSignal, authoriz
   const checkFilters = async () => {
     const tracked = await git("diff", "--name-only", "-z", "HEAD");
     const untracked = await git("ls-files", "--others", "--exclude-standard", "-z");
-    const files = [...new Set([...tracked.split("\0"), ...untracked.split("\0")].filter((value) => value !== ""))];
+    const files = [
+      ...new Set(
+        [...tracked.split("\0"), ...untracked.split("\0")].filter((value) => value !== ""),
+      ),
+    ];
     for (const file of files) {
       const attributes = await git("check-attr", "filter", "--", file);
-      if (!attributes.endsWith(": unspecified") && !attributes.endsWith(": unset"))
-        throw new Error("Issue commits with content filters require a sandboxed repository-specific adapter");
+      if (!attributes.endsWith(": unspecified") && !attributes.endsWith(": unset")) {
+        throw new Error(
+          "Issue commits with content filters require a sandboxed repository-specific adapter",
+        );
+      }
     }
   };
   return { git, checkFilters };

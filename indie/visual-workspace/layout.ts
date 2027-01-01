@@ -9,6 +9,7 @@ import {
   type TUI,
 } from "@earendil-works/pi-tui";
 import type { Tree } from "./workspace.ts";
+
 export type View = { title: string; summary: string; png: string; short?: string; label?: string };
 
 type Controls = {
@@ -31,16 +32,32 @@ function component(value: unknown): value is Component {
 }
 
 export function compose(tui: TUI, tree: Tree, controls: Controls) {
-  if (!isViewportTUI(tui)) return;
+  if (!isViewportTUI(tui)) {
+    return;
+  }
+
   // Pi exposes a setter only. Reuse the live viewport so the editor and scroll position survive a move.
   const candidate: unknown = Reflect.get(tui, "layoutRoot");
-  if (!component(candidate)) return;
+  if (!component(candidate)) {
+    return;
+  }
+
   const conversation = candidate;
   const available = () =>
-    tui.terminal.columns >= 108 && tui.terminal.rows >= 22 && getCapabilities().images !== null && controls.enabled();
-  const label = (text: string): Component => ({ render: (width) => [truncateToWidth(text, width)], invalidate() {} });
+    tui.terminal.columns >= 108 &&
+    tui.terminal.rows >= 22 &&
+    getCapabilities().images !== null &&
+    controls.enabled();
+  const label = (text: string): Component => ({
+    render: (width) => [truncateToWidth(text, width)],
+    invalidate() {},
+  });
+
   function build(node: Tree, rows: () => number, cols: () => number): Component {
-    if (node === "conversation") return conversation;
+    if (node === "conversation") {
+      return conversation;
+    }
+
     if ("axis" in node) {
       const vertical = node.axis === "rows";
       const size = vertical ? rows : cols;
@@ -48,8 +65,14 @@ export function compose(tui: TUI, tree: Tree, controls: Controls) {
         const total = size();
         const minChat = vertical ? 8 : 40;
         const requested = Math.round((total * node.firstPercent) / 100);
-        if (node.first === "conversation") return Math.max(minChat, requested);
-        if (node.second === "conversation") return Math.min(total - minChat, requested);
+        if (node.first === "conversation") {
+          return Math.max(minChat, requested);
+        }
+
+        if (node.second === "conversation") {
+          return Math.min(total - minChat, requested);
+        }
+
         return requested;
       };
       const remaining = () => size() - first();
@@ -58,10 +81,15 @@ export function compose(tui: TUI, tree: Tree, controls: Controls) {
       // Pi distributes grow weights sequentially. An explicit basis keeps equal halves equal on resize.
       return vertical ? new Rows(a, b, first) : new Columns(a, b, first);
     }
+
     const view = controls.views.get(node.metric);
-    if (!view) throw new Error("Unknown workspace buffer.");
+    if (!view) {
+      throw new Error("Unknown workspace buffer.");
+    }
+
     let image: Image | undefined;
     let height = 0;
+
     return {
       invalidate() {
         image?.invalidate();
@@ -77,10 +105,12 @@ export function compose(tui: TUI, tree: Tree, controls: Controls) {
             { maxWidthCells: "auto", maxHeightCells: limit },
           );
         }
+
         return [truncateToWidth(controls.title(node.pane - 1), width), ...image.render(width)];
       },
     };
   }
+
   const layout = new VStack([
     { component: label(controls.header), basis: 1 },
     {
@@ -99,10 +129,13 @@ export function compose(tui: TUI, tree: Tree, controls: Controls) {
     { component: conversation, basis: 0, grow: 1, visible: () => !available() },
   ]);
   tui.setLayoutRoot(root);
+
   return {
     available,
     dispose() {
-      if (Reflect.get(tui, "layoutRoot") === root) tui.setLayoutRoot(conversation);
+      if (Reflect.get(tui, "layoutRoot") === root) {
+        tui.setLayoutRoot(conversation);
+      }
     },
   };
 }
@@ -118,6 +151,7 @@ class Rows extends VStack {
     };
   }
 }
+
 class Columns extends HStack {
   constructor(a: Component, b: Component, size: () => number) {
     super([a, { component: b, basis: 0, grow: 1 }]);

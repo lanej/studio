@@ -1,5 +1,13 @@
 import { test, expect } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -67,11 +75,15 @@ test.if(queryEventsSupported())(
       const reader = report.report?.scopes.find((s) => s.name === "reader");
       expect(reader?.cycles).toBe(2);
       expect(reader?.cyclesWithoutObservedWrites).toBe(2);
-      expect(report.report?.scopes.find((s) => s.name === "writer")?.cyclesWithoutObservedWrites).toBe(0);
+      expect(
+        report.report?.scopes.find((s) => s.name === "writer")?.cyclesWithoutObservedWrites,
+      ).toBe(0);
       const persisted = readFileSync(report.artifactPath, "utf8");
       expect(persisted).not.toContain("secret-bound-value");
       expect(statSync(report.artifactPath).mode & 0o777).toBe(0o600);
-      expect(new PerformanceDiagnostics(dir).get(report.id).report?.queryEvents).toBe(report.report?.queryEvents);
+      expect(new PerformanceDiagnostics(dir).get(report.id).report?.queryEvents).toBe(
+        report.report?.queryEvents,
+      );
       const again = service.start("capture-two", 1000);
       expect(service.stop(again.id).state).toBe(State.STOPPED);
       expect(service.stop(again.id).state).toBe(State.STOPPED);
@@ -108,31 +120,36 @@ test("restart does not resume a collecting capture; unsafe reports and terminal 
     rmSync(dir, { recursive: true, force: true });
   }
 });
-test.if(queryEventsSupported())("bounded groups report overflow and preserve scope isolation", () => {
-  const dir = directory();
-  const other = directory();
-  const service = new PerformanceDiagnostics(dir);
-  const db = new DatabaseSync(join(dir, "jobs.sqlite"));
-  const foreign = new DatabaseSync(join(other, "jobs.sqlite"));
-  try {
-    const capture = service.start("bounded", 1000);
-    performanceScope(other, "foreign", () => foreign.prepare("SELECT 1").get());
-    performanceScope(dir, "bounded", () => {
-      for (let n = 0; n < 270; n++) db.prepare(`SELECT 1 AS column${String(n)}`).get();
-    });
-    const report = service.stop(capture.id).report;
-    expect(report?.queries.length).toBe(256);
-    expect(report?.droppedEvents).toBe(14);
-    expect(report?.ignoredDatabaseEvents).toBeGreaterThan(0);
-    expect(report?.scopes.some((s) => s.name === "foreign")).toBe(false);
-  } finally {
-    service.close();
-    db.close();
-    foreign.close();
-    rmSync(dir, { recursive: true, force: true });
-    rmSync(other, { recursive: true, force: true });
-  }
-});
+test.if(queryEventsSupported())(
+  "bounded groups report overflow and preserve scope isolation",
+  () => {
+    const dir = directory();
+    const other = directory();
+    const service = new PerformanceDiagnostics(dir);
+    const db = new DatabaseSync(join(dir, "jobs.sqlite"));
+    const foreign = new DatabaseSync(join(other, "jobs.sqlite"));
+    try {
+      const capture = service.start("bounded", 1000);
+      performanceScope(other, "foreign", () => foreign.prepare("SELECT 1").get());
+      performanceScope(dir, "bounded", () => {
+        for (let n = 0; n < 270; n++) {
+          db.prepare(`SELECT 1 AS column${String(n)}`).get();
+        }
+      });
+      const report = service.stop(capture.id).report;
+      expect(report?.queries.length).toBe(256);
+      expect(report?.droppedEvents).toBe(14);
+      expect(report?.ignoredDatabaseEvents).toBeGreaterThan(0);
+      expect(report?.scopes.some((s) => s.name === "foreign")).toBe(false);
+    } finally {
+      service.close();
+      db.close();
+      foreign.close();
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(other, { recursive: true, force: true });
+    }
+  },
+);
 test.if(queryEventsSupported())(
   "live typed RPC and actual CLI capture/show/stop work without starting another daemon",
   async () => {
@@ -142,12 +159,15 @@ test.if(queryEventsSupported())(
       await coordinator.start();
       coordinator.command({ op: "pause" });
       const invoke = async (args: string[]) => {
-        const child = Bun.spawn([process.execPath, "src/cli.ts", "--state", dir, ...args, "--json"], {
-          cwd: process.cwd(),
-          env: { ...process.env, OCTO_MANAGER_AGENT: "0" },
-          stdout: "pipe",
-          stderr: "pipe",
-        });
+        const child = Bun.spawn(
+          [process.execPath, "src/cli.ts", "--state", dir, ...args, "--json"],
+          {
+            cwd: process.cwd(),
+            env: { ...process.env, OCTO_MANAGER_AGENT: "0" },
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
         const stdout = await new Response(child.stdout).text();
         const stderr = await new Response(child.stderr).text();
         expect({ exit: await child.exited, stderr }).toEqual({
@@ -162,16 +182,30 @@ test.if(queryEventsSupported())(
           typeof result.id !== "string" ||
           !("state" in result) ||
           typeof result.state !== "string"
-        )
+        ) {
           throw new Error("Invalid CLI response: " + stdout);
+        }
+
         return { id: result.id, state: result.state };
       };
-      expect(parseCommand(["diagnostics", "show", "abc"], {}).positionals).toEqual(["diagnostics-show", "abc"]);
-      const capture = await invoke(["diagnostics", "capture", "--seconds", "1", "--request-id", "cli"]);
-      expect((await schedulerClient(dir).getPerformanceCapture({ id: capture.id })).capture?.state).toBe(
-        State.COLLECTING,
+      expect(parseCommand(["diagnostics", "show", "abc"], {}).positionals).toEqual([
+        "diagnostics-show",
+        "abc",
+      ]);
+      const capture = await invoke([
+        "diagnostics",
+        "capture",
+        "--seconds",
+        "1",
+        "--request-id",
+        "cli",
+      ]);
+      expect(
+        (await schedulerClient(dir).getPerformanceCapture({ id: capture.id })).capture?.state,
+      ).toBe(State.COLLECTING);
+      expect((await invoke(["diagnostics", "stop", capture.id])).state).toBe(
+        "PERFORMANCE_CAPTURE_STATE_STOPPED",
       );
-      expect((await invoke(["diagnostics", "stop", capture.id])).state).toBe("PERFORMANCE_CAPTURE_STATE_STOPPED");
       expect((await invoke(["diagnostics", "show", capture.id])).id).toBe(capture.id);
       expect((await invoke(["diagnostics", "capture", "--seconds", "1", "--wait"])).state).toBe(
         "PERFORMANCE_CAPTURE_STATE_COMPLETED",

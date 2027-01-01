@@ -12,12 +12,16 @@ interface BrowserHost {
 /** Retry only a missing bundled browser, never an explicit executable or a launch/diagram error. */
 export function missingMermaidBrowser(reason: string, executablePath: string | undefined): boolean {
   return (
-    (executablePath ?? "") === "" && /Could not find (?:[Cc]hrome(?:-headless-shell)?|[Cc]hromium)\b/u.test(reason)
+    (executablePath ?? "") === "" &&
+    /Could not find (?:[Cc]hrome(?:-headless-shell)?|[Cc]hromium)\b/u.test(reason)
   );
 }
 
 export function mermaidBrowserCandidates({ platform, home, path }: BrowserHost): string[] {
-  if (platform !== "darwin" && platform !== "linux") return [];
+  if (platform !== "darwin" && platform !== "linux") {
+    return [];
+  }
+
   const applications =
     platform === "darwin"
       ? ["/Applications", join(home, "Applications")].flatMap((directory) => [
@@ -38,6 +42,7 @@ export function mermaidBrowserCandidates({ platform, home, path }: BrowserHost):
           "/opt/google/chrome/chrome",
         ]
       : [];
+
   return [
     ...new Set([
       ...directories.flatMap((directory) => names.map((name) => join(directory, name))),
@@ -56,7 +61,10 @@ export async function findMermaidBrowser(
 ): Promise<string | undefined> {
   for (const candidate of candidates) {
     try {
-      if (!(await stat(candidate)).isFile()) continue;
+      if (!(await stat(candidate)).isFile()) {
+        continue;
+      }
+
       await access(candidate, constants.X_OK);
       return candidate;
     } catch {

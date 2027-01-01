@@ -14,7 +14,9 @@ test("fuzzy and anchored matches treat each astral character as a single code po
   const search = createPromptSearch(["😀 𠀈", "🐈é", "🐈 food"]);
   const { signal } = new AbortController();
   expect((await search.find("🐈", signal)).map(({ prompt }) => prompt)).toEqual(["🐈é", "🐈 food"]);
-  expect(await search.find("^🐈é$", signal)).toEqual([{ prompt: "🐈é", label: "🐈é", positions: [0, 1] }]);
+  expect(await search.find("^🐈é$", signal)).toEqual([
+    { prompt: "🐈é", label: "🐈é", positions: [0, 1] },
+  ]);
 });
 
 test("large history searches yield, cancel stale work, and preserve global ranking and recency ties", async () => {

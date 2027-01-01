@@ -47,7 +47,12 @@ const rendererPolicy = {
   ],
 };
 
-async function runRenderer(executable: string, args: string[], cwd: string, signal: AbortSignal): Promise<void> {
+async function runRenderer(
+  executable: string,
+  args: string[],
+  cwd: string,
+  signal: AbortSignal,
+): Promise<void> {
   signal.throwIfAborted();
   const unix = process.platform !== "win32";
   const path = (process.env["PATH"] ?? "").split(delimiter).filter(isAbsolute).join(delimiter);
@@ -61,14 +66,19 @@ async function runRenderer(executable: string, args: string[], cwd: string, sign
   let stderr = "";
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk: string) => {
-    if (stderr.length < 4096) stderr += chunk.slice(0, 4096 - stderr.length);
+    if (stderr.length < 4096) {
+      stderr += chunk.slice(0, 4096 - stderr.length);
+    }
   });
   await new Promise<void>((done, reject) => {
     let escalation: NodeJS.Timeout | undefined;
     const terminate = (name: NodeJS.Signals) => {
       try {
-        if (unix && child.pid !== undefined) signalProcessGroup(child.pid, name);
-        else child.kill(name);
+        if (unix && child.pid !== undefined) {
+          signalProcessGroup(child.pid, name);
+        } else {
+          child.kill(name);
+        }
       } catch (error) {
         reject(error instanceof Error ? error : new Error(String(error)));
       }
@@ -91,62 +101,96 @@ async function runRenderer(executable: string, args: string[], cwd: string, sign
       cleanup();
       reject(
         processFailure(error).code === "ENOENT"
-          ? new Error("Mermaid CLI (mmdc) was not found on PATH. Install it and retry to generate SVG and PNG.")
+          ? new Error(
+              "Mermaid CLI (mmdc) was not found on PATH. Install it and retry to generate SVG and PNG.",
+            )
           : error,
       );
     });
     child.once("close", (code, killedBy) => {
       cleanup();
-      if (signal.aborted) reject(new Error("Mermaid CLI rendering was interrupted"));
-      else if (code === 0) done();
-      else {
+      if (signal.aborted) {
+        reject(new Error("Mermaid CLI rendering was interrupted"));
+      } else if (code === 0) {
+        done();
+      } else {
         const detail = selectorText(stderr).replace(/\s+/gu, " ").trim().slice(0, 1000);
-        reject(new Error(`Mermaid CLI exited with ${String(killedBy ?? code)}${detail === "" ? "" : ` — ${detail}`}`));
+        reject(
+          new Error(
+            `Mermaid CLI exited with ${String(killedBy ?? code)}${detail === "" ? "" : ` — ${detail}`}`,
+          ),
+        );
       }
     });
-    if (signal.aborted) cancel();
+    if (signal.aborted) {
+      cancel();
+    }
   });
 }
 
 const imageFormats = ["svg", "png"] as const;
+
 type ImageFormat = (typeof imageFormats)[number];
 
 async function checkImage(path: string, format: ImageFormat) {
   const info = await lstat(path);
   const limit = format === "png" ? 4 * 1024 * 1024 : 8 * 1024 * 1024;
-  if (!info.isFile() || info.size === 0 || info.size > limit)
-    throw new Error(`Mermaid CLI produced an empty, oversized, or non-file ${format.toUpperCase()} output`);
+  if (!info.isFile() || info.size === 0 || info.size > limit) {
+    throw new Error(
+      `Mermaid CLI produced an empty, oversized, or non-file ${format.toUpperCase()} output`,
+    );
+  }
+
   const bytes = await readFile(path);
   if (format === "svg") {
     const xml = bytes.toString("utf8").trim();
-    if (!/^(?:<\?xml\s[^?]*\?>\s*)?<svg\b/u.test(xml) || !xml.endsWith("</svg>"))
+    if (!/^(?:<\?xml\s[^?]*\?>\s*)?<svg\b/u.test(xml) || !xml.endsWith("</svg>")) {
       throw new Error("Mermaid CLI did not produce a complete SVG");
+    }
+
     return;
   }
+
   if (
     bytes.length < 45 ||
     !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
     bytes.toString("ascii", 12, 16) !== "IHDR" ||
     bytes.toString("ascii", bytes.length - 8, bytes.length - 4) !== "IEND"
-  )
+  ) {
     throw new Error("Mermaid CLI did not produce a complete PNG");
+  }
+
   const pixels = bytes.readUInt32BE(16) * bytes.readUInt32BE(20);
-  if (pixels === 0 || pixels > 16_000_000) throw new Error("Rendered PNG exceeds the terminal preview dimensions");
+  if (pixels === 0 || pixels > 16_000_000) {
+    throw new Error("Rendered PNG exceeds the terminal preview dimensions");
+  }
 }
 
 async function missingImages(directory: string): Promise<ImageFormat[]> {
   const info = await lstat(directory).catch((error: unknown) => {
-    if (processFailure(error).code !== "ENOENT") throw error;
+    if (processFailure(error).code !== "ENOENT") {
+      throw error;
+    }
+
     return undefined;
   });
-  if (!info) return [...imageFormats];
-  if (!info.isDirectory()) throw new Error("Mermaid output path is not a directory");
+  if (!info) {
+    return [...imageFormats];
+  }
+
+  if (!info.isDirectory()) {
+    throw new Error("Mermaid output path is not a directory");
+  }
+
   const missing: ImageFormat[] = [];
   for (const format of imageFormats) {
     try {
       await checkImage(join(directory, `diagram.${format}`), format);
     } catch (error) {
-      if (processFailure(error).code !== "ENOENT") throw error;
+      if (processFailure(error).code !== "ENOENT") {
+        throw error;
+      }
+
       missing.push(format);
     }
   }
@@ -159,20 +203,36 @@ export async function renderMermaidArtifact(
   options: RenderOptions = {},
 ): Promise<MermaidArtifact> {
   options.signal?.throwIfAborted();
-  if (source.trim() === "" || source.length > mermaidSourceLimit)
-    throw new Error(`Mermaid diagrams must contain between 1 and ${String(mermaidSourceLimit)} characters`);
+  if (source.trim() === "" || source.length > mermaidSourceLimit) {
+    throw new Error(
+      `Mermaid diagrams must contain between 1 and ${String(mermaidSourceLimit)} characters`,
+    );
+  }
+
   const timeoutMs = options.timeoutMs ?? defaultMermaidTimeoutMs;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > maximumMermaidTimeoutMs)
-    throw new Error(`Mermaid rendering requires a timeout of 1 to ${String(maximumMermaidTimeoutMs)} ms`);
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > maximumMermaidTimeoutMs) {
+    throw new Error(
+      `Mermaid rendering requires a timeout of 1 to ${String(maximumMermaidTimeoutMs)} ms`,
+    );
+  }
+
   const { theme, background } = options.appearance ?? defaultMermaidAppearance;
-  const siteConfig = { ...(theme === mermaidTheme.theme ? mermaidTheme : { theme }), ...rendererPolicy };
+  const siteConfig = {
+    ...(theme === mermaidTheme.theme ? mermaidTheme : { theme }),
+    ...rendererPolicy,
+  };
   const digest = createHash("sha256").update(source, "utf8").digest("hex");
   const directory = resolve(root, digest);
   const renderDirectory = `rendered-${createHash("sha256")
-    .update(JSON.stringify({ config: siteConfig, background: background.toUpperCase(), rasterPolicy: 2 }))
+    .update(
+      JSON.stringify({ config: siteConfig, background: background.toUpperCase(), rasterPolicy: 2 }),
+    )
     .digest("hex")}`;
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  if (!(await lstat(directory)).isDirectory()) throw new Error("Mermaid artifact path is not a directory");
+  if (!(await lstat(directory)).isDirectory()) {
+    throw new Error("Mermaid artifact path is not a directory");
+  }
+
   const stage = await mkdtemp(join(directory, ".render-"));
   const input = join(stage, "diagram.mmd");
   const sourcePath = join(directory, "diagram.mmd");
@@ -191,14 +251,20 @@ export async function renderMermaidArtifact(
     try {
       await link(candidate, sourcePath);
     } catch (error) {
-      if (processFailure(error).code !== "EEXIST") throw error;
+      if (processFailure(error).code !== "EEXIST") {
+        throw error;
+      }
+
       const existing = await lstat(sourcePath);
       if (
         !existing.isFile() ||
         existing.size !== Buffer.byteLength(source) ||
         (await readFile(sourcePath, "utf8")) !== source
-      )
-        throw new Error("The saved Mermaid source has changed; move it before recreating this artifact");
+      ) {
+        throw new Error(
+          "The saved Mermaid source has changed; move it before recreating this artifact",
+        );
+      }
     }
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = !options.signal ? timeout : AbortSignal.any([options.signal, timeout]);
@@ -208,6 +274,7 @@ export async function renderMermaidArtifact(
         signal.throwIfAborted();
         return rendered;
       }
+
       // The editable source is already visible. Render missing formats from our
       // own snapshot even if an editor changes that file between invocations.
       await writeFile(input, source, { mode: 0o600 });
@@ -221,10 +288,16 @@ export async function renderMermaidArtifact(
         // Older mmdc versions accept Sage Midnight's "base" theme in the config but reject it via -t.
         const args = ["-i", input, "-o", destination, "-c", config, "-b", background];
         if (format === "png") {
-          const svg = await readFile(join(missing.includes("svg") ? drafts : output, "diagram.svg"), "utf8");
+          const svg = await readFile(
+            join(missing.includes("svg") ? drafts : output, "diagram.svg"),
+            "utf8",
+          );
           const scale = diagramRasterScale(diagramBounds(svg));
-          if (scale > 1) args.push("-s", String(scale));
+          if (scale > 1) {
+            args.push("-s", String(scale));
+          }
         }
+
         try {
           await runRenderer(
             options.executable ?? "mmdc",
@@ -235,17 +308,31 @@ export async function renderMermaidArtifact(
         } catch (error) {
           signal.throwIfAborted();
           const reason = processFailure(error).message;
-          if (browserConfig !== undefined || !missingMermaidBrowser(reason, process.env["PUPPETEER_EXECUTABLE_PATH"]))
+          if (
+            browserConfig !== undefined ||
+            !missingMermaidBrowser(reason, process.env["PUPPETEER_EXECUTABLE_PATH"])
+          ) {
             throw error;
+          }
+
           const browser = await findMermaidBrowser();
           signal.throwIfAborted();
-          if (browser === undefined)
+          if (browser === undefined) {
             throw new Error(
               `${reason} Set PUPPETEER_EXECUTABLE_PATH to an installed Chrome or Chromium executable, or install Puppeteer's browser and retry.`,
             );
+          }
+
           browserConfig = join(stage, "puppeteer.json");
-          await writeFile(browserConfig, JSON.stringify({ executablePath: browser }), { mode: 0o600 });
-          await runRenderer(options.executable ?? "mmdc", [...args, "-p", browserConfig], stage, signal);
+          await writeFile(browserConfig, JSON.stringify({ executablePath: browser }), {
+            mode: 0o600,
+          });
+          await runRenderer(
+            options.executable ?? "mmdc",
+            [...args, "-p", browserConfig],
+            stage,
+            signal,
+          );
         }
         await checkImage(destination, format);
       }
@@ -257,20 +344,30 @@ export async function renderMermaidArtifact(
         } catch (error) {
           // A competing render can publish the directory while we render.
           const { code } = processFailure(error);
-          if (code !== "EEXIST" && code !== "ENOTEMPTY" && code !== "EPERM") throw error;
+          if (code !== "EEXIST" && code !== "ENOTEMPTY" && code !== "EPERM") {
+            throw error;
+          }
         }
       }
-      if (!(await lstat(output)).isDirectory()) throw new Error("Mermaid output path is not a directory");
+
+      if (!(await lstat(output)).isDirectory()) {
+        throw new Error("Mermaid output path is not a directory");
+      }
+
       for (const format of missing) {
         const name = `diagram.${format}`;
         try {
           await link(join(drafts, name), join(output, name));
         } catch (error) {
-          if (processFailure(error).code !== "EEXIST") throw error;
+          if (processFailure(error).code !== "EEXIST") {
+            throw error;
+          }
         }
       }
       // Also check any files the user or another render supplied concurrently.
-      await Promise.all(imageFormats.map((format) => checkImage(join(output, `diagram.${format}`), format)));
+      await Promise.all(
+        imageFormats.map((format) => checkImage(join(output, `diagram.${format}`), format)),
+      );
       return rendered;
     } catch (error) {
       options.signal?.throwIfAborted();

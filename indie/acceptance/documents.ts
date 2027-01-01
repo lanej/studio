@@ -97,9 +97,16 @@ const feedbackRecord = z.looseObject({
   summary: z.string().optional(),
 });
 
-function records<T>(state: string, table: "discoveries" | "document_feedback", schema: z.ZodType<T>): T[] {
+function records<T>(
+  state: string,
+  table: "discoveries" | "document_feedback",
+  schema: z.ZodType<T>,
+): T[] {
   const path = join(state, table === "discoveries" ? "discoveries.sqlite" : "documents.sqlite");
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) {
+    return [];
+  }
+
   const db = new Database(path, { readonly: true });
   try {
     return db
@@ -114,6 +121,7 @@ function records<T>(state: string, table: "discoveries" | "document_feedback", s
 function fixtureProvider(state: string) {
   const requests: unknown[] = [];
   const errors: string[] = [];
+
   function answer(request: CompletionRequest) {
     const messages = request.messages;
     const latest = messages.findLastIndex(({ role }) => role === "user");
@@ -135,13 +143,20 @@ function fixtureProvider(state: string) {
       ],
     });
     if (match === null && !prompt.startsWith("Reassess the edited document properties")) {
-      if (prompt.includes("Check the closed editor lifecycle"))
+      if (prompt.includes("Check the closed editor lifecycle")) {
         return text("The editor remains closed until you explicitly open documents.");
-      if (prompt.includes("The operator froze the Morris specification"))
-        return text("The specification is frozen. The existing implementation plan remains ready for review.");
+      }
+
+      if (prompt.includes("The operator froze the Morris specification")) {
+        return text(
+          "The specification is frozen. The existing implementation plan remains ready for review.",
+        );
+      }
+
       errors.push("The native agent did not receive selection feedback");
       return text("Missing bound feedback.");
     }
+
     const calls = messages
       .slice(latest + 1)
       .flatMap((message) => message.tool_calls ?? [])
@@ -156,7 +171,10 @@ function fixtureProvider(state: string) {
         );
         return call(READ_TOOL, {});
       }
-      const draft = specDraft.parse(records(state, "discoveries", discoverySchema)[0]?.specification?.draft);
+
+      const draft = specDraft.parse(
+        records(state, "discoveries", discoverySchema)[0]?.specification?.draft,
+      );
       if (requestId !== undefined) {
         const requirement = draft.requirements[0];
         assert.ok(requirement);
@@ -164,16 +182,20 @@ function fixtureProvider(state: string) {
           ? "Preserve local unsaved edits while incoming changes await reconciliation."
           : "Saving updates Studio; explicit Studio review alone freezes the specification.";
       }
+
       return call("draft_specification", {
         ...draft,
         expectedRevision: documentRevision(reading, "specification"),
       });
     }
-    if (requestId !== undefined && !calls.includes("document_feedback_outcome"))
+
+    if (requestId !== undefined && !calls.includes("document_feedback_outcome")) {
       return call("document_feedback_outcome", {
         requestId,
         summary: explanationOnly ? "Kept approval in Studio." : "Clarified the acceptance check.",
       });
+    }
+
     return text(
       requestId === undefined
         ? "Property assessments now cover the edited specification and plan; freeze remains an explicit Studio action."
@@ -182,6 +204,7 @@ function fixtureProvider(state: string) {
           : "I clarified the acceptance check. The full explanation stays here in Studio chat.",
     );
   }
+
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -196,8 +219,11 @@ function fixtureProvider(state: string) {
           object: "chat.completion.chunk",
           created: 1,
           model: "tiny",
-          choices: [{ index: 0, delta, finish_reason: "tool_calls" in delta ? "tool_calls" : "stop" }],
+          choices: [
+            { index: 0, delta, finish_reason: "tool_calls" in delta ? "tool_calls" : "stop" },
+          ],
         };
+
         return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
           headers: { "Content-Type": "text/event-stream" },
         });
@@ -220,11 +246,20 @@ function companion(panes: readonly Pane[], before: Pane, studio: number): number
     ["pane_y", "pane_rows"],
   ] as const) {
     const offset = 2 * (editor[origin] - lead[origin]) + editor[extent] - lead[extent];
-    assert.ok(Math.abs(offset) <= 2, `Document pane is off center on ${origin}: ${String(offset / 2)} cells`);
+    assert.ok(
+      Math.abs(offset) <= 2,
+      `Document pane is off center on ${origin}: ${String(offset / 2)} cells`,
+    );
   }
   assert.ok(lead.is_focused, "Opening documents stole Studio focus");
-  for (const key of ["pane_content_x", "pane_content_y", "pane_content_columns", "pane_content_rows"] as const)
+  for (const key of [
+    "pane_content_x",
+    "pane_content_y",
+    "pane_content_columns",
+    "pane_content_rows",
+  ] as const) {
     assert.equal(lead[key], before[key], `Opening documents changed ${key}`);
+  }
   return editor.id;
 }
 
@@ -242,16 +277,24 @@ class Capture {
   }
 
   async save(name: string): Promise<void> {
-    if (this.output === undefined) return;
+    if (this.output === undefined) {
+      return;
+    }
+
     const prefix = join(this.output, `documents-${name}`);
     await writeFile(`${prefix}.ansi`, this.terminal.pty.output);
     const screen = new TerminalScreen(this.columns, 32);
-    const panes = (await this.terminal.terminals()).sort((a, b) => Number(a.is_floating) - Number(b.is_floating));
+    const panes = (await this.terminal.terminals()).sort(
+      (a, b) => Number(a.is_floating) - Number(b.is_floating),
+    );
     try {
       for (const [index, pane] of panes.entries()) {
         const raw = await this.terminal.capture(pane.id, { ansi: true });
         await writeFile(`${prefix}-pane-${String(index)}.ansi`, raw);
-        if (pane.pane_content_columns === 0 || pane.pane_content_rows === 0) continue;
+        if (pane.pane_content_columns === 0 || pane.pane_content_rows === 0) {
+          continue;
+        }
+
         const view = new TerminalScreen(pane.pane_content_columns, pane.pane_content_rows);
         try {
           await view.feed(raw.replace(/\r?\n/gu, "\r\n"));
@@ -280,13 +323,19 @@ async function journey(
   output: string | undefined,
 ): Promise<void> {
   const pty = terminal.pty;
-  await terminal.until("isolated Zellij shell", async () => (await terminal.terminals()).length !== 0);
+  await terminal.until(
+    "isolated Zellij shell",
+    async () => (await terminal.terminals()).length !== 0,
+  );
   await terminal.until(
     "isolated shell or first-run welcome",
     () => pty.output.includes("Welcome to Zellij") || pty.output.includes("documents-ready>"),
   );
   await pty.pty.pump(500);
-  if (pty.output.includes("Welcome to Zellij")) await pty.send("\x03");
+  if (pty.output.includes("Welcome to Zellij")) {
+    await pty.send("\x03");
+  }
+
   let [lead] = await terminal.terminals();
   assert.ok(lead, "Missing Studio pane");
   const studio = lead.id;
@@ -309,7 +358,10 @@ async function journey(
   await terminal.send(studio, `cd ${quote(join(home, "project"))} && exec ${command}`);
   await terminal.keys(studio, 13);
   await terminal.until("automatically opened Neovim", () => existsSync(join(home, "nvim.json")));
-  await terminal.until("exactly two terminal panes", async () => (await terminal.terminals()).length === 2);
+  await terminal.until(
+    "exactly two terminal panes",
+    async () => (await terminal.terminals()).length === 2,
+  );
   let editor = companion(await terminal.terminals(), lead, studio);
   await terminal.until("visible floating document pane without focusing it", () =>
     pty.output.subarray(launchOutputStart).includes("Studio documents "),
@@ -328,7 +380,8 @@ async function journey(
     );
     return schema.parse(JSON.parse(stdout.trim()));
   };
-  const lines = async () => await lua("vim.api.nvim_buf_get_lines(0,0,-1,false)", z.array(z.string()));
+  const lines = async () =>
+    await lua("vim.api.nvim_buf_get_lines(0,0,-1,false)", z.array(z.string()));
   const marks = async () =>
     JSON.stringify(
       await lua(
@@ -390,12 +443,24 @@ async function journey(
     return number;
   };
 
-  await terminal.until("full specification buffer", async () => (await lines()).includes("## Objective"));
+  await terminal.until("full specification buffer", async () =>
+    (await lines()).includes("## Objective"),
+  );
   assert.equal(await initMarker(), "configuration preserved");
-  assert.ok((await lines()).includes("Explicit operator instruction"), "Full specification was truncated");
+  assert.ok(
+    (await lines()).includes("Explicit operator instruction"),
+    "Full specification was truncated",
+  );
   assert.ok((await documentBuffer("## Summary")) !== 0, "Full plan buffer missing");
-  await terminal.until("rendered active task in Studio", async () => await studioShows("Connect the editor"));
-  assert.equal(await studioShows("Specification"), false, "The specification belongs in the editor beside the plan");
+  await terminal.until(
+    "rendered active task in Studio",
+    async () => await studioShows("Connect the editor"),
+  );
+  assert.equal(
+    await studioShows("Specification"),
+    false,
+    "The specification belongs in the editor beside the plan",
+  );
   await terminal.until("rendered full specification", async () => await editorShows("Objective"));
   await capture.save("normal");
   console.log(
@@ -413,12 +478,17 @@ async function journey(
     String.raw`%s/Awaiting the operator merge decision\./None/`,
     String.raw`%s/The native document fixture exercises Verification\./The native journey checks saved state and visible editor outcomes./`,
     "write",
-  ])
+  ]) {
     await ex(value);
+  }
   const draft = () => specDraft.parse(spec().draft);
   await terminal.until("save accepted by Studio", () => draft().objective.startsWith("Review"));
   const edited = draft();
-  assert.deepEqual(edited.deliveryPolicy, { decisionId: "D2", pullRequests: "per-bead", merge: "manual" });
+  assert.deepEqual(edited.deliveryPolicy, {
+    decisionId: "D2",
+    pullRequests: "per-bead",
+    merge: "manual",
+  });
   assert.equal(edited.decisions[1]?.disposition, "resolved");
   assert.deepEqual(edited.coverage?.domains, ["engineering"]);
   assert.equal(edited.coverage.assessments.length, 19);
@@ -430,7 +500,9 @@ async function journey(
   assert.equal(spec().approvalAt, undefined);
   assert.equal(saved().approved, undefined);
   await terminal.until("clean saved buffer", async () => !(await modified()));
-  console.log("PASS :write edits complete coverage and delivery policy without freeze or plan approval");
+  console.log(
+    "PASS :write edits complete coverage and delivery policy without freeze or plan approval",
+  );
 
   const objective = "Review the complete proposal in Neovim.";
   const objectiveLine = await selectLine(objective);
@@ -444,28 +516,39 @@ async function journey(
   await terminal.until(
     "direct document update and concise marker",
     async () =>
-      (await lines()).join("\n").includes("explicit Studio review alone") && (await marks()).includes("Answered"),
+      (await lines()).join("\n").includes("explicit Studio review alone") &&
+      (await marks()).includes("Answered"),
   );
   await capture.save("response");
   await keys(editor, ",sd");
   await terminal.until("response selector", async () => await editorShows("Copydesk comments"));
   await keys(editor, "1\r");
-  await terminal.until("changed location selector", async () => await editorShows("Changed document locations"));
+  await terminal.until(
+    "changed location selector",
+    async () => await editorShows("Changed document locations"),
+  );
   await keys(editor, "1\r");
   await terminal.until(
     "jump to changed document location",
-    async () => (await lua("vim.api.nvim_win_get_cursor(0)[1]", z.number())) === change.range.startLine,
+    async () =>
+      (await lua("vim.api.nvim_win_get_cursor(0)[1]", z.number())) === change.range.startLine,
   );
   await capture.save("answered");
   assert.equal((await terminal.terminals()).length, 2, "Updates created a duplicate editor pane");
-  console.log("PASS selected text, request-bound outcome, direct update, marker and changed-location jump");
+  console.log(
+    "PASS selected text, request-bound outcome, direct update, marker and changed-location jump",
+  );
 
   const dirty = "Local unsaved proposal survives.";
-  await ex(String.raw`%s/Review the complete proposal in Neovim\./Local unsaved proposal survives./`);
+  await ex(
+    String.raw`%s/Review the complete proposal in Neovim\./Local unsaved proposal survives./`,
+  );
   await selectLine(dirty);
   await keys(editor, "Perform the conflict check and clarify acceptance.\r");
   await markAnswered(2);
-  await terminal.until("visible dirty conflict status", async () => (await status()).includes("conflict"));
+  await terminal.until("visible dirty conflict status", async () =>
+    (await status()).includes("conflict"),
+  );
   assert.ok((await lines()).includes(dirty) && (await modified()));
   await ex("write");
   assert.equal(draft().objective, objective);
@@ -473,17 +556,28 @@ async function journey(
   await capture.resize(88);
   await ex("normal! gg");
   await capture.save("narrow");
-  console.log("PASS dirty edits retained; incoming update held; stale save rejected; narrow rendering captured");
+  console.log(
+    "PASS dirty edits retained; incoming update held; stale save rejected; narrow rendering captured",
+  );
 
   await keys(editor, ",sl");
-  await terminal.until("reload confirmation", async () => await editorShows("discard local edits?"));
+  await terminal.until(
+    "reload confirmation",
+    async () => await editorShows("discard local edits?"),
+  );
   await keys(editor, "\r");
   await terminal.until(
     "cancelled reload retains unsaved edits",
-    async () => !(await editorShows("discard local edits?")) && (await lines()).includes(dirty) && (await modified()),
+    async () =>
+      !(await editorShows("discard local edits?")) &&
+      (await lines()).includes(dirty) &&
+      (await modified()),
   );
   await keys(editor, ",sl");
-  await terminal.until("reload confirmation again", async () => await editorShows("discard local edits?"));
+  await terminal.until(
+    "reload confirmation again",
+    async () => await editorShows("discard local edits?"),
+  );
   await keys(editor, "r");
   await terminal.until(
     "explicit reload resolved conflict",
@@ -502,35 +596,63 @@ async function journey(
   assert.equal(pending?.cause, "input");
   assert.notDeepEqual(pending, beforeExplanation.specification.pendingReview);
   assert.match(JSON.stringify(pending.inputs?.at(-1)), /why keep approval in Studio\?/u);
-  assert.equal(afterExplanation.specification.coverageRevision, beforeExplanation.specification.coverageRevision);
+  assert.equal(
+    afterExplanation.specification.coverageRevision,
+    beforeExplanation.specification.coverageRevision,
+  );
   delete afterExplanation.specification.pendingReview;
   delete beforeExplanation.specification.pendingReview;
-  assert.deepEqual(afterExplanation, beforeExplanation, "Explanation-only response mutated a document or approval");
-  await terminal.until("explicit no-edits response marker", async () => (await marks()).includes("no document edits"));
+  assert.deepEqual(
+    afterExplanation,
+    beforeExplanation,
+    "Explanation-only response mutated a document or approval",
+  );
+  await terminal.until("explicit no-edits response marker", async () =>
+    (await marks()).includes("no document edits"),
+  );
   const choice =
     feedback()
       .map(({ requestId }) => requestId)
       .sort()
       .indexOf(explanation.requestId) + 1;
   await keys(editor, ",sd");
-  await terminal.until("no-edits response selector", async () => await editorShows("Copydesk comments"));
+  await terminal.until(
+    "no-edits response selector",
+    async () => await editorShows("Copydesk comments"),
+  );
   await keys(editor, `${String(choice)}\r`);
-  await terminal.until("no-edits navigation result", async () => await editorShows("No document edits"));
+  await terminal.until(
+    "no-edits navigation result",
+    async () => await editorShows("No document edits"),
+  );
   await keys(editor, "\r");
   console.log("PASS explanation-only outcome preserves documents and explicitly reports no edits");
 
   await select("## Summary");
-  await terminal.until("editable plan before freeze", async () => await currentDocument("## Summary"));
+  await terminal.until(
+    "editable plan before freeze",
+    async () => await currentDocument("## Summary"),
+  );
   const planDescription = "Bind editable documents to their Studio conversation.";
   assert.ok((await lines()).includes(planDescription));
-  await ex(String.raw`%s/Deliver the document editing loop\./Deliver the proposed document editing loop./`);
+  await ex(
+    String.raw`%s/Deliver the document editing loop\./Deliver the proposed document editing loop./`,
+  );
   await ex('%s/pullRequestMerge = "project-policy"/pullRequestMerge = "manual"/');
-  await ex(String.raw`%s/The full plan survives a save\./The full plan and its manual merge rule survive a save./`);
+  await ex(
+    String.raw`%s/The full plan survives a save\./The full plan and its manual merge rule survive a save./`,
+  );
   await ex("write");
-  await terminal.until("plan policy save accepted by Studio", () => plan().pullRequestMerge === "manual");
+  await terminal.until(
+    "plan policy save accepted by Studio",
+    () => plan().pullRequestMerge === "manual",
+  );
   assert.equal(plan().summary, "Deliver the proposed document editing loop.");
   assert.equal(plan().tasks[0]?.delivery, "pull-request");
-  assert.equal(plan().tasks[0]?.acceptance, "The full plan and its manual merge rule survive a save.");
+  assert.equal(
+    plan().tasks[0]?.acceptance,
+    "The full plan and its manual merge rule survive a save.",
+  );
   assert.equal(spec().pendingReview?.cause, "input-and-plan");
   assert.ok(saved().planSpecificationRevision !== undefined);
   assert.equal(spec().status, "interrogating");
@@ -538,24 +660,37 @@ async function journey(
   await terminal.until("plan policy buffer save acknowledged", async () => !(await modified()));
   await select("## Objective");
   await terminal.focus(studio);
-  await keys(studio, "Reassess the edited document properties against the current specification and plan.\r");
+  await keys(
+    studio,
+    "Reassess the edited document properties against the current specification and plan.\r",
+  );
   await terminal.until(
     "native agent reassessed current documents",
     () => spec().coverageRevision !== undefined && spec().pendingReview === undefined,
   );
   assert.equal(spec().status, "interrogating");
   assert.equal(saved().approved, undefined);
-  console.log("PASS pre-freeze plan edits preserve merge policy and require native property reassessment");
+  console.log(
+    "PASS pre-freeze plan edits preserve merge policy and require native property reassessment",
+  );
 
   await terminal.until(
     "Studio opens freeze review after reassessment",
     async () => await studioShows("Freeze specification"),
   );
   assert.equal(spec().status, "interrogating");
-  for (let count = 0; count < 20 && !(await studioShows("Enter freeze spec")); count += 1) await keys(studio, "\r");
-  await terminal.until("explicit freeze action", async () => await studioShows("Enter freeze spec"));
+  for (let count = 0; count < 20 && !(await studioShows("Enter freeze spec")); count += 1) {
+    await keys(studio, "\r");
+  }
+  await terminal.until(
+    "explicit freeze action",
+    async () => await studioShows("Enter freeze spec"),
+  );
   await keys(studio, "\r");
-  await terminal.until("Studio explicitly froze specification", () => spec().status === SpecStatus.Frozen);
+  await terminal.until(
+    "Studio explicitly froze specification",
+    () => spec().status === SpecStatus.Frozen,
+  );
   assert.ok(spec().approvalAt !== undefined);
   assert.equal(saved().approved, undefined);
   await terminal.until("frozen document protected in Neovim", async () => !(await modifiable()));
@@ -563,7 +698,9 @@ async function journey(
   await select("## Summary");
   await terminal.until("editable full plan", async () => await currentDocument("## Summary"));
   assert.ok((await lines()).includes(planDescription));
-  await ex(String.raw`%s/Deliver the proposed document editing loop\./Deliver the reviewed document editing loop./`);
+  await ex(
+    String.raw`%s/Deliver the proposed document editing loop\./Deliver the reviewed document editing loop./`,
+  );
   await ex("write");
   const finalPlan = "Deliver the reviewed document editing loop.";
   await terminal.until("plan save accepted by Studio", () => plan().summary === finalPlan);
@@ -572,13 +709,18 @@ async function journey(
   assert.equal(plan().pullRequestMerge, "manual");
   assert.equal(spec().pendingReview?.cause, "plan", "Frozen plan edit bypassed reassessment");
   assert.deepEqual(provider.errors, []);
-  console.log("PASS explicit Studio freeze protects the specification; full plan edits save without approval");
+  console.log(
+    "PASS explicit Studio freeze protects the specification; full plan edits save without approval",
+  );
 
   await terminal.until("plan buffer save acknowledged", async () => !(await modified()));
   const closedPane = editor;
   const previousEditorPid = await lua("vim.fn.getpid()", z.number());
   await ex("qa");
-  await terminal.until("operator closed editor pane", async () => (await terminal.terminals()).length === 1);
+  await terminal.until(
+    "operator closed editor pane",
+    async () => (await terminal.terminals()).length === 1,
+  );
   assert.equal((await terminal.terminals())[0]?.id, studio);
   await keys(studio, "Check the closed editor lifecycle; leave the documents unchanged.\r");
   await terminal.until("routine Studio turn completed", async () =>
@@ -586,7 +728,11 @@ async function journey(
   );
   for (let count = 0; count < 5; count += 1) {
     await pty.pty.pump(150);
-    assert.equal((await terminal.terminals()).length, 1, "Routine refresh reopened a deliberately closed editor");
+    assert.equal(
+      (await terminal.terminals()).length,
+      1,
+      "Routine refresh reopened a deliberately closed editor",
+    );
   }
   await capture.resize(144);
   const configFile = join(home, "config.json");
@@ -614,19 +760,30 @@ async function journey(
   await keys(studio, "## Review the plan");
   await keys(studio, "\x1b[13;5u");
   await keys(studio, "- Check **compatibility** before merging.");
-  await terminal.until("multiline draft in Studio", async () => await studioShows("Check **compatibility**"));
+  await terminal.until(
+    "multiline draft in Studio",
+    async () => await studioShows("Check **compatibility**"),
+  );
   assert.equal(config.integrations.zellij.promptPane, undefined);
   const prompt = await openPrompt("tiled");
-  assert.deepEqual(await lines(), ["## Review the plan", "- Check **compatibility** before merging."]);
+  assert.deepEqual(await lines(), [
+    "## Review the plan",
+    "- Check **compatibility** before merging.",
+  ]);
   const path = await lua("vim.api.nvim_buf_get_name(0)", z.string());
   assert.ok(path.endsWith("/prompt.md"), path);
   await keys(prompt, "\x1b:call append('$', '- Run the tests.')\r");
-  await terminal.until("extra line in Neovim", async () => (await terminal.capture(prompt)).includes("Run the tests."));
+  await terminal.until("extra line in Neovim", async () =>
+    (await terminal.capture(prompt)).includes("Run the tests."),
+  );
   await capture.save("prompt-tiled");
   await keys(prompt, "\x1b:wq\r");
   await terminal.until(
     "edited prompt returned to Studio",
-    async () => (await terminal.terminals()).length === 1 && (await studioShows("Run the tests.")) && !existsSync(path),
+    async () =>
+      (await terminal.terminals()).length === 1 &&
+      (await studioShows("Run the tests.")) &&
+      !existsSync(path),
   );
   assert.equal((await terminal.terminals())[0]?.is_focused, true);
   config.integrations.zellij.promptPane = "floating";
@@ -639,17 +796,25 @@ async function journey(
   ]);
   await capture.save("prompt-floating");
   await keys(floating, "\x1b:qa!\r");
-  await terminal.until("floating editor closed", async () => (await terminal.terminals()).length === 1);
+  await terminal.until(
+    "floating editor closed",
+    async () => (await terminal.terminals()).length === 1,
+  );
   assert.ok(await studioShows("Run the tests."));
   assert.equal(provider.requests.length, requests, "Closing the editor submitted the draft");
   assert.equal((await terminal.terminals())[0]?.is_focused, true);
   await keys(studio, "\x03");
   await terminal.until("draft cleared", async () => !(await studioShows("Run the tests.")));
-  console.log("PASS Ctrl+G opens tiled Neovim by default and honors a floating override on the next edit");
+  console.log(
+    "PASS Ctrl+G opens tiled Neovim by default and honors a floating override on the next edit",
+  );
   [lead] = await terminal.terminals();
   assert.ok(lead);
   await keys(studio, "/documents\r");
-  await terminal.until("explicit document reopen", async () => (await terminal.terminals()).length === 2);
+  await terminal.until(
+    "explicit document reopen",
+    async () => (await terminal.terminals()).length === 2,
+  );
   editor = companion(await terminal.terminals(), lead, studio);
   await terminal.until(
     "reopened Neovim registration",
@@ -661,11 +826,17 @@ async function journey(
   assert.equal(await initMarker(), "configuration preserved");
   await terminal.focus(editor);
   await select("## Summary");
-  await terminal.until("latest plan in reopened pane", async () => (await lines()).includes(finalPlan));
+  await terminal.until("latest plan in reopened pane", async () =>
+    (await lines()).includes(finalPlan),
+  );
   assert.equal((await terminal.terminals()).length, 2);
-  console.log("PASS closed pane stays closed through routine refresh; /documents reopens exactly one current editor");
+  console.log(
+    "PASS closed pane stays closed through routine refresh; /documents reopens exactly one current editor",
+  );
 
-  await ex(String.raw`%s/Deliver the reviewed document editing loop\./Local plan survives Studio disconnect./`);
+  await ex(
+    String.raw`%s/Deliver the reviewed document editing loop\./Local plan survives Studio disconnect./`,
+  );
   assert.ok(await modified());
   await terminal.focus(studio);
   config.integrations.neovim.enabled = false;
@@ -677,13 +848,17 @@ async function journey(
       await keys(editor, "\r");
       return false;
     }
+
     return (
       screen.includes("disconnected") &&
       (await modified()) &&
       (await lines()).includes("Local plan survives Studio disconnect.")
     );
   };
-  await terminal.until("disconnected Neovim retains the unsaved plan after reload", disconnectedDirtyPlan);
+  await terminal.until(
+    "disconnected Neovim retains the unsaved plan after reload",
+    disconnectedDirtyPlan,
+  );
   await terminal.until(
     "Studio has finished reloading",
     async () => await studioShows("Reloaded keybindings, extensions, skills"),
@@ -698,7 +873,11 @@ async function journey(
     const panes = await terminal.terminals();
     return panes.length === 1 && panes[0]?.id === editor;
   });
-  assert.equal((await terminal.terminals())[0]?.is_floating, false, "Neovim did not take over the closing Studio pane");
+  assert.equal(
+    (await terminal.terminals())[0]?.is_floating,
+    false,
+    "Neovim did not take over the closing Studio pane",
+  );
   await terminal.until("the dirty plan survives Studio quit", disconnectedDirtyPlan);
   assert.equal(plan().summary, finalPlan);
   const lifecycle = {
@@ -710,7 +889,9 @@ async function journey(
     disconnectPreservedDirtyText: true,
     finalEditorStatus: await status(),
   };
-  console.log("PASS the disconnected floating editor and dirty text survive Studio reload and quit");
+  console.log(
+    "PASS the disconnected floating editor and dirty text survive Studio reload and quit",
+  );
 
   if (output !== undefined) {
     const entry = z.object({
@@ -722,7 +903,10 @@ async function journey(
       .split("\n")
       .flatMap((line) => {
         const { message } = entry.parse(JSON.parse(line));
-        return message?.role === "toolResult" && message.toolName !== undefined && toolNames.has(message.toolName)
+
+        return message?.role === "toolResult" &&
+          message.toolName !== undefined &&
+          toolNames.has(message.toolName)
           ? [message]
           : [];
       });
@@ -749,13 +933,22 @@ async function journey(
 async function run(output: string | undefined): Promise<void> {
   const binary = Bun.which("zellij");
   const nvim = Bun.which("nvim");
-  assert.ok(binary !== null && nvim !== null, "Install Zellij and Neovim before running native acceptance");
-  const home = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "st-doc-"));
+  assert.ok(
+    binary !== null && nvim !== null,
+    "Install Zellij and Neovim before running native acceptance",
+  );
+  const home = await mkdtemp(
+    join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "st-doc-"),
+  );
   let cleanupConfirmed = true;
   try {
-    for (const name of ["agent", "project", "tmp", "run", ".config/zellij", ".config/nvim"])
+    for (const name of ["agent", "project", "tmp", "run", ".config/zellij", ".config/nvim"]) {
       await mkdir(join(home, name), { recursive: true, mode: 0o700 });
-    if (output !== undefined) await mkdir(output, { recursive: true });
+    }
+    if (output !== undefined) {
+      await mkdir(output, { recursive: true });
+    }
+
     const project = join(home, "project");
     const state = join(home, "state");
     const config = join(home, "config.json");
@@ -801,7 +994,9 @@ async function run(output: string | undefined): Promise<void> {
       timeout: 30000,
     });
     const settings = join(agent, "settings.json");
-    const values = z.record(z.string(), z.unknown()).parse(JSON.parse(readFileSync(settings, "utf8")));
+    const values = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(readFileSync(settings, "utf8")));
     await saveJson(settings, { ...values, retry: { enabled: false, maxRetries: 0 } });
     const seeded = await execute(process.execPath, [...trusted, "-e", seed, project], {
       env,
@@ -834,34 +1029,49 @@ async function run(output: string | undefined): Promise<void> {
           await capture.save("failure").catch((captureError: unknown) => {
             console.error("Could not capture failure", captureError);
           });
-          if (output !== undefined)
-            await saveJson(join(output, "documents-failure-requests.json"), provider.requests).catch(
-              (captureError: unknown) => {
-                console.error("Could not capture provider requests", captureError);
-              },
-            );
+          if (output !== undefined) {
+            await saveJson(
+              join(output, "documents-failure-requests.json"),
+              provider.requests,
+            ).catch((captureError: unknown) => {
+              console.error("Could not capture provider requests", captureError);
+            });
+          }
+
           throw error;
         }
       } catch (error) {
         primary = error;
       } finally {
         try {
-          if (terminal !== undefined) await terminal.close();
-          else await pty.terminate();
+          if (terminal !== undefined) {
+            await terminal.close();
+          } else {
+            await pty.terminate();
+          }
         } catch (error) {
           cleanupConfirmed = false;
-          if (primary === undefined) primary = error;
-          else console.error("Could not confirm isolated Zellij cleanup", error);
+          if (primary === undefined) {
+            primary = error;
+          } else {
+            console.error("Could not confirm isolated Zellij cleanup", error);
+          }
         }
       }
-      if (primary !== undefined)
-        throw primary instanceof Error ? primary : new Error("Native acceptance failed", { cause: primary });
+      if (primary !== undefined) {
+        throw primary instanceof Error
+          ? primary
+          : new Error("Native acceptance failed", { cause: primary });
+      }
     } finally {
       await provider.server.stop(true);
     }
   } finally {
-    if (cleanupConfirmed) await rm(home, { recursive: true, force: true });
-    else console.error(`Preserved fixture for cleanup inspection: ${home}`);
+    if (cleanupConfirmed) {
+      await rm(home, { recursive: true, force: true });
+    } else {
+      console.error(`Preserved fixture for cleanup inspection: ${home}`);
+    }
   }
 }
 

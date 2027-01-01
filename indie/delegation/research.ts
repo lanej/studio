@@ -5,9 +5,18 @@ export function requireResearchDiscovery(
   purpose: "research" | undefined,
   selected: string | undefined,
 ): string | undefined {
-  if (purpose !== "research") return undefined;
-  if (role !== AgentRole.Explorer) throw new Error("Morris research requires the Explorer role");
-  if (selected === undefined) throw new Error("Select a Morris discovery before delegating research");
+  if (purpose !== "research") {
+    return undefined;
+  }
+
+  if (role !== AgentRole.Explorer) {
+    throw new Error("Morris research requires the Explorer role");
+  }
+
+  if (selected === undefined) {
+    throw new Error("Select a Morris discovery before delegating research");
+  }
+
   return selected;
 }
 
@@ -25,9 +34,15 @@ export function researchAssignment(question: string, source: string): string {
   ].join("\n\n");
 }
 
-export function researchResponse(question: string, source: string, response: string, bindingChanged: boolean): string {
+export function researchResponse(
+  question: string,
+  source: string,
+  response: string,
+  bindingChanged: boolean,
+): string {
   const cap = 6_000;
   const truncated = response.length > cap;
+
   return [
     `Morris delegated research · committed revision ${source}`,
     `Question: ${question}`,
@@ -35,6 +50,8 @@ export function researchResponse(question: string, source: string, response: str
       ? "Warning: the selected discovery changed during research. Do not apply this result to the current discovery; return to the original saved discovery before incorporating it."
       : "Independent Explorer report: verify its source references before promoting findings to accepted knowledge. It does not resolve operator decisions.",
     response.slice(0, cap),
-    ...(truncated ? ["[Research response truncated; retained child session contains the full report.]"] : []),
+    ...(truncated
+      ? ["[Research response truncated; retained child session contains the full report.]"]
+      : []),
   ].join("\n\n");
 }

@@ -16,7 +16,11 @@ import { MergeStore } from "../merging/store.js";
 import { migrateSubscriptions } from "../tracking/subscriptions.js";
 import { NotificationStore } from "../tracking/notifications.js";
 import { migrateRetirement } from "../tracking/retirement.js";
-import { migrateDigests, migrateInbox, migrateNotificationEvidence } from "../notifications/schema.js";
+import {
+  migrateDigests,
+  migrateInbox,
+  migrateNotificationEvidence,
+} from "../notifications/schema.js";
 import { DigestStore } from "../notifications/store.js";
 import { migrateSubmissions } from "../submissions/schema.js";
 import { SubmissionStore } from "../submissions/store.js";
@@ -33,7 +37,15 @@ import { DatabaseSync } from "node:sqlite";
 import { chmodSync, mkdirSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { digest, jobTransitions, parseTask, type Status, type Job, type JobEvent, type Task } from "../jobs/domain.js";
+import {
+  digest,
+  jobTransitions,
+  parseTask,
+  type Status,
+  type Job,
+  type JobEvent,
+  type Task,
+} from "../jobs/domain.js";
 
 const storedJobShape = Type.Object({
   id: Type.String(),
@@ -65,15 +77,24 @@ function jobStatus(value: string): value is Status {
 }
 
 function storedJob(data: unknown): Job {
-  if (typeof data !== "string") throw new Error("Invalid stored job text");
+  if (typeof data !== "string") {
+    throw new Error("Invalid stored job text");
+  }
+
   const value: unknown = JSON.parse(data);
-  if (!Check(storedJobShape, value) || !jobStatus(value.status)) throw new Error("Invalid stored job record");
+  if (!Check(storedJobShape, value) || !jobStatus(value.status)) {
+    throw new Error("Invalid stored job record");
+  }
+
   return { ...value, task: parseTask(value.task), status: value.status };
 }
 
 export function privateDirectory(path: string): void {
   mkdirSync(path, { recursive: true, mode: 0o700 });
-  if (lstatSync(path).isSymbolicLink()) throw new Error("State directory must not be a symlink");
+  if (lstatSync(path).isSymbolicLink()) {
+    throw new Error("State directory must not be a symlink");
+  }
+
   chmodSync(path, 0o700);
 }
 
@@ -143,8 +164,10 @@ export class Store {
       migrateAssessments(this.db);
       this.assessments = new AssessmentStore(this.db, this.now);
       this.assessments.recoverInterrupted();
-      this.notificationRepository = new NotificationRepository(this.db, this.now, (prId, agentId, state) =>
-        this.repositories.nextStep(prId, agentId, state),
+      this.notificationRepository = new NotificationRepository(
+        this.db,
+        this.now,
+        (prId, agentId, state) => this.repositories.nextStep(prId, agentId, state),
       );
       this.tracking = new TrackingStore(
         this.db,
@@ -176,12 +199,17 @@ export class Store {
             kind === "delivery_cancelled" ||
             kind === "message_acknowledged" ||
             kind.startsWith("assessment_notification_")
-          )
+          ) {
             this.wakeDigests?.(
               kind === "pr_observed" || kind === "pr_archived"
-                ? { prId, source: "tracking", ...(kind === "pr_archived" ? { notificationEligibility: true } : {}) }
+                ? {
+                    prId,
+                    source: "tracking",
+                    ...(kind === "pr_archived" ? { notificationEligibility: true } : {}),
+                  }
                 : undefined,
             );
+          }
         },
         this.notificationRepository,
         this.assessments,
@@ -223,8 +251,11 @@ export class Store {
             .prepare("INSERT INTO events(job_id,at,kind,detail,pr_id) VALUES(?,?,?,?,?)")
             .run("", this.now(), kind, detail, prId ?? null);
           this.notifyEvents();
-          if (kind === "merge_entry_updated" || kind === "merge_notification_updated")
-            this.wakeDigests?.(prId === undefined ? undefined : { prId, recipients: "all", source: "merge" });
+          if (kind === "merge_entry_updated" || kind === "merge_notification_updated") {
+            this.wakeDigests?.(
+              prId === undefined ? undefined : { prId, recipients: "all", source: "merge" },
+            );
+          }
         },
         (prId) => repositoryPolicies.get(prId),
       );
@@ -237,7 +268,11 @@ export class Store {
             .prepare("INSERT INTO events(job_id,at,kind,detail,pr_id) VALUES(?,?,?,?,?)")
             .run("", this.now(), kind, detail, prId ?? null);
           this.notifyEvents();
-          this.wakeDigests?.({ ...(prId === undefined ? {} : { prId }), recipients: "all", source: "repository" });
+          this.wakeDigests?.({
+            ...(prId === undefined ? {} : { prId }),
+            recipients: "all",
+            source: "repository",
+          });
         },
       );
       this.notifications = new NotificationStore(this.db, this.now, (kind, detail) => {
@@ -251,13 +286,20 @@ export class Store {
         this.now,
         (kind, detail) => {
           this.event("", kind, detail);
-          if (kind === "submission_notification") this.wakeDigests?.({ source: "submissions", recipients: "all" });
+          if (kind === "submission_notification") {
+            this.wakeDigests?.({ source: "submissions", recipients: "all" });
+          }
         },
         this.notificationRepository,
       );
-      if (mode === "coordinator") this.tracking.reconcileCachedRetirement();
+      if (mode === "coordinator") {
+        this.tracking.reconcileCachedRetirement();
+      }
+
       this.db.prepare("INSERT OR IGNORE INTO settings VALUES ('instance_id',?)").run(randomUUID());
-      for (const name of ["coordinator-lock.sqlite", "jobs.sqlite"]) chmodSync(join(directory, name), 0o600);
+      for (const name of ["coordinator-lock.sqlite", "jobs.sqlite"]) {
+        chmodSync(join(directory, name), 0o600);
+      }
     } catch (error) {
       opened?.close();
       this.ownership.close();
@@ -290,18 +332,28 @@ export class Store {
 
   get(id: string): Job {
     const row = this.db.prepare("SELECT data FROM jobs WHERE id=?").get(id);
-    if (!row) throw new Error("Job not found");
+    if (!row) {
+      throw new Error("Job not found");
+    }
+
     return storedJob(row["data"]);
   }
 
   submit(task: Task, requestId: string): Job {
-    if (requestId === "" || requestId.length > 200) throw new Error("Invalid request ID");
+    if (requestId === "" || requestId.length > 200) {
+      throw new Error("Invalid request ID");
+    }
+
     const row = this.db.prepare("SELECT data FROM jobs WHERE request_id=?").get(requestId);
     if (row) {
       const existing = storedJob(row["data"]);
-      if (existing.digest !== digest(task)) throw new Error("Request ID already used with a different task");
+      if (existing.digest !== digest(task)) {
+        throw new Error("Request ID already used with a different task");
+      }
+
       return existing;
     }
+
     const now = this.now();
     const job: Job = {
       id: randomUUID(),
@@ -323,7 +375,9 @@ export class Store {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db
-        .prepare("INSERT INTO jobs(id,request_id,data) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
+        .prepare(
+          "INSERT INTO jobs(id,request_id,data) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        )
         .run(job.id, job.requestId, JSON.stringify(job));
       this.db
         .prepare("INSERT INTO events(job_id,at,kind,detail) VALUES (?,?,?,?)")
@@ -345,55 +399,90 @@ export class Store {
   }
 
   subscribeEvents(listener: () => void): () => void {
-    if (this.eventListeners.size === 0) this.eventSequence = this.sequence();
+    if (this.eventListeners.size === 0) {
+      this.eventSequence = this.sequence();
+    }
+
     this.eventListeners.add(listener);
+
     return () => {
       this.eventListeners.delete(listener);
     };
   }
 
   private notifyEvents(): void {
-    if (this.eventNotificationQueued) return;
+    if (this.eventNotificationQueued) {
+      return;
+    }
+
     this.eventNotificationQueued = true;
     // Event callbacks can run inside a synchronous transaction. Observe its committed
     // cursor only after the caller has committed or rolled back, never from mid-write.
     queueMicrotask(() => {
       this.eventNotificationQueued = false;
-      if (this.closed || this.eventListeners.size === 0) return;
+      if (this.closed || this.eventListeners.size === 0) {
+        return;
+      }
+
       const sequence = this.sequence();
-      if (sequence === this.eventSequence) return;
+      if (sequence === this.eventSequence) {
+        return;
+      }
+
       this.eventSequence = sequence;
-      for (const listener of this.eventListeners) listener();
+      for (const listener of this.eventListeners) {
+        listener();
+      }
     });
   }
 
   events(after = 0, jobId?: string): JobEvent[] {
     const rows =
       jobId !== undefined && jobId !== ""
-        ? this.db.prepare("SELECT * FROM events WHERE seq>? AND job_id=? ORDER BY seq LIMIT 200").all(after, jobId)
-        : this.db.prepare("SELECT * FROM (SELECT * FROM events ORDER BY seq DESC LIMIT 100) ORDER BY seq").all();
+        ? this.db
+            .prepare("SELECT * FROM events WHERE seq>? AND job_id=? ORDER BY seq LIMIT 200")
+            .all(after, jobId)
+        : this.db
+            .prepare(
+              "SELECT * FROM (SELECT * FROM events ORDER BY seq DESC LIMIT 100) ORDER BY seq",
+            )
+            .all();
     return rows.map(storedEvent);
   }
 
   sequence(): number {
-    const sequence = this.db.prepare("SELECT COALESCE(MAX(seq),0) AS seq FROM events").get()?.["seq"];
-    if (typeof sequence !== "number" && typeof sequence !== "bigint") throw new Error("Invalid stored event sequence");
+    const sequence = this.db.prepare("SELECT COALESCE(MAX(seq),0) AS seq FROM events").get()?.[
+      "seq"
+    ];
+    if (typeof sequence !== "number" && typeof sequence !== "bigint") {
+      throw new Error("Invalid stored event sequence");
+    }
+
     return Number(sequence);
   }
 
   instanceId(): string {
-    const value = this.db.prepare("SELECT value FROM settings WHERE key='instance_id'").get()?.["value"];
-    if (typeof value !== "string") throw new Error("Invalid stored instance ID");
+    const value = this.db.prepare("SELECT value FROM settings WHERE key='instance_id'").get()?.[
+      "value"
+    ];
+    if (typeof value !== "string") {
+      throw new Error("Invalid stored instance ID");
+    }
+
     return value;
   }
 
   eventsSince(after: number, jobId?: string, prId?: string): JobEvent[] {
     const rows =
       prId !== undefined
-        ? this.db.prepare("SELECT * FROM events WHERE seq>? AND pr_id=? ORDER BY seq LIMIT 200").all(after, prId)
+        ? this.db
+            .prepare("SELECT * FROM events WHERE seq>? AND pr_id=? ORDER BY seq LIMIT 200")
+            .all(after, prId)
         : jobId === undefined
           ? this.db.prepare("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT 200").all(after)
-          : this.db.prepare("SELECT * FROM events WHERE seq>? AND job_id=? ORDER BY seq LIMIT 200").all(after, jobId);
+          : this.db
+              .prepare("SELECT * FROM events WHERE seq>? AND job_id=? ORDER BY seq LIMIT 200")
+              .all(after, jobId);
     return rows.map(storedEvent);
   }
 
@@ -405,14 +494,18 @@ export class Store {
   }
 
   paused(): boolean {
-    return this.db.prepare("SELECT value FROM settings WHERE key='paused'").get()?.["value"] === "true";
+    return (
+      this.db.prepare("SELECT value FROM settings WHERE key='paused'").get()?.["value"] === "true"
+    );
   }
 
   setPaused(value: boolean): void {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db
-        .prepare("INSERT INTO settings VALUES ('paused',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .prepare(
+          "INSERT INTO settings VALUES ('paused',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
         .run(String(value));
       this.event("", value ? "scheduler_paused" : "scheduler_resumed", "Dispatch setting changed");
       this.db.exec("COMMIT");
@@ -424,7 +517,10 @@ export class Store {
   }
 
   close(): void {
-    if (this.closed) return;
+    if (this.closed) {
+      return;
+    }
+
     this.closed = true;
     this.db.close();
     this.ownership.close();

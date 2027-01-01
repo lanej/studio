@@ -25,21 +25,35 @@ function decodeResult(response: AccessTaskStoreResponse) {
     const legacy = response.payload;
     return legacy && toJson(ValueSchema, legacy);
   }
-  const field = AccessTaskStoreResponseSchema.fields.find(({ localName }) => localName === selected);
-  if (!field) throw new Error("Unknown Producer task-store result");
+
+  const field = AccessTaskStoreResponseSchema.fields.find(
+    ({ localName }) => localName === selected,
+  );
+  if (!field) {
+    throw new Error("Unknown Producer task-store result");
+  }
+
   const body = producerJsonObject.parse(
-    toJson(AccessTaskStoreResponseSchema, response, { alwaysEmitImplicit: true, useProtoFieldName: true }),
+    toJson(AccessTaskStoreResponseSchema, response, {
+      alwaysEmitImplicit: true,
+      useProtoFieldName: true,
+    }),
   );
   const payload = body[field.name];
-  if (selected === "task") return taskRecordBody(payload);
+  if (selected === "task") {
+    return taskRecordBody(payload);
+  }
+
   if (selected === "taskPage") {
     const page = producerJsonObject.parse(payload);
     return { ...page, items: z.array(z.json()).parse(page["items"]).map(taskRecordBody) };
   }
+
   if (selected === "update") {
     const update = producerJsonObject.parse(payload);
     return { ...update, issue: taskRecordBody(update["issue"]) };
   }
+
   return payload;
 }
 
@@ -54,6 +68,7 @@ export class ProducerBeadsReader {
       typedResponse: true,
     });
     const payload = decodeResult(result);
+
     return operation === Operation.LIST_NATIVE && result.result.case === "taskPage"
       ? producerJsonObject.parse(payload)["items"]
       : payload;
@@ -85,14 +100,23 @@ const operations = new Map<string, Operation>([
 
 function operationFor(method: string, path: string): [Operation, string] {
   const exact = operations.get(`${method} ${path}`);
-  if (exact !== undefined) return [exact, ""];
+  if (exact !== undefined) {
+    return [exact, ""];
+  }
+
   const task = /^\/v0\/beads\/issues\/([^/:]+)$/u.exec(path);
   const key = task?.[1];
   if (key !== undefined) {
     const id = decodeURIComponent(key);
-    if (method === "GET") return [Operation.GET, id];
-    if (method === "PATCH") return [Operation.UPDATE, id];
+    if (method === "GET") {
+      return [Operation.GET, id];
+    }
+
+    if (method === "PATCH") {
+      return [Operation.UPDATE, id];
+    }
   }
+
   throw new Error("Unsupported Producer task-store operation");
 }
 
@@ -122,15 +146,20 @@ function writeMessage(operation: Operation, value: unknown) {
     const update = { ...(actor === undefined ? {} : { actor }), operation: patch };
     return fromJson(AccessTaskStoreRequestSchema, { update }).write;
   }
+
   if (operation === Operation.APPLY) {
     const { items, ...batch } = body;
     const apply = { ...batch, items: z.array(batchItem).parse(items).map(batchItemMessage) };
     return fromJson(AccessTaskStoreRequestSchema, { apply }).write;
   }
+
   throw new Error("This Producer task-store operation does not accept a write body");
 }
 
-export function taskStoreFetch(source: Source, socket?: string): (request: Request) => Promise<Response> {
+export function taskStoreFetch(
+  source: Source,
+  socket?: string,
+): (request: Request) => Promise<Response> {
   return async (request) => {
     const url = new URL(request.url);
     const [operation, taskId] = operationFor(request.method, url.pathname);
@@ -139,13 +168,17 @@ export function taskStoreFetch(source: Source, socket?: string): (request: Reque
     let legacy: z.infer<typeof producerJsonObject> | undefined;
     if (request.body !== null) {
       const body = producerJsonObject.parse(await request.json());
-      const capabilities = await client.getStatus({ includeDashboard: false }, { signal: request.signal });
+      const capabilities = await client.getStatus(
+        { includeDashboard: false },
+        { signal: request.signal },
+      );
       if (capabilities.typedPayloads) {
         write = writeMessage(operation, body);
       } else {
         legacy = body;
       }
     }
+
     const response = await client.accessTaskStore(
       {
         projectId: source.projectId,
@@ -160,9 +193,13 @@ export function taskStoreFetch(source: Source, socket?: string): (request: Reque
       },
       { signal: request.signal, timeoutMs: 35_000 },
     );
-    return new Response(response.status === 204 ? null : JSON.stringify(decodeResult(response) ?? null), {
-      status: response.status,
-      headers: { "Content-Type": "application/json" },
-    });
+
+    return new Response(
+      response.status === 204 ? null : JSON.stringify(decodeResult(response) ?? null),
+      {
+        status: response.status,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
   };
 }

@@ -9,12 +9,20 @@ const entry = resolve("src/cli.ts");
 const config = { schemaVersion: 1, template: ".github/pull_request_template.md" };
 
 function cli(root: string, ...args: string[]) {
-  const result = Bun.spawnSync([process.execPath, entry, "--cwd", root, "--state", join(root, "state"), ...args], {
-    env: { ...process.env, OCTO_MANAGER_AGENT: "1" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+  const result = Bun.spawnSync(
+    [process.execPath, entry, "--cwd", root, "--state", join(root, "state"), ...args],
+    {
+      env: { ...process.env, OCTO_MANAGER_AGENT: "1" },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+
+  return {
+    code: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  };
 }
 
 function git(root: string, ...args: string[]) {
@@ -33,7 +41,10 @@ function git(root: string, ...args: string[]) {
     ],
     { cwd: root, stdout: "pipe", stderr: "pipe" },
   );
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.toString());
+  }
+
   return result.stdout.toString().trim();
 }
 
@@ -68,13 +79,22 @@ test("the publication directory migrates explicitly without substituting a defau
     }
     expect(await Bun.file(join(root, ".publisher/pr-contract.json")).exists()).toBe(false);
     await rename(join(root, ".octo"), join(root, ".publisher"));
-    expect(cli(root, "pr", "validate", "--title", "fix: sample", "--body", "Sample").stderr).toContain("title_prefix");
-    expect(response(root, "pr", "validate", "--title", "docs: sample", "--body", "Sample")).toEqual({ valid: true });
+    expect(
+      cli(root, "pr", "validate", "--title", "fix: sample", "--body", "Sample").stderr,
+    ).toContain("title_prefix");
+    expect(response(root, "pr", "validate", "--title", "docs: sample", "--body", "Sample")).toEqual(
+      { valid: true },
+    );
     await mkdir(join(root, ".octo"));
     await writeFile(join(root, ".octo", "notes.md"), "Independent repository notes");
     await rm(join(root, ".publisher"), { recursive: true });
-    expect(response(root, "pr", "init")).toMatchObject({ ready: true, contract: ".publisher/pr-contract.json" });
-    expect(await Bun.file(join(root, ".octo", "notes.md")).text()).toBe("Independent repository notes");
+    expect(response(root, "pr", "init")).toMatchObject({
+      ready: true,
+      contract: ".publisher/pr-contract.json",
+    });
+    expect(await Bun.file(join(root, ".octo", "notes.md")).text()).toBe(
+      "Independent repository notes",
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -109,12 +129,17 @@ test("review plans bind evidence and policy to Git, independently of diff size",
     expect(response(root, ...args)["kind"]).toBe("no_change");
 
     const file = join(root, "assessment.json");
+
     async function assessment(findings: unknown[]) {
       const packet = response(root, ...args);
       const revision = packet["revision"];
-      if (!Check(ReviewRevisionSchema, revision)) throw new Error("Expected pinned review revision");
+      if (!Check(ReviewRevisionSchema, revision)) {
+        throw new Error("Expected pinned review revision");
+      }
+
       await writeFile(file, JSON.stringify({ revision, findings }));
     }
+
     const local = {
       id: "scaffold",
       impact: "behavior",
@@ -140,7 +165,9 @@ test("review plans bind evidence and policy to Git, independently of diff size",
       });
     }
 
-    await assessment([{ ...local, sources: [{ side: "before", path: "storage/reader.ts", line: 1 }] }]);
+    await assessment([
+      { ...local, sources: [{ side: "before", path: "storage/reader.ts", line: 1 }] },
+    ]);
     expect(cli(root, ...args, "--assessment", file).stderr).toContain("review_source");
 
     await writeFile(join(root, "storage/reader.ts"), "export const receiptVersion = 2;\n");
@@ -177,13 +204,20 @@ test("review plans bind evidence and policy to Git, independently of diff size",
     await assessment([breaking]);
     expect(response(root, ...args, "--assessment", file)["level"]).toBe("consequential");
 
-    await assessment([{ ...breaking, sources: [{ side: "before", path: "generated.ts", line: 1 }] }]);
+    await assessment([
+      { ...breaking, sources: [{ side: "before", path: "generated.ts", line: 1 }] },
+    ]);
     expect(cli(root, ...args, "--assessment", file).stderr).toContain("review_source");
-    await assessment([{ ...breaking, sources: [{ side: "after", path: "storage/reader.ts", line: 2 }] }]);
+    await assessment([
+      { ...breaking, sources: [{ side: "after", path: "storage/reader.ts", line: 2 }] },
+    ]);
     expect(cli(root, ...args, "--assessment", file).stderr).toContain("review_source");
 
     const original = git(root, "rev-parse", "HEAD:storage/reader.ts");
-    await writeFile(join(root, "replacement.ts"), "export const receiptVersion = 2;\n// substituted line\n");
+    await writeFile(
+      join(root, "replacement.ts"),
+      "export const receiptVersion = 2;\n// substituted line\n",
+    );
     const replacement = git(root, "hash-object", "-w", "replacement.ts");
     git(root, "replace", original, replacement);
     expect(cli(root, ...args, "--assessment", file).stderr).toContain("review_source");
@@ -208,7 +242,9 @@ test("review plans bind evidence and policy to Git, independently of diff size",
       ],
     });
 
-    await assessment([{ ...breaking, reach: "local", question: "Who still reads these receipts?" }]);
+    await assessment([
+      { ...breaking, reach: "local", question: "Who still reads these receipts?" },
+    ]);
     expect(response(root, ...args, "--assessment", file)).toMatchObject({
       status: "assessed",
       unresolved: [{ finding: "reader", question: "Who still reads these receipts?" }],

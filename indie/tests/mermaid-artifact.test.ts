@@ -8,7 +8,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { mermaidSourceLimit, renderMermaidArtifact } from "../diagram/mermaid-artifact.ts";
 
 const source = "---\ntitle: Dispatch\n---\nsequenceDiagram\n  Lead->>Worker: Start\n";
-const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0isAAAAASUVORK5CYII=";
+const png =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0isAAAAASUVORK5CYII=";
 const output = `if (dest.endsWith(".svg")) await writeFile(dest, '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>');
 else await writeFile(dest, Buffer.from(${JSON.stringify(png)},"base64"));`;
 
@@ -18,7 +19,11 @@ async function workspace(t: TestContext) {
   return directory;
 }
 
-async function cli(directory: string, behavior: string, appearance = { theme: "base", background: "#0D1513" }) {
+async function cli(
+  directory: string,
+  behavior: string,
+  appearance = { theme: "base", background: "#0D1513" },
+) {
   const executable = join(directory, "fixture-mmdc.mjs");
   const script = `#!${process.execPath}
 import { readFile, writeFile } from "node:fs/promises";
@@ -69,10 +74,16 @@ await test("source survives a missing renderer; competing retries publish one co
   assert.ok(a.status === "rendered");
   assert.equal(a.sourcePath, first.sourcePath);
   assert.match(basename(dirname(a.svgPath)), /^rendered-[a-f0-9]{64}$/u);
-  assert.equal(a.svgPath, resolve(dirname(a.sourcePath), basename(dirname(a.svgPath)), "diagram.svg"));
+  assert.equal(
+    a.svgPath,
+    resolve(dirname(a.sourcePath), basename(dirname(a.svgPath)), "diagram.svg"),
+  );
   assert.match(await readFile(a.svgPath, "utf8"), /<path/u);
   assert.equal((await readFile(a.pngPath)).toString("base64"), png);
-  assert.deepEqual((await readdir(dirname(first.sourcePath))).sort(), ["diagram.mmd", basename(dirname(a.svgPath))]);
+  assert.deepEqual((await readdir(dirname(first.sourcePath))).sort(), [
+    "diagram.mmd",
+    basename(dirname(a.svgPath)),
+  ]);
   const cached = await renderMermaidArtifact(root, source, {
     executable: missing,
   });
@@ -82,7 +93,9 @@ await test("source survives a missing renderer; competing retries publish one co
 await test("custom appearance gets a separate reusable render without replacing saved artifacts", async (t) => {
   const directory = await workspace(t);
   const root = join(directory, "diagrams");
-  const original = await renderMermaidArtifact(root, source, { executable: await cli(directory, output) });
+  const original = await renderMermaidArtifact(root, source, {
+    executable: await cli(directory, output),
+  });
   assert.equal(original.status, "rendered");
   const appearance = { theme: "forest", background: "#FFFFFF" } as const;
   const executable = await cli(directory, output, appearance);
@@ -91,7 +104,10 @@ await test("custom appearance gets a separate reusable render without replacing 
   assert.equal(variant.sourcePath, original.sourcePath);
   assert.notEqual(variant.svgPath, original.svgPath);
   const missing = join(directory, "unavailable-mmdc");
-  assert.deepEqual(await renderMermaidArtifact(root, source, { executable: missing, appearance }), variant);
+  assert.deepEqual(
+    await renderMermaidArtifact(root, source, { executable: missing, appearance }),
+    variant,
+  );
   assert.deepEqual(await renderMermaidArtifact(root, source, { executable: missing }), original);
 });
 
@@ -112,14 +128,18 @@ if(dest.endsWith(".png")) await writeFile(dest,"Not a PNG");`,
 await test("a legacy palette export is retained while the same source renders with Sage", async (t) => {
   const directory = await workspace(t);
   const root = join(directory, "diagrams");
-  const retained = await renderMermaidArtifact(root, source, { executable: join(directory, "missing") });
+  const retained = await renderMermaidArtifact(root, source, {
+    executable: join(directory, "missing"),
+  });
   const oldDirectory = join(dirname(retained.sourcePath), "rendered");
   await mkdir(oldDirectory);
   const oldSvg = '<svg xmlns="http://www.w3.org/2000/svg"><title>Previous palette</title></svg>';
   await writeFile(join(oldDirectory, "diagram.svg"), oldSvg);
   await writeFile(join(oldDirectory, "diagram.png"), Buffer.from(png, "base64"));
 
-  const result = await renderMermaidArtifact(root, source, { executable: await cli(directory, output) });
+  const result = await renderMermaidArtifact(root, source, {
+    executable: await cli(directory, output),
+  });
   assert.ok(result.status === "rendered");
   assert.equal(result.sourcePath, retained.sourcePath);
   assert.notEqual(dirname(result.svgPath), oldDirectory);
@@ -191,7 +211,9 @@ await test(
     );
     try {
       const deadline = Date.now() + 8000;
-      while (!existsSync(ready) && Date.now() < deadline) await delay(10);
+      while (!existsSync(ready) && Date.now() < deadline) {
+        await delay(10);
+      }
       assert.ok(existsSync(ready), "browser fixture did not become ready");
     } finally {
       controller.abort(new Error("Operator cancelled"));
@@ -204,7 +226,10 @@ await test(
 await test("invalid requests and edits to a published source leave the original files alone", async (t) => {
   const directory = await workspace(t);
   const root = join(directory, "diagrams");
-  await assert.rejects(renderMermaidArtifact(root, " ".repeat(mermaidSourceLimit + 1)), /characters/u);
+  await assert.rejects(
+    renderMermaidArtifact(root, " ".repeat(mermaidSourceLimit + 1)),
+    /characters/u,
+  );
   const missing = join(directory, "missing");
   const result = await renderMermaidArtifact(root, source, {
     executable: missing,

@@ -5,7 +5,10 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import { ExecutionService } from "../../generated/producer/execution_pb.ts";
 
-export async function fixtureProducerSocket(path: string, routes: Partial<ServiceImpl<typeof ExecutionService>>) {
+export async function fixtureProducerSocket(
+  path: string,
+  routes: Partial<ServiceImpl<typeof ExecutionService>>,
+) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const server = createServer(
     connectNodeAdapter({
@@ -16,8 +19,14 @@ export async function fixtureProducerSocket(path: string, routes: Partial<Servic
           try {
             return await next(request);
           } catch (error) {
-            if (error instanceof ConnectError) throw error;
-            throw new ConnectError(error instanceof Error ? error.message : String(error), Code.FailedPrecondition);
+            if (error instanceof ConnectError) {
+              throw error;
+            }
+
+            throw new ConnectError(
+              error instanceof Error ? error.message : String(error),
+              Code.FailedPrecondition,
+            );
           }
         },
       ],
@@ -31,11 +40,15 @@ export async function fixtureProducerSocket(path: string, routes: Partial<Servic
     server.listen(path, ready);
   });
   await chmod(path, 0o600);
+
   return async () =>
     new Promise<void>((ready, reject) => {
       server.close((error) => {
-        if (error) reject(error);
-        else ready();
+        if (error) {
+          reject(error);
+        } else {
+          ready();
+        }
       });
       server.closeAllConnections();
     });

@@ -23,7 +23,10 @@ function inline(token: Token, md: MarkdownTheme): string {
     case "link":
     case "image": {
       const url = raw.lastIndexOf("](");
-      if (url < 0) return md.link(raw);
+      if (url < 0) {
+        return md.link(raw);
+      }
+
       return md.link(raw.slice(0, url + 1)) + md.linkUrl(raw.slice(url + 1));
     }
     default:
@@ -39,8 +42,12 @@ function prose(line: string, md: MarkdownTheme): string {
   const content = Lexer.lexInline(text)
     .map((token) => inline(token, md))
     .join("");
-  const prefix = (quote === "" ? "" : md.quoteBorder(quote)) + (bullet === "" ? "" : md.listBullet(bullet));
-  if (/^ {0,3}#{1,6}(?: |$)/u.test(text)) return prefix + md.heading(md.bold(content));
+  const prefix =
+    (quote === "" ? "" : md.quoteBorder(quote)) + (bullet === "" ? "" : md.listBullet(bullet));
+  if (/^ {0,3}#{1,6}(?: |$)/u.test(text)) {
+    return prefix + md.heading(md.bold(content));
+  }
+
   return prefix + (quote === "" ? content : md.quote(content));
 }
 
@@ -55,12 +62,15 @@ function highlight(lines: readonly string[], md: MarkdownTheme): string[] {
       result.push(prose(line, md));
       continue;
     }
+
     result.push(md.codeBlockBorder(line));
     const start = i + 1;
     // An incomplete fence extends to the end of the draft while the user types.
     for (i = start; i < lines.length; i++) {
       const end = fence.exec(lines[i] ?? "");
-      if (end?.[1]?.startsWith(marker) === true && end[2]?.trim() === "") break;
+      if (end?.[1]?.startsWith(marker) === true && end[2]?.trim() === "") {
+        break;
+      }
     }
     const code = lines.slice(start, i);
     if (code.length > 0) {
@@ -68,8 +78,11 @@ function highlight(lines: readonly string[], md: MarkdownTheme): string[] {
       const styled = md.highlightCode?.(code.join("\n"), language);
       result.push(...(styled?.length === code.length ? styled : code.map(md.codeBlock)));
     }
+
     const closing = lines[i];
-    if (closing !== undefined) result.push(md.codeBlockBorder(closing));
+    if (closing !== undefined) {
+      result.push(md.codeBlockBorder(closing));
+    }
   }
   return result;
 }
@@ -77,6 +90,7 @@ function highlight(lines: readonly string[], md: MarkdownTheme): string[] {
 /** Cache only this editor's current draft. Cursor motion, resizing and spinner ticks reuse the same logical lines. */
 export function promptMarkdown(theme: Theme): NonNullable<EditorTheme["styleText"]> {
   let cached: { source: string; palette: Theme["colors"]; colored: string[] } | undefined;
+
   return (lines) => {
     const source = lines.join("\n");
     // Keep commands and large pasted documents off the interactive Markdown path.
@@ -89,6 +103,7 @@ export function promptMarkdown(theme: Theme): NonNullable<EditorTheme["styleText
       cached = undefined;
       return undefined;
     }
+
     // Pi exposes a stable theme proxy whose palette changes on reload.
     const palette = theme.colors;
     if (cached?.source !== source || cached.palette !== palette) {
@@ -99,11 +114,16 @@ export function promptMarkdown(theme: Theme): NonNullable<EditorTheme["styleText
         cached = { source, palette, colored: [] };
       }
     }
+
     const { colored } = cached;
+
     return (row, offset, text) => {
       const line = lines[row];
       const styled = colored[row];
-      if (text === "" || line === undefined || styled === undefined || styled === line) return text;
+      if (text === "" || line === undefined || styled === undefined || styled === line) {
+        return text;
+      }
+
       const fragment =
         text === line
           ? styled

@@ -11,7 +11,7 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
-for (const type of ["done", "failure"])
+for (const type of ["done", "failure"]) {
   test(`worker ${type} waits for the matching receipt before exiting`, async () => {
     const child = fork(fileURLToPath(new URL("./result-worker.mjs", import.meta.url)), [], {
       execArgv: [],
@@ -44,6 +44,7 @@ for (const type of ["done", "failure"])
       }
     }
   });
+}
 
 test("worker exits with failure when the coordinator disconnects before receipt", async () => {
   const child = fork(fileURLToPath(new URL("./result-worker.mjs", import.meta.url)), [], {
@@ -113,7 +114,9 @@ test("stage coordinator acknowledges a complete result before worker exit", asyn
 
 for (const timing of ["before start", "during dispatch"]) {
   test(`stage coordinator cancellation ${timing} rejects and releases its worker`, async () => {
-    const runner = createStageRunner(fileURLToPath(new URL("./result-worker.mjs", import.meta.url)));
+    const runner = createStageRunner(
+      fileURLToPath(new URL("./result-worker.mjs", import.meta.url)),
+    );
     const controller = new AbortController();
     const active: boolean[] = [];
     await assert.rejects(
@@ -130,8 +133,9 @@ for (const timing of ["before start", "during dispatch"]) {
         (_pid, running) => {
           active.push(running);
           if (running) {
-            if (timing === "before start") controller.abort();
-            else {
+            if (timing === "before start") {
+              controller.abort();
+            } else {
               queueMicrotask(() => {
                 controller.abort();
               });
@@ -159,7 +163,9 @@ test("repair coordinator acknowledges completion before worker exit", async () =
     },
     signal,
   );
-  const resolver = createConflictResolver(fileURLToPath(new URL("./result-worker.mjs", import.meta.url)));
+  const resolver = createConflictResolver(
+    fileURLToPath(new URL("./result-worker.mjs", import.meta.url)),
+  );
   try {
     await resolver(
       workspace,

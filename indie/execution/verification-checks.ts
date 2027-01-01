@@ -10,10 +10,14 @@ export async function gitState(
   execute?: (args: string[], env?: NodeJS.ProcessEnv) => Promise<string>,
 ) {
   const command =
-    execute ?? ((args: string[], env?: NodeJS.ProcessEnv) => run("git", args, { cwd, ...(!env ? {} : { env }) }));
+    execute ??
+    ((args: string[], env?: NodeJS.ProcessEnv) =>
+      run("git", args, { cwd, ...(!env ? {} : { env }) }));
   const git = async (...args: string[]) => (await command(args)).trim();
-  if ((await git("symbolic-ref", "--short", "HEAD")) !== branch)
+  if ((await git("symbolic-ref", "--short", "HEAD")) !== branch) {
     throw new Error("The managed checkout changed branches");
+  }
+
   const head = await git("rev-parse", "HEAD");
   // A private index fingerprints staged, unstaged and new nonignored files without changing the operator's index.
   const temporary = await mkdtemp(join(tmpdir(), "studio-index-"));
@@ -36,8 +40,12 @@ export async function runCheck(
   environment?: NodeJS.ProcessEnv,
 ): Promise<{ exitCode: number | null; output: string }> {
   const [program, ...args] = argv;
-  if (program === undefined || program.length === 0) throw new Error("A verification executable is required");
+  if (program === undefined || program.length === 0) {
+    throw new Error("A verification executable is required");
+  }
+
   signal?.throwIfAborted();
+
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, {
       cwd,
@@ -55,10 +63,15 @@ export async function runCheck(
     let escalation: NodeJS.Timeout | undefined;
     let groupKilled = false;
     const terminate = (name: NodeJS.Signals) => {
-      if (child.pid === undefined || groupKilled) return;
+      if (child.pid === undefined || groupKilled) {
+        return;
+      }
+
       try {
         signalProcessGroup(child.pid, name);
-        if (name === "SIGKILL") groupKilled = true;
+        if (name === "SIGKILL") {
+          groupKilled = true;
+        }
       } catch (error) {
         reject(error instanceof Error ? error : new Error(String(error)));
       }
@@ -90,6 +103,7 @@ export async function runCheck(
           if (escalation) {
             clearTimeout(escalation);
           }
+
           terminate("SIGKILL");
           if (receiptError !== undefined) {
             reject(
@@ -103,10 +117,12 @@ export async function runCheck(
             );
             return;
           }
+
           if (signal?.aborted === true) {
             reject(new Error("Verification cancelled. The bead remains open"));
             return;
           }
+
           const output = tail.toString("utf8");
           resolve({
             exitCode: code,

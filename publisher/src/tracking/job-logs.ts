@@ -24,21 +24,30 @@ const identifiedJob = Type.Object({
 
 function failedWindows(steps: Static<typeof job>["steps"]) {
   const windows = steps.flatMap((step, index) => {
-    if (step.conclusion !== "failure" && step.conclusion !== "timed_out") return [];
+    if (step.conclusion !== "failure" && step.conclusion !== "timed_out") {
+      return [];
+    }
+
     const start = Date.parse(step.started_at ?? ""),
       end = Date.parse(step.completed_at ?? "");
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
       throw new Error("Failed step timing unavailable");
+    }
+
     // GitHub reports step boundaries to the second. Stop before the next step can contribute log lines.
     const next = steps
       .slice(index + 1)
       .map((candidate) => Date.parse(candidate.started_at ?? ""))
       .find(Number.isFinite);
-    if (next !== undefined && next < start) throw new Error("Job step timings are out of order");
+    if (next !== undefined && next < start) {
+      throw new Error("Job step timings are out of order");
+    }
+
     const previousEnd = steps.slice(0, index).reduce((last, candidate) => {
       const completed = Date.parse(candidate.completed_at ?? "");
       return Number.isFinite(completed) ? Math.max(completed, last) : last;
     }, -Infinity);
+
     return [
       {
         start,
@@ -50,15 +59,24 @@ function failedWindows(steps: Static<typeof job>["steps"]) {
       },
     ];
   });
-  if (windows.length === 0) throw new Error("Failed step evidence unavailable");
+  if (windows.length === 0) {
+    throw new Error("Failed step evidence unavailable");
+  }
+
   return windows;
 }
 
 // An exact provider annotation can corroborate a frame in the second shared with setup or cleanup.
 export function possibleFailedStepWindows(metadata: unknown): { start: number; end: number }[] {
-  if (!Check(job, metadata)) return [];
+  if (!Check(job, metadata)) {
+    return [];
+  }
+
   try {
-    return failedWindows(metadata.steps).map(({ possibleStart: start, possibleEnd: end }) => ({ start, end }));
+    return failedWindows(metadata.steps).map(({ possibleStart: start, possibleEnd: end }) => ({
+      start,
+      end,
+    }));
   } catch {
     return [];
   }
@@ -68,11 +86,21 @@ function logTime(line: string): number {
   return Date.parse(/^\uFEFF?(\d{4}-\d\d-\d\dT\S+)/u.exec(line)?.[1] ?? "");
 }
 
-export function failedStepLogs(log: string, metadata: unknown, expected: { job: string; run: string }): string {
-  if (!Check(job, metadata)) throw new Error("Invalid GitHub job metadata");
-  if (String(metadata.id) !== expected.job || String(metadata.run_id) !== expected.run)
+export function failedStepLogs(
+  log: string,
+  metadata: unknown,
+  expected: { job: string; run: string },
+): string {
+  if (!Check(job, metadata)) {
+    throw new Error("Invalid GitHub job metadata");
+  }
+
+  if (String(metadata.id) !== expected.job || String(metadata.run_id) !== expected.run) {
     throw new Error("Job metadata does not match the failed-run evidence");
+  }
+
   const windows = failedWindows(metadata.steps);
+
   return log
     .split("\n")
     .filter((line) => {
@@ -91,8 +119,12 @@ interface JobIdentity {
   name: string;
 }
 
-export function matchesFailedJob(metadata: unknown, expected: JobIdentity): metadata is Static<typeof identifiedJob> {
+export function matchesFailedJob(
+  metadata: unknown,
+  expected: JobIdentity,
+): metadata is Static<typeof identifiedJob> {
   const checkId = /^run:([1-9][0-9]*)$/u.exec(expected.checkId)?.[1];
+
   return (
     Check(identifiedJob, metadata) &&
     checkId !== undefined &&
@@ -110,7 +142,10 @@ export function verifiedJobFailure(
   metadata: unknown,
   expected: JobIdentity,
 ): { excerpt: string; step?: string } | undefined {
-  if (!matchesFailedJob(metadata, expected)) return undefined;
+  if (!matchesFailedJob(metadata, expected)) {
+    return undefined;
+  }
+
   let windows;
   try {
     windows = failedWindows(metadata.steps);
@@ -125,11 +160,19 @@ export function verifiedJobFailure(
   let first: { excerpt: string; step?: string } | undefined;
   for (const group of groups) {
     const excerpt = logExcerpt(group.lines.join("\n"));
-    if (excerpt === undefined) continue;
+    if (excerpt === undefined) {
+      continue;
+    }
+
     const step = compact((group.name ?? "").replace(/\s+/gu, " "), 160);
     const result = { excerpt, ...(step === "" ? {} : { step }) };
-    if (fatalLogLine.test(excerpt.split("\n", 1)[0] ?? "")) return result;
-    if (first === undefined || (genericExit.test(first.excerpt) && !genericExit.test(excerpt))) first = result;
+    if (fatalLogLine.test(excerpt.split("\n", 1)[0] ?? "")) {
+      return result;
+    }
+
+    if (first === undefined || (genericExit.test(first.excerpt) && !genericExit.test(excerpt))) {
+      first = result;
+    }
   }
   return first;
 }

@@ -45,6 +45,7 @@ if (installed) {
   await cp("lua", join(pluginRoot, "lua"), { recursive: true });
   await cp("copydesk_schema.json", join(pluginRoot, "copydesk_schema.json"));
 }
+
 await mkdir(output, { recursive: true });
 await mkdir(join(directory, "config/nvim"), { recursive: true });
 await writeFile(
@@ -61,13 +62,21 @@ vim.api.nvim_create_autocmd("User", {
 ${installedFixture}
 `,
 );
+
 async function lua(code: string): Promise<unknown> {
   const expression = `luaeval('vim.json.encode((function() ${code} end)())')`.replaceAll("\n", " ");
-  const { stdout } = await execute(nvim, ["--server", rpc, "--remote-expr", expression], { timeout: 8000 });
+  const { stdout } = await execute(nvim, ["--server", rpc, "--remote-expr", expression], {
+    timeout: 8000,
+  });
   return JSON.parse(stdout.trim()) as unknown;
 }
+
 // Lua literals use JSON double quotes, so the enclosing Vim expression is stable.
-async function wait(label: string, check: () => Promise<boolean> | boolean, timeout = 10000): Promise<void> {
+async function wait(
+  label: string,
+  check: () => Promise<boolean> | boolean,
+  timeout = 10000,
+): Promise<void> {
   const until = Date.now() + timeout;
   let error: unknown;
   do {
@@ -87,22 +96,30 @@ async function wait(label: string, check: () => Promise<boolean> | boolean, time
         "return {notice=vim.g.editor_last_notice, revision=d and d.revision, incoming=d and d.incoming, save=d and d.save, saving=d and d.saving, modified=d and vim.bo[d.buffer].modified}",
     ),
   );
-  throw new Error(`${label}: ${error instanceof Error ? error.message : "condition did not become true"}\n${stderr}`);
+  throw new Error(
+    `${label}: ${error instanceof Error ? error.message : "condition did not become true"}\n${stderr}`,
+  );
 }
+
 async function capture(width: number, name: string): Promise<string> {
   const target = join(output, `${name}.txt`);
-  await execute(nvim, ["--headless", "-u", "NONE", "-i", "NONE", "-l", resolve("acceptance/editor-capture.lua")], {
-    env: {
-      ...process.env,
-      COPYDESK_CAPTURE_SOCKET: rpc,
-      COPYDESK_CAPTURE_WIDTH: String(width),
-      COPYDESK_CAPTURE_HEIGHT: "20",
-      COPYDESK_CAPTURE_OUTPUT: target,
+  await execute(
+    nvim,
+    ["--headless", "-u", "NONE", "-i", "NONE", "-l", resolve("acceptance/editor-capture.lua")],
+    {
+      env: {
+        ...process.env,
+        COPYDESK_CAPTURE_SOCKET: rpc,
+        COPYDESK_CAPTURE_WIDTH: String(width),
+        COPYDESK_CAPTURE_HEIGHT: "20",
+        COPYDESK_CAPTURE_OUTPUT: target,
+      },
+      timeout: 10000,
     },
-    timeout: 10000,
-  });
+  );
   return readFile(target, "utf8");
 }
+
 const state = 'local s = require("copydesk").inspect(); ';
 const doc =
   state +
@@ -143,6 +160,7 @@ const launcher: EditorLauncher = {
         stderr += value.toString();
       });
     }
+
     return Promise.resolve({ state: "open", attachmentId: rpc });
   },
   inspect(): Promise<AttachmentState> {
@@ -155,6 +173,7 @@ const launcher: EditorLauncher = {
     assert.equal(editor.rpcAddress, rpc);
     assert.equal(editor.launchId, request.launchId);
     assert.equal(await lua("return vim.fn.getpid()"), editor.processId);
+
     return {
       attachmentId: rpc,
       processIdentity: `native:${String(editor.processId)}`,
@@ -218,7 +237,8 @@ try {
     "ordinary init and initial complete snapshot",
     async () =>
       (await lua(
-        doc + "return vim.g.editor_acceptance_init and d ~= nil and s.connected and vim.tbl_count(s.documents) == 2",
+        doc +
+          "return vim.g.editor_acceptance_init and d ~= nil and s.connected and vim.tbl_count(s.documents) == 2",
       )) === true,
   );
   assert.equal(
@@ -293,7 +313,10 @@ try {
   await lua(collision + "return assert(vim.uv.fs_unlink(vim.api.nvim_buf_get_name(buf)))");
   await wait(
     "attaches the original projection when the path is released",
-    async () => (await lua(doc + 'return d ~= nil and s.connected and vim.bo[d.buffer].buftype == "acwrite"')) === true,
+    async () =>
+      (await lua(
+        doc + 'return d ~= nil and s.connected and vim.bo[d.buffer].buftype == "acwrite"',
+      )) === true,
   );
   assert.equal(await lua(collision + preservesLocalText), true);
   assert.doesNotMatch(stderr, /vim\.schedule callback/u);
@@ -355,20 +378,26 @@ try {
     "ordinary buffers have no Copydesk mappings",
   );
   assert.equal(await lua(`return vim.fn.maparg("${installed ? ",sc" : ",cc"}", "x")`), "");
-  await lua(doc + 'vim.api.nvim_buf_set_lines(d.buffer, 2, 3, false, {"Unsaved 🦉 selected text."}); return true');
+  await lua(
+    doc +
+      'vim.api.nvim_buf_set_lines(d.buffer, 2, 3, false, {"Unsaved 🦉 selected text."}); return true',
+  );
   const beforeCancel = provider.feedbackEffects;
   await lua(`vim.api.nvim_input("3G${commentKey}"); return true`);
   await wait(
     "current-line comment opens beside the source window",
     async () =>
-      (await lua('return vim.bo.buftype == "prompt" and vim.api.nvim_win_get_config(0).relative == "win"')) === true,
+      (await lua(
+        'return vim.bo.buftype == "prompt" and vim.api.nvim_win_get_config(0).relative == "win"',
+      )) === true,
   );
   await lua('vim.api.nvim_input("Draft to cancel<Esc>"); return true');
   await wait(
     "cancel restores the original buffer",
     async () =>
       (await lua(
-        doc + "return vim.api.nvim_get_current_buf() == d.buffer and #vim.api.nvim_tabpage_list_wins(0) == 1",
+        doc +
+          "return vim.api.nvim_get_current_buf() == d.buffer and #vim.api.nvim_tabpage_list_wins(0) == 1",
       )) === true,
   );
   assert.equal(provider.feedbackEffects, beforeCancel);
@@ -388,7 +417,9 @@ try {
   const composer = await capture(90, "feedback-composer");
   const composerRows = composer.split("\n");
   const selectionEnd = composerRows.findIndex((line) => line.includes("Fourth line."));
-  const promptRow = composerRows.findIndex((line) => line.includes("Is this something we really want?"));
+  const promptRow = composerRows.findIndex((line) =>
+    line.includes("Is this something we really want?"),
+  );
   assert(selectionEnd >= 0 && promptRow > selectionEnd && promptRow <= selectionEnd + 2, composer);
   assert(!composer.includes("Editor comment:"), composer);
   assert(composer.includes("Esc cancel"), composer);
@@ -401,7 +432,10 @@ try {
   assert.deepEqual([queued.request.range?.startLine, queued.request.range?.endLine], [3, 4]);
   assert.equal(queued.request.baseRevision, "revision-one");
   assert.equal(provider.saveEffects, 0);
-  assert.equal(provider.documents().find((value) => value.ref?.documentId === "spec")?.text, initial.text);
+  assert.equal(
+    provider.documents().find((value) => value.ref?.documentId === "spec")?.text,
+    initial.text,
+  );
   const answered = create(FeedbackRecordSchema, {
     ...queued,
     state: FeedbackState.ANSWERED,
@@ -424,7 +458,9 @@ try {
     });
   await lua('vim.cmd("write"); return true');
   await wait("save reaches authoritative delay", () => typeof releaseSave === "function");
-  await lua(doc + 'vim.api.nvim_buf_set_lines(d.buffer, 3, 4, false, {"Later local edit."}); return true');
+  await lua(
+    doc + 'vim.api.nvim_buf_set_lines(d.buffer, 3, 4, false, {"Later local edit."}); return true',
+  );
   releaseSave();
   await wait(
     "save acknowledgment preserves later local edit",
@@ -455,7 +491,10 @@ try {
           'return d.revision == "clean-incoming" and vim.api.nvim_get_current_buf() == d.buffer and vim.api.nvim_win_get_cursor(0)[1] == 4 and vim.fn.undotree().seq_last > 0',
       )) === true,
   );
-  await lua(doc + 'vim.api.nvim_buf_set_lines(d.buffer, 2, 3, false, {"Dirty local conflict."}); return true');
+  await lua(
+    doc +
+      'vim.api.nvim_buf_set_lines(d.buffer, 2, 3, false, {"Dirty local conflict."}); return true',
+  );
   const incoming = clone(DocumentSnapshotSchema, clean);
   incoming.revision = "dirty-incoming";
   incoming.text = "# Specification\n\nRemote conflicting text.\nLater local edit.\n";
@@ -476,11 +515,15 @@ try {
   assertions.push("actual narrow and normal UI grids retain conflict and outcome markers");
   await lua('require("copydesk").resolve(); return true');
   assert.equal(await lua(doc + "return d.incoming ~= nil"), true);
-  await lua('require("copydesk").compare(); require("copydesk").resolve(); vim.cmd("write"); return true');
+  await lua(
+    'require("copydesk").compare(); require("copydesk").resolve(); vim.cmd("write"); return true',
+  );
   await wait(
     "explicit comparison reconciliation and write",
     async () =>
-      (await lua(doc + "return d.incoming == nil and not d.saving and not vim.bo[d.buffer].modified")) === true,
+      (await lua(
+        doc + "return d.incoming == nil and not d.saving and not vim.bo[d.buffer].modified",
+      )) === true,
   );
   current = provider.documents().find((value) => value.ref?.documentId === "spec");
   assert(current !== undefined);
@@ -533,7 +576,10 @@ try {
     async () => (await lua(doc + "return not d.saving and d.save ~= nil")) === true,
   );
   const effects = provider.saveEffects;
-  await lua(doc + 'vim.api.nvim_buf_set_lines(d.buffer, 3, 4, false, {"Newer than uncertain save."}); return true');
+  await lua(
+    doc +
+      'vim.api.nvim_buf_set_lines(d.buffer, 3, 4, false, {"Newer than uncertain save."}); return true',
+  );
   releaseCommit();
   await workspace.dispose();
   provider.afterCommit = undefined;
@@ -565,7 +611,9 @@ try {
   await lua('vim.cmd("write"); return true');
   await wait(
     "explicit original operation reconciles after generation restart",
-    async () => (await lua(doc + "return not d.saving and d.save == nil and vim.bo[d.buffer].modified")) === true,
+    async () =>
+      (await lua(doc + "return not d.saving and d.save == nil and vim.bo[d.buffer].modified")) ===
+      true,
   );
   assert.equal(provider.saveEffects, effects);
   assert.equal(recoveryCommands.length, 2);
@@ -689,11 +737,13 @@ try {
         done();
         return;
       }
+
       processHandle?.once("exit", () => {
         done();
       });
     });
   }
+
   await writeFile(join(output, "nvim.log"), stderr);
   await rm(directory, { recursive: true, force: true });
 }

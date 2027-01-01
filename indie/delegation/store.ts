@@ -1,11 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { linkSync, unlinkSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  linkSync,
+  unlinkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { processFailure } from "../process.ts";
 import { recordSchema, State, type Attempt } from "./contracts.ts";
 
-export const stateHome = () => join(process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"), "studio");
+export const stateHome = () =>
+  join(process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"), "studio");
 const attemptRoot = () => join(stateHome(), "attempts");
 
 export function save(attempt: Attempt): void {
@@ -36,6 +45,7 @@ export function claimResume(record: Attempt) {
     if (unresolved(saved) || JSON.stringify(saved) !== JSON.stringify(recordSchema.parse(record))) {
       throw new Error("This specialist is busy or changed. Reopen the lead before resuming.");
     }
+
     save({ ...record, state: State.Ready });
     record.state = State.Ready;
   } finally {
@@ -56,16 +66,24 @@ export function existing(): Attempt[] {
   try {
     return readdirSync(attemptRoot())
       .filter((name) => name.endsWith(".json"))
-      .map((name) => recordSchema.parse(JSON.parse(readFileSync(join(attemptRoot(), name), "utf8"))));
+      .map((name) =>
+        recordSchema.parse(JSON.parse(readFileSync(join(attemptRoot(), name), "utf8"))),
+      );
   } catch (error) {
-    if (processFailure(error).code === "ENOENT") return [];
+    if (processFailure(error).code === "ENOENT") {
+      return [];
+    }
+
     throw error;
   }
 }
 
 export function settledDelegates(parent: string): { id: string; path: string }[] {
   const attempts = existing().filter((attempt) => attempt.parent === parent);
-  if (attempts.some(unresolved)) throw new Error("Resolve the lead's outstanding delegation before archiving");
+  if (attempts.some(unresolved)) {
+    throw new Error("Resolve the lead's outstanding delegation before archiving");
+  }
+
   return attempts.flatMap((attempt) =>
     attempt.sessionFile === undefined ? [] : [{ id: attempt.id, path: attempt.sessionFile }],
   );

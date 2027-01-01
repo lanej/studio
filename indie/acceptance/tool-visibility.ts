@@ -5,7 +5,10 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import type { Diagram } from "../diagram/model.ts";
-import { architectureToolSearch, claudeArchitectureToolSearch } from "../lead/extensions/tool-search.ts";
+import {
+  architectureToolSearch,
+  claudeArchitectureToolSearch,
+} from "../lead/extensions/tool-search.ts";
 import { claudeDiagramTool, diagramTool } from "../diagram/extension.ts";
 import {
   complete,
@@ -35,9 +38,24 @@ const diagram: Diagram = {
   systemId: "queue-monitor",
   view: "container",
   nodes: [
-    { id: "queue-monitor", kind: "system", label: "Queue Monitor", detail: "Accepts and runs queued jobs." },
-    { id: "intake", kind: "container", label: "Intake service", detail: "Writes queue files from incoming requests." },
-    { id: "queue", kind: "container", label: "Queue directory", detail: "Stores jobs for the runner." },
+    {
+      id: "queue-monitor",
+      kind: "system",
+      label: "Queue Monitor",
+      detail: "Accepts and runs queued jobs.",
+    },
+    {
+      id: "intake",
+      kind: "container",
+      label: "Intake service",
+      detail: "Writes queue files from incoming requests.",
+    },
+    {
+      id: "queue",
+      kind: "container",
+      label: "Queue directory",
+      detail: "Stores jobs for the runner.",
+    },
     { id: "runner", kind: "container", label: "Job runner", detail: "Consumes queued jobs." },
   ],
   edges: [
@@ -51,13 +69,22 @@ const requestSchema = completionSchema.extend({
   messages: z.array(
     completionSchema.shape.messages.element.extend({
       tool_calls: z
-        .array(z.object({ id: z.string(), function: z.object({ name: z.string(), arguments: z.string() }) }))
+        .array(
+          z.object({
+            id: z.string(),
+            function: z.object({ name: z.string(), arguments: z.string() }),
+          }),
+        )
         .optional(),
     }),
   ),
-  tools: z.array(z.looseObject({ function: z.looseObject({ name: z.string(), parameters: z.unknown() }) })),
+  tools: z.array(
+    z.looseObject({ function: z.looseObject({ name: z.string(), parameters: z.unknown() }) }),
+  ),
 });
+
 type Request = z.infer<typeof requestSchema>;
+
 type Run = { requests: Request[]; fixtureFailure?: unknown };
 
 function first(run: Run): Request {
@@ -67,7 +94,9 @@ function first(run: Run): Request {
 }
 
 function calls(request: Request) {
-  return request.messages.flatMap(({ tool_calls }) => tool_calls ?? []).map(({ function: call }) => call);
+  return request.messages
+    .flatMap(({ tool_calls }) => tool_calls ?? [])
+    .map(({ function: call }) => call);
 }
 
 function deliveredNames(request: Request): string[] {
@@ -89,6 +118,7 @@ function respond(payload: Request, next: number): Response {
       assert.match(messageText(last), /"selectedBuffer":"jobs"/u);
       return say("Chart opened.");
     }
+
     return call("workspace", {
       op: "put",
       id: "jobs",
@@ -97,30 +127,42 @@ function respond(payload: Request, next: number): Response {
       svg: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><text x="10" y="40">3 jobs</text></svg>',
     });
   }
+
   if (prompt === readPrompt) {
-    if (last?.role !== "tool") return call("read", { path: "runner.txt" });
+    if (last?.role !== "tool") {
+      return call("read", { path: "runner.txt" });
+    }
+
     assert.match(messageText(last), /Read queued jobs/u);
     return say("Runner reads queued jobs.");
   }
+
   if (prompt === codePrompt) {
     if (last?.role === "tool") {
       assert.match(messageText(last), /diagram callable: false/u);
       return say("Script discovery verified.");
     }
+
     return call("codemode", {
       code: 'const matches = await searchTools("show_diagram"); console.log("diagram callable: " + matches.some(({name}) => name === "show_diagram"));',
     });
   }
-  if (prompt === "Begin Morris discovery.") return say("Planning loadout recorded.");
+
+  if (prompt === "Begin Morris discovery.") {
+    return say("Planning loadout recorded.");
+  }
+
   if (prompt === searchPrompt) {
     if (last?.role === "tool") {
       assert.match(messageText(last), /intake\.txt/u, "Search result must locate the fixture file");
       return say("Search result verified.");
     }
+
     return payload.model === modelIds.claude
       ? call("Grep", { pattern: "write queue files", output_mode: "content" })
       : call("rg", { pattern: "write queue files" });
   }
+
   assert.equal(prompt, diagramPrompt);
   const [searchName, diagramName] =
     payload.model === modelIds.claude
@@ -128,12 +170,20 @@ function respond(payload: Request, next: number): Response {
       : [architectureToolSearch, diagramTool];
   if (last?.role === "tool") {
     if (calls(payload).at(-1)?.name === searchName) {
-      assert.ok(messageText(last).includes(diagramName), "Discovery must find the dialect's diagram tool");
+      assert.ok(
+        messageText(last).includes(diagramName),
+        "Discovery must find the dialect's diagram tool",
+      );
     } else {
-      assert.match(messageText(last), /Diagram shown/u, "The real Studio diagram renderer must accept the graph");
+      assert.match(
+        messageText(last),
+        /Diagram shown/u,
+        "The real Studio diagram renderer must accept the graph",
+      );
       return say("Diagram result verified.");
     }
   }
+
   return names.includes(diagramName)
     ? call(diagramName, diagram)
     : call(searchName, { query: diagramPrompt, limit: 1 });
@@ -151,7 +201,10 @@ const server = Bun.serve({
   port: 0,
   async fetch(request) {
     const run = current;
-    if (!run) return new Response("No active trial", { status: 503 });
+    if (!run) {
+      return new Response("No active trial", { status: 503 });
+    }
+
     try {
       const payload = requestSchema.parse(await request.json());
       run.requests.push(payload);
@@ -174,7 +227,10 @@ try {
     models: Object.values(modelIds).map((id) => ({ id })),
   });
   await Promise.all([
-    writeFile(join(context.project, "README.md"), "# Queue service\n\nIntake writes jobs for the runner.\n"),
+    writeFile(
+      join(context.project, "README.md"),
+      "# Queue service\n\nIntake writes jobs for the runner.\n",
+    ),
     writeFile(join(context.project, "intake.txt"), "Accept HTTP requests and write queue files.\n"),
     writeFile(join(context.project, "runner.txt"), "Read queued jobs from the queue directory.\n"),
   ]);
@@ -185,6 +241,7 @@ try {
     await mkdir(modules, { recursive: true });
     await cp(resolve(contextPackage), join(modules, "pi-context-view"), { recursive: true });
   }
+
   const launch = async (
     model: keyof typeof modelIds,
     args: string[],
@@ -214,10 +271,15 @@ try {
       output,
     });
     try {
-      await terminal.wait(() => trial.requests.length > 0, "The provider did not receive the first request");
+      await terminal.wait(
+        () => trial.requests.length > 0,
+        "The provider did not receive the first request",
+      );
       await run(terminal);
     } catch (error) {
-      throw new Error("Native tool visibility trial failed", { cause: trial.fixtureFailure ?? error });
+      throw new Error("Native tool visibility trial failed", {
+        cause: trial.fixtureFailure ?? error,
+      });
     } finally {
       await terminal.close();
       current = undefined;
@@ -244,8 +306,10 @@ try {
               .text()
               .split("\n")
               .some((line) => line.trimEnd() === command)
-          )
+          ) {
             await terminal.send("\r");
+          }
+
           await terminal.contains("Context Injections · [Latest Request]");
           await terminal.contains(`tool:${name}`);
           const selected = () =>
@@ -253,7 +317,9 @@ try {
               .text()
               .split("\n")
               .some((line) => line.trimStart().startsWith("→") && line.includes(`tool:${name} `));
-          for (let row = 0; row < 20 && !selected(); row++) await terminal.send("\x1b[B");
+          for (let row = 0; row < 20 && !selected(); row++) {
+            await terminal.send("\x1b[B");
+          }
           assert(selected(), `Unable to select ${name} in Context Injections`);
           await terminal.send("\r");
           await terminal.contains('"pattern"');
@@ -268,8 +334,13 @@ try {
     assert.equal(call?.name, name);
     assert.match(call.arguments, /write queue files/u);
     const initial = first(run);
-    const declaration = initial.tools.find(({ function: definition }) => definition.name === name)?.function;
-    assert(declaration !== undefined && declaration.parameters !== undefined, `Missing search parameters for ${name}`);
+    const declaration = initial.tools.find(
+      ({ function: definition }) => definition.name === name,
+    )?.function;
+    assert(
+      declaration !== undefined && declaration.parameters !== undefined,
+      `Missing search parameters for ${name}`,
+    );
     searches[model] = {
       model: initial.model,
       declaration,
@@ -317,14 +388,17 @@ try {
     );
     const initial = first(run);
     const initialNames = deliveredNames(initial);
-    for (const core of ["read", "apply_patch", "shell_command", "rg", "codemode"])
+    for (const core of ["read", "apply_patch", "shell_command", "rg", "codemode"]) {
       assert(initialNames.includes(core), `${core} must remain directly available`);
+    }
     assert.equal(initialNames.includes(architectureToolSearch), exposure === "deferred");
     assert.equal(initialNames.includes("show_diagram"), exposure === "direct");
     const last = run.requests.at(-1);
     assert.ok(last);
     const expected =
-      exposure === "deferred" ? ["read", architectureToolSearch, "show_diagram"] : ["read", "show_diagram"];
+      exposure === "deferred"
+        ? ["read", architectureToolSearch, "show_diagram"]
+        : ["read", "show_diagram"];
     assert.deepEqual(
       calls(last).map(({ name }) => name),
       expected,
@@ -356,7 +430,10 @@ try {
   assert.ok(direct && deferred);
   assert.deepEqual(
     deferred.firstRequestTools.toSorted(),
-    [...direct.firstRequestTools.filter((name) => name !== "show_diagram"), architectureToolSearch].sort(),
+    [
+      ...direct.firstRequestTools.filter((name) => name !== "show_diagram"),
+      architectureToolSearch,
+    ].sort(),
   );
   assert.equal(deferred.diagramRequests, direct.diagramRequests + 1);
   assert.equal(deferred.routineRequests, 2);
@@ -403,9 +480,15 @@ try {
   const excluded = await launch("gpt", ["--exclude-tools", "show_diagram"], readPrompt, (term) =>
     term.contains("Runner reads queued jobs."),
   );
-  assert(!deliveredNames(first(excluded)).some((name) => name === "show_diagram" || name === architectureToolSearch));
+  assert(
+    !deliveredNames(first(excluded)).some(
+      (name) => name === "show_diagram" || name === architectureToolSearch,
+    ),
+  );
 
-  const scripted = await launch("gpt", [], codePrompt, (term) => term.contains("Script discovery verified."));
+  const scripted = await launch("gpt", [], codePrompt, (term) =>
+    term.contains("Script discovery verified."),
+  );
   assert.deepEqual(
     calls(scripted.requests.at(-1) ?? first(scripted)).map(({ name }) => name),
     ["codemode"],
@@ -418,7 +501,10 @@ try {
   const claudeNames = deliveredNames(first(claudeDiscovery));
   assert(claudeNames.includes(claudeArchitectureToolSearch));
   assert(
-    !claudeNames.some((name) => name === architectureToolSearch || name === claudeDiagramTool || name === diagramTool),
+    !claudeNames.some(
+      (name) =>
+        name === architectureToolSearch || name === claudeDiagramTool || name === diagramTool,
+    ),
   );
   const claudeCompleted = claudeDiscovery.requests.at(-1);
   assert.ok(claudeCompleted);
@@ -469,7 +555,8 @@ try {
   assert(
     first(external).tools.some(
       ({ function: tool }) =>
-        tool.name === "tool_search" && tool["description"] === "Search from an independent extension.",
+        tool.name === "tool_search" &&
+        tool["description"] === "Search from an independent extension.",
     ),
   );
   assert(deliveredNames(first(external)).includes("show_diagram"));

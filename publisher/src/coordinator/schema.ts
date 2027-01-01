@@ -21,10 +21,13 @@ export function migrateEvidence(db: DatabaseSync): void {
       row?.["user_version"] === 13 ||
       row?.["user_version"] === 12 ||
       row?.["user_version"] === 11
-    )
+    ) {
       return;
+    }
+
     throw new Error("Unsupported evidence database version");
   }
+
   db.exec(`BEGIN IMMEDIATE;
     ALTER TABLE pr_observations ADD COLUMN target_base_json TEXT CHECK(target_base_json IS NULL OR json_valid(target_base_json));
     ALTER TABLE events ADD COLUMN action_context_json TEXT CHECK(action_context_json IS NULL OR json_valid(action_context_json));

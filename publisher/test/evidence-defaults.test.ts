@@ -9,7 +9,10 @@ import { defaultReviewPolicy } from "../src/publication/review-definition.js";
 import { parseReviewIntakeContract, reviewIntakePath } from "../src/publication/review-policy.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
 import { evidenceMarker } from "../src/publication/evidence-description.js";
-import { renderEvidenceManifest, type EvidenceManifest } from "../src/publication/evidence-producers/manifest.js";
+import {
+  renderEvidenceManifest,
+  type EvidenceManifest,
+} from "../src/publication/evidence-producers/manifest.js";
 import { checkReviewDescription } from "../src/publication/review-description.js";
 import { Check } from "typebox/value";
 import { EvidenceContractSchema } from "../src/publication/evidence-definition.js";
@@ -17,54 +20,97 @@ import cookbook from "../src/publication/evidence-cookbook.json" with { type: "j
 
 function git(root: string, ...args: string[]) {
   const result = Bun.spawnSync(
-    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args],
+    [
+      "git",
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
     {
       cwd: root,
       stdout: "pipe",
       stderr: "pipe",
     },
   );
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.toString());
+  }
+
   return result.stdout.toString().trim();
 }
+
 async function write(root: string, path: string, text: string) {
   await mkdir(dirname(join(root, path)), { recursive: true });
   await writeFile(join(root, path), text);
 }
+
 async function repo(files: Record<string, string>) {
   const root = await mkdtemp("/tmp/publisher-evidence-defaults-");
   git(root, "init", "-q");
-  for (const [path, text] of Object.entries(files)) await write(root, path, text);
+  for (const [path, text] of Object.entries(files)) {
+    await write(root, path, text);
+  }
   git(root, "add", ".");
   git(root, "commit", "--allow-empty", "-qm", "initial");
   return root;
 }
+
 async function policy(root: string) {
   const raw = await readFile(join(root, reviewIntakePath), "utf8");
   const parsed = parseReviewIntakeContract(raw);
-  if (parsed.schemaVersion !== 3) throw new Error("Expected v3 policy");
+  if (parsed.schemaVersion !== 3) {
+    throw new Error("Expected v3 policy");
+  }
+
   return parsed;
 }
+
 function cli(root: string, ...args: string[]) {
   const response = Bun.spawnSync(
-    [process.execPath, fileURLToPath(new URL("../src/cli.ts", import.meta.url)), "pr", "init", "--cwd", root, ...args],
+    [
+      process.execPath,
+      fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
+      "pr",
+      "init",
+      "--cwd",
+      root,
+      ...args,
+    ],
     { stdout: "pipe", stderr: "pipe", env: { ...process.env, OCTO_MANAGER_AGENT: "0" } },
   );
-  if (response.exitCode !== 0) throw new Error(response.stdout.toString() + response.stderr.toString());
+  if (response.exitCode !== 0) {
+    throw new Error(response.stdout.toString() + response.stderr.toString());
+  }
+
   const value: unknown = JSON.parse(response.stdout.toString());
   return value;
 }
+
 const webManifest = JSON.stringify({ dependencies: { "react-dom": "^19.0.0" } });
 const terminalManifest = JSON.stringify({ dependencies: { "@opentui/core": "^0.9.0" } });
-function affected(contracts: NonNullable<Awaited<ReturnType<typeof policy>>["evidenceContracts"]>, path: string) {
+
+function affected(
+  contracts: NonNullable<Awaited<ReturnType<typeof policy>>["evidenceContracts"]>,
+  path: string,
+) {
   return triggeredEvidenceContracts(contracts, [path]).map(({ id }) => id);
 }
 
 test("cookbook examples are complete declarative contracts matching the documented recipes", async () => {
-  const markdown = await readFile(new URL("../docs/review-contract-cookbook.md", import.meta.url), "utf8");
+  const markdown = await readFile(
+    new URL("../docs/review-contract-cookbook.md", import.meta.url),
+    "utf8",
+  );
   const examples = [...markdown.matchAll(/```json\n([\s\S]*?)\n```/gu)].map((match) => {
     const example: unknown = JSON.parse(match[1] ?? "");
-    if (!Check(EvidenceContractSchema, example)) throw new Error("Invalid cookbook example");
+    if (!Check(EvidenceContractSchema, example)) {
+      throw new Error("Invalid cookbook example");
+    }
+
     return example;
   });
   const shipped: unknown = cookbook;
@@ -81,7 +127,9 @@ test("cookbook examples are complete declarative contracts matching the document
     "authorization",
   ]);
   expect(
-    parseReviewIntakeContract(JSON.stringify({ ...defaultReviewPolicy, evidenceContracts: examples })).schemaVersion,
+    parseReviewIntakeContract(
+      JSON.stringify({ ...defaultReviewPolicy, evidenceContracts: examples }),
+    ).schemaVersion,
   ).toBe(3);
 });
 
@@ -100,7 +148,8 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
     "apps/mixed/src/shared.tsx": "// ambiguous",
     "apps/mixed/src/tui/app.tsx": "// terminal",
     "apps/mixed/src/web/app.tsx": "// browser",
-    "go/go.mod": "module example.com/terminal\nrequire (\n github.com/charmbracelet/bubbletea v1.3.0\n)\n",
+    "go/go.mod":
+      "module example.com/terminal\nrequire (\n github.com/charmbracelet/bubbletea v1.3.0\n)\n",
     "go/tui/view.go": "package tui",
     "rust/Cargo.toml": '[package]\nname="tui"\n[dependencies]\nratatui="0.29"\n',
     "rust/src/tui.rs": "fn view() {}",
@@ -131,7 +180,10 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
     initialize(root);
     const result = initializeReviewDefaults(root, true);
     expect(result.status).toBe("created");
-    if (result.status !== "created") throw new Error("Expected created policy");
+    if (result.status !== "created") {
+      throw new Error("Expected created policy");
+    }
+
     expect(result.detected.map(({ contract }) => contract.id)).toEqual([
       "web-ui",
       "terminal-ui",
@@ -140,9 +192,17 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
       "api-compatibility",
       "infrastructure",
     ]);
-    expect(result.verification).toEqual([".github/workflows/check.yml", "apps/web/playwright.config.ts"]);
+    expect(result.verification).toEqual([
+      ".github/workflows/check.yml",
+      "apps/web/playwright.config.ts",
+    ]);
     expect(result.observedWorkflowAxes).toEqual([
-      { path: ".github/workflows/check.yml", job: "checks", axis: "os", values: ["ubuntu-latest", "macos-latest"] },
+      {
+        path: ".github/workflows/check.yml",
+        job: "checks",
+        axis: "os",
+        values: ["ubuntu-latest", "macos-latest"],
+      },
     ]);
     expect(result.notes.join(" ")).toContain("ambiguous");
     expect(result.detected[0]?.signals.join(" ")).toContain("react-dom");
@@ -172,7 +232,9 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
       ["deploy/k8s/other/readme.yaml", []],
       ["docs/examples/bench/example.ts", []],
     ];
-    for (const [path, expected] of cases) expect(affected(evidenceContracts, path), path).toEqual(expected);
+    for (const [path, expected] of cases) {
+      expect(affected(evidenceContracts, path), path).toEqual(expected);
+    }
     expect(git(root, "status", "--short")).toContain("?? .publisher/");
     const base = git(root, "rev-parse", "HEAD");
     git(root, "add", reviewIntakePath);
@@ -183,13 +245,20 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
     git(root, "commit", "-qm", "candidate");
     const beforePlan = await reviewPlan(root, base, "HEAD");
     const adoptedPlan = await reviewPlan(root, adopted, "HEAD");
-    if (beforePlan.kind !== "review_briefing" || adoptedPlan.kind !== "review_briefing")
+    if (beforePlan.kind !== "review_briefing" || adoptedPlan.kind !== "review_briefing") {
       throw new Error("Expected briefings");
+    }
+
     expect(beforePlan.evidenceContracts).toEqual([]);
     expect(adoptedPlan.evidenceContracts).toMatchObject([
-      { id: "web-ui", tables: [{ id: "comparison", coverage: { Viewport: ["desktop", "mobile"] } }] },
+      {
+        id: "web-ui",
+        tables: [{ id: "comparison", coverage: { Viewport: ["desktop", "mobile"] } }],
+      },
     ]);
-    expect(adoptedPlan.evidenceContracts[0]?.tables[0]?.coverage).toEqual({ Viewport: ["desktop", "mobile"] });
+    expect(adoptedPlan.evidenceContracts[0]?.tables[0]?.coverage).toEqual({
+      Viewport: ["desktop", "mobile"],
+    });
     const assessment = join(root, "assessment.json");
     await writeFile(
       assessment,
@@ -208,7 +277,10 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
       }),
     );
     const plan = await reviewPlan(root, adopted, "HEAD", assessment);
-    if (plan.kind !== "review_plan") throw new Error("Expected plan");
+    if (plan.kind !== "review_plan") {
+      throw new Error("Expected plan");
+    }
+
     expect(plan.descriptionTemplate).toContain('Viewport ("desktop", "mobile") (2 combinations).');
     const row = (viewport: string, after = viewport + "-after") =>
       `| Button | ${viewport} | ![Screenshot: previous button state](https://example.com/${viewport}-before.png) | ![Screenshot: updated button state](https://example.com/${after}.png) |`;
@@ -223,7 +295,9 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
     expect(check(row("desktop"), row("mobile"), row("tablet")).errors).toEqual([]);
     expect(check(row("desktop"), row("desktop")).errors.join(" ")).toContain('Viewport="mobile"');
     expect(check(row("mobile")).errors.join(" ")).toContain('Viewport="desktop"');
-    expect(check(row("desktop"), row("mobile", "mobile-before")).errors.join(" ")).toContain('Viewport="mobile"');
+    expect(check(row("desktop"), row("mobile", "mobile-before")).errors.join(" ")).toContain(
+      'Viewport="mobile"',
+    );
     const raw = await readFile(join(root, reviewIntakePath), "utf8");
     expect(initializeReviewDefaults(root, true).status).toBe("preserved");
     expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(raw);
@@ -237,24 +311,44 @@ test("indexed monorepo signals seed scoped executable policy and leave target-br
 test("real pr init supports opt-out, no confident signals, preserved authored policy and legacy scoped rules", async () => {
   const root = await repo({ "README.md": "No detected source", "package.json": "malformed" });
   try {
-    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(cli(root, "--no-review-intake")).toMatchObject({
+      ready: true,
+      reviewIntake: { status: "disabled" },
+    });
     expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
-    const rule = { id: "legacy", impact: "behavior", minimum: "focused", pathPrefix: "src/", evidence: ["example"] };
+    const rule = {
+      id: "legacy",
+      impact: "behavior",
+      minimum: "focused",
+      pathPrefix: "src/",
+      evidence: ["example"],
+    };
     await write(
       root,
       contractPath,
-      JSON.stringify({ schemaVersion: 1, template: ".github/pull_request_template.md", review: [rule] }),
+      JSON.stringify({
+        schemaVersion: 1,
+        template: ".github/pull_request_template.md",
+        review: [rule],
+      }),
     );
     expect(cli(root)).toMatchObject({
       ready: true,
-      reviewIntake: { status: "created", detected: [], notes: ["Skipped malformed indexed manifests."] },
+      reviewIntake: {
+        status: "created",
+        detected: [],
+        notes: ["Skipped malformed indexed manifests."],
+      },
     });
     expect(await policy(root)).toMatchObject({ rules: [rule], evidenceContracts: [] });
     const authored = '{"schemaVersion":1}\n';
     await write(root, reviewIntakePath, authored);
     expect(cli(root)).toMatchObject({ ready: true, reviewIntake: { status: "preserved" } });
     expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(authored);
-    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(cli(root, "--no-review-intake")).toMatchObject({
+      ready: true,
+      reviewIntake: { status: "disabled" },
+    });
     expect(await readFile(join(root, reviewIntakePath), "utf8")).toBe(authored);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -267,13 +361,20 @@ test("real pr init installs viewport coverage without a workflow and preserves a
     "src/button.tsx": "export const button = true;",
   });
   try {
-    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(cli(root, "--no-review-intake")).toMatchObject({
+      ready: true,
+      reviewIntake: { status: "disabled" },
+    });
     expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
     expect(cli(root)).toMatchObject({
       ready: true,
       reviewIntake: {
         status: "created",
-        detected: [{ contract: { id: "web-ui", tables: [{ coverage: { Viewport: ["desktop", "mobile"] } }] } }],
+        detected: [
+          {
+            contract: { id: "web-ui", tables: [{ coverage: { Viewport: ["desktop", "mobile"] } }] },
+          },
+        ],
         observedWorkflowAxes: [],
       },
     });
@@ -298,7 +399,15 @@ test("oversized retained scoped rules do not produce an unusable review policy",
       impact: "behavior",
       minimum: "brief",
       pathPrefix: "src/" + "x".repeat(490) + "/",
-      evidence: ["example", "compatibility", "recovery", "boundary_test", "runtime_check", "screenshot", "diagram"],
+      evidence: [
+        "example",
+        "compatibility",
+        "recovery",
+        "boundary_test",
+        "runtime_check",
+        "screenshot",
+        "diagram",
+      ],
     }));
     await write(
       root,
@@ -307,7 +416,8 @@ test("oversized retained scoped rules do not produce an unusable review policy",
     );
     expect(initializeReviewDefaults(root, true)).toMatchObject({
       status: "unavailable",
-      reason: "Shipped levels and existing scoped rules exceed 16 KiB; configure review intake manually.",
+      reason:
+        "Shipped levels and existing scoped rules exceed 16 KiB; configure review intake manually.",
     });
     expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
   } finally {
@@ -317,7 +427,9 @@ test("oversized retained scoped rules do not produce an unusable review policy",
 
 function viewruleConfig(
   viewports: string[],
-  pages: { name: string; viewports?: string[] | { include: string[]; exclude: string[] } }[] = [{ name: "main" }],
+  pages: { name: string; viewports?: string[] | { include: string[]; exclude: string[] } }[] = [
+    { name: "main" },
+  ],
 ) {
   return JSON.stringify({
     version: 1,
@@ -343,7 +455,10 @@ test("staged Viewrule settings seed the exact active matrix through real initial
     ".ui-review/runs/old/report.html": "<main>old</main>",
   });
   try {
-    expect(cli(root, "--no-review-intake")).toMatchObject({ ready: true, reviewIntake: { status: "disabled" } });
+    expect(cli(root, "--no-review-intake")).toMatchObject({
+      ready: true,
+      reviewIntake: { status: "disabled" },
+    });
     expect(await Bun.file(join(root, reviewIntakePath)).exists()).toBe(false);
     // The unstaged worktree cannot replace the staged configuration.
     await write(root, ".ui-review/config.json", viewruleConfig(["unstaged"]));
@@ -376,14 +491,20 @@ test("staged Viewrule settings seed the exact active matrix through real initial
     git(root, "add", "app/index.html");
     git(root, "commit", "-qm", "UI change");
     const plan = await reviewPlan(root, base, "HEAD");
-    if (plan.kind !== "review_briefing") throw new Error("Expected briefing");
+    if (plan.kind !== "review_briefing") {
+      throw new Error("Expected briefing");
+    }
+
     expect(plan.evidenceContracts).toMatchObject([
       { id: "web-ui", tables: [{ coverage: { Viewport: ["wide", "compact"] } }] },
     ]);
     const row = (viewport: string) => ({
       State: "Home",
       Viewport: viewport,
-      Before: { label: "Before " + viewport, url: "https://example.com/before-" + viewport + ".png" },
+      Before: {
+        label: "Before " + viewport,
+        url: "https://example.com/before-" + viewport + ".png",
+      },
       After: { label: "After " + viewport, url: "https://example.com/after-" + viewport + ".png" },
     });
     const evidence = (viewports: string[]): EvidenceManifest => ({
@@ -392,7 +513,9 @@ test("staged Viewrule settings seed the exact active matrix through real initial
       revision: plan.revision,
       tables: [{ contractId: "web-ui", tableId: "comparison", rows: viewports.map(row) }],
     });
-    expect(() => renderEvidenceManifest(plan, evidence(["desktop", "mobile"]))).toThrow('Viewport="wide"');
+    expect(() => renderEvidenceManifest(plan, evidence(["desktop", "mobile"]))).toThrow(
+      'Viewport="wide"',
+    );
     expect(() => renderEvidenceManifest(plan, evidence(["wide"]))).toThrow('Viewport="compact"');
     expect(renderEvidenceManifest(plan, evidence(["wide", "compact"]))).toMatchObject({
       complete: true,
@@ -421,7 +544,10 @@ test("Viewrule projects keep separate viewport matrices; nearest invalid or link
     "apps/desk/linked/src/app.tsx": "// linked child config",
     "apps/desk/oversized/.ui-review/config.json": " ".repeat(65537),
     "apps/desk/oversized/src/app.tsx": "// oversized child config",
-    "apps/desk/future/.ui-review/config.json": viewruleConfig(["unsupported"]).replace('"version":1', '"version":2'),
+    "apps/desk/future/.ui-review/config.json": viewruleConfig(["unsupported"]).replace(
+      '"version":1',
+      '"version":2',
+    ),
     "apps/desk/future/src/app.tsx": "// unsupported config version",
     "apps/desk/bad-label/.ui-review/config.json": viewruleConfig(["unknown"]),
     "apps/desk/bad-label/src/app.tsx": "// unusable label",
@@ -435,20 +561,33 @@ test("Viewrule projects keep separate viewport matrices; nearest invalid or link
   });
   try {
     await mkdir(join(root, "apps/desk/linked/.ui-review"));
-    await symlink("../../.ui-review/config.json", join(root, "apps/desk/linked/.ui-review/config.json"));
+    await symlink(
+      "../../.ui-review/config.json",
+      join(root, "apps/desk/linked/.ui-review/config.json"),
+    );
     git(root, "add", "apps/desk/linked/.ui-review/config.json");
     await write(root, "apps/unconfigured/.ui-review/config.json", viewruleConfig(["untracked"]));
     initialize(root);
     const result = initializeReviewDefaults(root, true);
-    if (result.status !== "created") throw new Error("Expected created policy");
+    if (result.status !== "created") {
+      throw new Error("Expected created policy");
+    }
+
     const { evidenceContracts = [] } = await policy(root);
     const coverage = (path: string) =>
-      triggeredEvidenceContracts(evidenceContracts, [path]).map(({ tables }) => tables[0]?.coverage);
+      triggeredEvidenceContracts(evidenceContracts, [path]).map(
+        ({ tables }) => tables[0]?.coverage,
+      );
     expect(coverage("apps/desk/src/new.tsx")).toEqual([{ Viewport: ["ultrawide"] }]);
     expect(coverage("apps/desk/nested/src/new.tsx")).toEqual([{ Viewport: ["compact", "large"] }]);
-    for (const path of ["invalid", "linked", "oversized", "future", "bad-label"])
-      expect(coverage("apps/desk/" + path + "/src/app.tsx"), path).toEqual([{ Viewport: ["desktop", "mobile"] }]);
-    expect(coverage("apps/unconfigured/src/app.tsx")).toEqual([{ Viewport: ["desktop", "mobile"] }]);
+    for (const path of ["invalid", "linked", "oversized", "future", "bad-label"]) {
+      expect(coverage("apps/desk/" + path + "/src/app.tsx"), path).toEqual([
+        { Viewport: ["desktop", "mobile"] },
+      ]);
+    }
+    expect(coverage("apps/unconfigured/src/app.tsx")).toEqual([
+      { Viewport: ["desktop", "mobile"] },
+    ]);
     expect(affected(evidenceContracts, "apps/tui/src/tui/view.tsx")).toEqual(["terminal-ui"]);
     expect(affected(evidenceContracts, "examples/example/index.html")).toEqual([]);
     expect(result.detected).toHaveLength(4);
@@ -470,13 +609,19 @@ test("Viewrule projects keep separate viewport matrices; nearest invalid or link
 
 test("complex Viewrule page scopes preserve declared viewport names with an explicit calibration note", async () => {
   const root = await repo({
-    ".ui-review/config.json": viewruleConfig(["wide", "compact"], [{ name: "main", viewports: ["comp*"] }]),
+    ".ui-review/config.json": viewruleConfig(
+      ["wide", "compact"],
+      [{ name: "main", viewports: ["comp*"] }],
+    ),
     "app/index.html": "<main>review</main>",
   });
   try {
     initialize(root);
     const result = initializeReviewDefaults(root, true);
-    if (result.status !== "created") throw new Error("Expected created policy");
+    if (result.status !== "created") {
+      throw new Error("Expected created policy");
+    }
+
     expect(result.detected).toMatchObject([
       { contract: { tables: [{ coverage: { Viewport: ["wide", "compact"] } }] } },
     ]);

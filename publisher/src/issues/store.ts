@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
 
   ownPosts(issueId: string): { url: string; body: string }[] {
     return this.db
-      .prepare("SELECT id,url,body FROM issue_effects WHERE issue_id=? AND kind='post' AND state='completed'")
+      .prepare(
+        "SELECT id,url,body FROM issue_effects WHERE issue_id=? AND kind='post' AND state='completed'",
+      )
       .all(issueId)
       .map((row) => ({
         url: String(row["url"]),
@@ -50,7 +52,11 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
     const revision = createHash("sha256")
       .update(JSON.stringify([issue.stage, issue.waiting, issue.brief?.version, issue.detail]))
       .digest("hex");
-    this.subscriptions.status(issue, revision, kind !== "refresh_failed" && kind !== "subscription_refresh_failed");
+    this.subscriptions.status(
+      issue,
+      revision,
+      kind !== "refresh_failed" && kind !== "subscription_refresh_failed",
+    );
   }
 
   list(): IssueRecord[] {
@@ -61,10 +67,18 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
   }
 
   get(id: string): IssueRecord {
-    const matches = this.list().filter((issue) => issue.id === id || issue.id.startsWith(id) || issue.ref.url === id);
-    if (matches.length !== 1) throw new Error("Issue not found or ambiguous");
+    const matches = this.list().filter(
+      (issue) => issue.id === id || issue.id.startsWith(id) || issue.ref.url === id,
+    );
+    if (matches.length !== 1) {
+      throw new Error("Issue not found or ambiguous");
+    }
+
     const issue = matches[0];
-    if (issue == null) throw new Error("Issue not found");
+    if (issue == null) {
+      throw new Error("Issue not found");
+    }
+
     return issue;
   }
 
@@ -73,7 +87,9 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
     try {
       issue.updatedAt = this.now();
       this.db
-        .prepare("INSERT INTO managed_issues VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
+        .prepare(
+          "INSERT INTO managed_issues VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        )
         .run(
           issue.id,
           JSON.stringify([issue.ref.provider, issue.ref.project, issue.ref.externalId]),
@@ -87,6 +103,7 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
           .prepare("INSERT OR IGNORE INTO issue_briefs VALUES(?,?,?)")
           .run(issue.id, issue.brief.version, JSON.stringify(issue.brief));
       }
+
       this.notice(issue, kind);
       this.db.exec("RELEASE issue_save");
     } catch (error) {
@@ -105,18 +122,22 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
 
   assignment(value: Assignment): void {
     this.db
-      .prepare("INSERT INTO issue_assignments VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data")
+      .prepare(
+        "INSERT INTO issue_assignments VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+      )
       .run(value.id, value.issueId, JSON.stringify(value));
   }
 
   recover(): void {
-    for (const item of this.assignments())
-      if (item.state === AttemptState.Intended || item.state === AttemptState.Running)
+    for (const item of this.assignments()) {
+      if (item.state === AttemptState.Intended || item.state === AttemptState.Running) {
         this.assignment({
           ...item,
           state: AttemptState.Uncertain,
           detail: "Coordinator restarted; reconcile before dispatch",
         });
+      }
+    }
   }
 
   briefs(id: string): Brief[] {
@@ -142,10 +163,19 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
   }
 
   request(id: string, input: string): string | undefined {
-    if (id.length === 0 || id.length > 200) throw new Error("Request ID required");
+    if (id.length === 0 || id.length > 200) {
+      throw new Error("Request ID required");
+    }
+
     const row = this.db.prepare("SELECT input,issue_id FROM issue_requests WHERE id=?").get(id);
-    if (row == null) return undefined;
-    if (row["input"] !== input) throw new Error("Request ID already used with different input");
+    if (row == null) {
+      return undefined;
+    }
+
+    if (row["input"] !== input) {
+      throw new Error("Request ID already used with different input");
+    }
+
     return String(row["issue_id"]);
   }
 
@@ -176,7 +206,7 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
       )
       .run(value.id, value.issueId, value.kind, value.body, value.title, value.state, value.url);
     if (value.state !== "intended" || !prior) {
-      if (prior?.["state"] !== value.state)
+      if (prior?.["state"] !== value.state) {
         this.db
           .prepare("INSERT INTO issue_events(issue_id,at,kind,detail) VALUES(?,?,?,?)")
           .run(
@@ -185,6 +215,7 @@ CREATE TABLE IF NOT EXISTS managed_issues(id TEXT PRIMARY KEY, identity TEXT UNI
             `effect_${value.state}`,
             `${value.kind} · ${value.id}${value.url === "" ? "" : ` · ${value.url}`}`,
           );
+      }
     }
   }
 }

@@ -4,7 +4,9 @@ import { draftSchema, TaskDelivery, type LeadDraft } from "./plan.ts";
 
 export const planTaskParameters = Type.Object({
   key: Type.String(),
-  title: Type.String({ description: "One short action in plain text. Omit Markdown and status markers." }),
+  title: Type.String({
+    description: "One short action in plain text. Omit Markdown and status markers.",
+  }),
   description: Type.String(),
   acceptance: Type.String(),
   blockedBy: Type.Optional(Type.Array(Type.String())),
@@ -39,7 +41,10 @@ const operation = Type.Union([
   Type.Object({
     op: Type.Literal("amend"),
     key: Type.String(),
-    changes: Type.Partial(Type.Omit(planTaskParameters, ["key"]), { additionalProperties: false, minProperties: 1 }),
+    changes: Type.Partial(Type.Omit(planTaskParameters, ["key"]), {
+      additionalProperties: false,
+      minProperties: 1,
+    }),
   }),
   Type.Object({ op: Type.Literal("remove"), key: Type.String() }),
   Type.Object({ op: Type.Literal("move"), key: Type.String(), after: position }),
@@ -55,13 +60,19 @@ export function updatePlan(draft: LeadDraft, operations: Static<typeof operation
   const touched = new Set<string>();
   const indexOf = (key: string) => {
     const index = tasks.findIndex((task) => task.key === key);
-    if (index < 0) throw new Error(`No task named ${key} in this plan update`);
+    if (index < 0) {
+      throw new Error(`No task named ${key} in this plan update`);
+    }
+
     return index;
   };
   for (const item of operations) {
     if (item.op === "add") {
       const { task } = item;
-      if (tasks.some(({ key }) => key === task.key)) throw new Error(`Task ${task.key} already exists`);
+      if (tasks.some(({ key }) => key === task.key)) {
+        throw new Error(`Task ${task.key} already exists`);
+      }
+
       const index = item.after === null ? 0 : indexOf(item.after) + 1;
       tasks.splice(index, 0, {
         ...task,
@@ -72,9 +83,13 @@ export function updatePlan(draft: LeadDraft, operations: Static<typeof operation
       touched.add(task.key);
       continue;
     }
+
     const index = indexOf(item.key);
     const task = tasks[index];
-    if (task === undefined) throw new Error(`No task named ${item.key} in this plan update`);
+    if (task === undefined) {
+      throw new Error(`No task named ${item.key} in this plan update`);
+    }
+
     switch (item.op) {
       case "amend":
         tasks[index] = { ...task, ...item.changes };

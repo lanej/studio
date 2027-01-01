@@ -14,17 +14,20 @@ let installed = false;
 let intact = () => false;
 
 function admitted(): void {
-  if (fenced()) throw new Error("Studio is checkpointed; user Bash admission is suspended");
+  if (fenced()) {
+    throw new Error("Studio is checkpointed; user Bash admission is suspended");
+  }
 }
 
 function finish(runner: ExtensionRunner, dispatch: Dispatch): void {
   pending.delete(dispatch);
   const queue = owners.get(runner);
-  if (queue)
+  if (queue) {
     owners.set(
       runner,
       queue.filter((entry) => entry !== dispatch),
     );
+  }
 }
 
 function begin(runner: ExtensionRunner, command: string): Dispatch {
@@ -38,12 +41,18 @@ function begin(runner: ExtensionRunner, command: string): Dispatch {
 /** The pinned unbundled host shares these actual SDK dispatch/write boundaries. */
 export function registerNativeBashAdmission(isFenced: () => boolean): void {
   fenced = isFenced;
-  if (installed) return;
+  if (installed) {
+    return;
+  }
+
   installed = true;
   const originalDispatch = Reflect.get(ExtensionRunner.prototype, "emitUserBash");
   const originalExecute = Reflect.get(AgentSession.prototype, "executeBash");
   const originalRecord = Reflect.get(AgentSession.prototype, "recordBashResult");
-  const dispatch = async function (this: ExtensionRunner, ...args: Parameters<ExtensionRunner["emitUserBash"]>) {
+  const dispatch = async function (
+    this: ExtensionRunner,
+    ...args: Parameters<ExtensionRunner["emitUserBash"]>
+  ) {
     requireAttendedBash(this.createContext());
     const operation = begin(this, args[0].command);
     try {
@@ -52,7 +61,10 @@ export function registerNativeBashAdmission(isFenced: () => boolean): void {
       if (result?.result) {
         operation.state = "record";
         operation.result = result.result;
-      } else operation.state = "execute";
+      } else {
+        operation.state = "execute";
+      }
+
       // The SDK caller consumes this admission at execute or record, so the
       // await between dispatch and its effect writer never becomes idle.
       return result;
@@ -61,7 +73,10 @@ export function registerNativeBashAdmission(isFenced: () => boolean): void {
       throw error;
     }
   };
-  const execute = async function (this: AgentSession, ...args: Parameters<AgentSession["executeBash"]>) {
+  const execute = async function (
+    this: AgentSession,
+    ...args: Parameters<AgentSession["executeBash"]>
+  ) {
     admitted();
     const runner = this.extensionRunner;
     const operation =
@@ -77,17 +92,28 @@ export function registerNativeBashAdmission(isFenced: () => boolean): void {
       throw error;
     }
   };
-  const record = function (this: AgentSession, ...args: Parameters<AgentSession["recordBashResult"]>) {
+  const record = function (
+    this: AgentSession,
+    ...args: Parameters<AgentSession["recordBashResult"]>
+  ) {
     admitted();
     const runner = this.extensionRunner;
     const operation = owners
       .get(runner)
-      ?.find((entry) => entry.command === args[0] && entry.state === "record" && entry.result === args[1]);
+      ?.find(
+        (entry) =>
+          entry.command === args[0] && entry.state === "record" && entry.result === args[1],
+      );
     try {
       originalRecord.apply(this, args);
-      if (operation) finish(runner, operation);
+      if (operation) {
+        finish(runner, operation);
+      }
     } catch (error) {
-      if (operation) operation.state = "uncertain";
+      if (operation) {
+        operation.state = "uncertain";
+      }
+
       throw error;
     }
   };

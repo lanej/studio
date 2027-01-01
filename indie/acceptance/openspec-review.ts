@@ -34,16 +34,19 @@ const server = Bun.serve({
       if (user !== undefined && messageText(user).startsWith("Begin or resume Morris discovery.")) {
         assert.match(prompt, /Native Morris discovery/u);
         inquiries++;
+
         return complete({
           role: "assistant",
           content: inquiries === 1 ? "Morris inquiry is ready." : "Morris inquiry resumed.",
         });
       }
+
       requests++;
       if (requests === 1) {
         assert.match(prompt, /operator approved this exact native change/u);
         return complete({ role: "assistant", content: "Local approval was observed." });
       }
+
       assert.equal(requests, 2);
       assert.match(prompt, /reviewed artifacts changed; stop implementation/u);
       assert.doesNotMatch(prompt, /operator approved this exact native change/u);
@@ -118,13 +121,22 @@ console.log(session.getSessionFile());
     assert.equal(existsSync(openspec), false);
     await mkdir(changeDir, { recursive: true });
     await writeFile(join(openspec, "config.yaml"), "schema: spec-driven\n");
-    await writeFile(join(changeDir, ".openspec.yaml"), "schema: spec-driven\ncreated: 2026-12-28\nskip_specs: true\n");
+    await writeFile(
+      join(changeDir, ".openspec.yaml"),
+      "schema: spec-driven\ncreated: 2026-12-28\nskip_specs: true\n",
+    );
     await writeFile(
       proposal,
-      source.replace("Reduce duplication.", "Reduce duplication. \x1b[38;5;197mArtifact color sample\x1b[0m"),
+      source.replace(
+        "Reduce duplication.",
+        "Reduce duplication. \x1b[38;5;197mArtifact color sample\x1b[0m",
+      ),
     );
     await writeFile(design, "# Design\n\nConsolidate the existing helper.\n");
-    await writeFile(join(changeDir, "tasks.md"), "# Tasks\n\n## 1. Refactor\n- [ ] 1.1 Consolidate the helper.\n");
+    await writeFile(
+      join(changeDir, "tasks.md"),
+      "# Tasks\n\n## 1. Refactor\n- [ ] 1.1 Consolidate the helper.\n",
+    );
     await terminal.send(`/openspec ${change}\r`);
     await terminal.contains("Consolidate the helper.");
     assert.equal(saved().id, inquiry.id);
@@ -149,12 +161,18 @@ console.log(session.getSessionFile());
     await review();
     await terminal.capture("openspec-local-approval");
     await terminal.send("\x1b");
-    await terminal.wait(() => !terminal.text().includes("Enter approve local execution"), "Review did not close");
+    await terminal.wait(
+      () => !terminal.text().includes("Enter approve local execution"),
+      "Review did not close",
+    );
     assert.equal(saved().openSpec?.approval, undefined);
     assert.equal(requests, 0);
 
     await review();
-    await writeFile(proposal, source.replace("Reduce duplication.", "Reduce duplication in the exporter."));
+    await writeFile(
+      proposal,
+      source.replace("Reduce duplication.", "Reduce duplication in the exporter."),
+    );
     await terminal.send("\r");
     await terminal.contains("Review them again.");
     assert.equal(saved().openSpec?.approval, undefined);
@@ -169,7 +187,10 @@ console.log(session.getSessionFile());
 
     await writeFile(armRead, "");
     await terminal.send("Recheck the authority before working.\r");
-    await terminal.wait(() => existsSync(pausedRead), "The native artifact observation did not pause");
+    await terminal.wait(
+      () => existsSync(pausedRead),
+      "The native artifact observation did not pause",
+    );
     await writeFile(proposal, source);
     await writeFile(releaseRead, "");
     await terminal.contains("Changed artifacts require fresh review.");
@@ -184,4 +205,6 @@ console.log(session.getSessionFile());
   await server.stop(true);
   await rm(home, { recursive: true, force: true });
 }
-console.log("Native OpenSpec inspection and local review preserve the operator and artifact approval boundaries.");
+console.log(
+  "Native OpenSpec inspection and local review preserve the operator and artifact approval boundaries.",
+);

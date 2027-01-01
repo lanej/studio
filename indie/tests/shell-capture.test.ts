@@ -8,11 +8,18 @@ import { shellCallOutputMode } from "../model-tools/shell.ts";
 
 const supported = process.platform === "darwin" || process.platform === "linux";
 const operations = createLocalBashOperations({ shellPath: "/bin/sh" });
-const captureEnvironment = { ...process.env, NO_COLOR: "", TERM: "xterm-256color", STUDIO_SHELL_OUTPUT: "" };
+const captureEnvironment = {
+  ...process.env,
+  NO_COLOR: "",
+  TERM: "xterm-256color",
+  STUDIO_SHELL_OUTPUT: "",
+};
 
 await test("only a transcript shell defaults to terminal output", () => {
   assert.equal(shellCallOutputMode(undefined, { mode: "tui" }, "abc"), "terminal");
-  for (const mode of ["rpc", "print", "json"]) assert.equal(shellCallOutputMode(undefined, { mode }, "abc"), undefined);
+  for (const mode of ["rpc", "print", "json"]) {
+    assert.equal(shellCallOutputMode(undefined, { mode }, "abc"), undefined);
+  }
   assert.equal(shellCallOutputMode(undefined, { mode: "tui" }, "abc/1"), undefined);
   assert.equal(shellCallOutputMode("pipe", { mode: "tui" }, "abc"), "pipe");
 });
@@ -61,11 +68,15 @@ await test(
       [true, { ...captureEnvironment, TERM: "dumb" }],
       [true, { ...captureEnvironment, STUDIO_SHELL_OUTPUT: "pipe" }],
     ] as const) {
-      const { exitCode } = await operations.exec("! test -t 0 && ! test -t 1 && ! test -t 2", process.cwd(), {
-        terminalOutput,
-        env,
-        onData() {},
-      });
+      const { exitCode } = await operations.exec(
+        "! test -t 0 && ! test -t 1 && ! test -t 2",
+        process.cwd(),
+        {
+          terminalOutput,
+          env,
+          onData() {},
+        },
+      );
       assert.equal(exitCode, 0);
     }
   },
@@ -103,7 +114,10 @@ await test(
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
-    await assert.rejects(operations.exec("sleep 10", process.cwd(), { ...options, timeout: 0.15 }), /timeout:0\.15/u);
+    await assert.rejects(
+      operations.exec("sleep 10", process.cwd(), { ...options, timeout: 0.15 }),
+      /timeout:0\.15/u,
+    );
     const controller = new AbortController();
     await assert.rejects(
       operations.exec("echo ready; sleep 10", process.cwd(), {

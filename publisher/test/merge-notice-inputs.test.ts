@@ -14,7 +14,8 @@ test("merge notice insertion and retirement signal inputs only when rows change"
       sessionId: "notice-inputs",
     });
     const sequence = store.sequence();
-    const signals = () => store.eventsSince(sequence).filter((event) => event.kind === "merge_notification_updated");
+    const signals = () =>
+      store.eventsSince(sequence).filter((event) => event.kind === "merge_notification_updated");
     store.merging.notice(pr, "reference", "fixture-reference", "one", "", true);
     expect(signals()).toHaveLength(1);
     store.merging.notice(pr, "reference", "fixture-reference", "one", "", true);

@@ -73,6 +73,7 @@ async function execute(parsed: ParsedCommand): Promise<void> {
         process.stdout.write(readSkill(parsed.positionals[1]));
         return;
       }
+
       break;
   }
   const { values, positionals } = parsed;
@@ -81,31 +82,46 @@ async function execute(parsed: ParsedCommand): Promise<void> {
     argument = positionals[1];
   if (command === "migrate-repository") {
     const { verifyRepositoryRename } = await import("./tracking/repository-renames.js");
-    const rename = await verifyRepositoryRename(argument ?? "", positionals[2] ?? "", Number(values["repository-id"]));
+    const rename = await verifyRepositoryRename(
+      argument ?? "",
+      positionals[2] ?? "",
+      Number(values["repository-id"]),
+    );
     const { Store } = await import("./coordinator/store.js");
     printResult(parsed, { ...rename, migrated: Store.migrateTrackedRepository(directory, rename) });
     return;
   }
+
   if (command === "lifecycle") {
     if (argument === "artifact") {
       console.log(JSON.stringify({ expected_identity: artifactIdentity() }));
       return;
     }
+
     let restorePaused: boolean | undefined;
     const operation = process.env["PROJECT_UPDATE_OPERATION_DIR"];
     if (argument === "restore" && operation !== undefined) {
-      const record: unknown = JSON.parse(readFileSync(join(operation, "octo-manager-inventory.json"), "utf8"));
-      if (typeof record === "object" && record !== null && "targets" in record && Array.isArray(record.targets)) {
+      const record: unknown = JSON.parse(
+        readFileSync(join(operation, "octo-manager-inventory.json"), "utf8"),
+      );
+      if (
+        typeof record === "object" &&
+        record !== null &&
+        "targets" in record &&
+        Array.isArray(record.targets)
+      ) {
         const target: unknown = record.targets[0];
         if (
           typeof target === "object" &&
           target !== null &&
           "scheduler_paused" in target &&
           typeof target.scheduler_paused === "boolean"
-        )
+        ) {
           restorePaused = target.scheduler_paused;
+        }
       }
     }
+
     let value: ActivationReport;
     try {
       value = await runtimeLifecycle(directory, {
@@ -136,16 +152,30 @@ async function execute(parsed: ParsedCommand): Promise<void> {
       return;
     }
     console.log(JSON.stringify(value));
-    if (argument === "restore" && value.targets[0].reason !== undefined) process.exitCode = 3;
-    if (argument === "verify" && !value.targets[0].ready) process.exitCode = 3;
-    if (argument === "checkpoint" && value.targets[0].checkpoint?.state !== "confirmed") process.exitCode = 3;
-    if (argument === "stop" && !value.targets[0].stop_accepted) process.exitCode = 3;
+    if (argument === "restore" && value.targets[0].reason !== undefined) {
+      process.exitCode = 3;
+    }
+
+    if (argument === "verify" && !value.targets[0].ready) {
+      process.exitCode = 3;
+    }
+
+    if (argument === "checkpoint" && value.targets[0].checkpoint?.state !== "confirmed") {
+      process.exitCode = 3;
+    }
+
+    if (argument === "stop" && !value.targets[0].stop_accepted) {
+      process.exitCode = 3;
+    }
+
     return;
   }
+
   if (command === "codex-hook") {
     await codexHookCLI(directory);
     return;
   }
+
   if (command === "login") {
     console.log(
       "Pi uses a separate ChatGPT login. In Pi, run /login openai-codex, complete the browser flow, then /quit. Credentials are managed by Pi and are never copied from Codex.",
@@ -170,10 +200,17 @@ async function execute(parsed: ParsedCommand): Promise<void> {
     });
     return;
   }
+
   if (command === "dashboard") {
-    if (!process.stdin.isTTY) throw new Error("Dashboard needs a terminal");
+    if (!process.stdin.isTTY) {
+      throw new Error("Dashboard needs a terminal");
+    }
+
     const entrypoint = join(packageRoot(), "dist/dashboard/main.js");
-    if (!existsSync(entrypoint)) throw new Error("Build the OpenTUI dashboard first with bun run build");
+    if (!existsSync(entrypoint)) {
+      throw new Error("Build the OpenTUI dashboard first with bun run build");
+    }
+
     const bun = nativeAot ? (Bun.which("bun") ?? "bun") : process.execPath;
     const child = spawn(
       bun,
@@ -196,6 +233,7 @@ async function execute(parsed: ParsedCommand): Promise<void> {
     });
     return;
   }
+
   if (command === "serve") {
     const { createApplication } = await import("./application/composition.js");
     const trackingConfig = loadTrackingConfig(values.config);
@@ -216,6 +254,7 @@ async function execute(parsed: ParsedCommand): Promise<void> {
     });
     return;
   }
+
   const id = argument;
   let result: unknown;
   if (
@@ -246,7 +285,8 @@ async function execute(parsed: ParsedCommand): Promise<void> {
       : undefined;
     const agentId =
       command === "inbox" && values["agent-id"] === undefined
-        ? (await schedulerClient(directory).resolveAgentSession({ target: sessionTarget(values) })).agentId
+        ? (await schedulerClient(directory).resolveAgentSession({ target: sessionTarget(values) }))
+            .agentId
         : values["agent-id"];
     result = await trackingRequest(directory, command, id, {
       full: parsed.output.full,
@@ -255,17 +295,26 @@ async function execute(parsed: ParsedCommand): Promise<void> {
       ...(enrollment === undefined ? {} : { ...enrollment, endpoint: values.endpoint ?? "local" }),
       ...(agentId === undefined ? {} : { agentId }),
       ...(values.after === undefined ? {} : { after: values.after }),
-      ...(values["applicable-only"] === undefined ? {} : { applicableOnly: values["applicable-only"] }),
-      ...(values["include-acknowledged"] === undefined ? {} : { includeAcknowledged: values["include-acknowledged"] }),
+      ...(values["applicable-only"] === undefined
+        ? {}
+        : { applicableOnly: values["applicable-only"] }),
+      ...(values["include-acknowledged"] === undefined
+        ? {}
+        : { includeAcknowledged: values["include-acknowledged"] }),
       label: values.label ?? directoryLabel(values.cwd ?? process.cwd()),
     });
-  } else if (command === "submit" && argument === "summarize-pr" && values.url !== undefined && values.url !== "")
+  } else if (
+    command === "submit" &&
+    argument === "summarize-pr" &&
+    values.url !== undefined &&
+    values.url !== ""
+  ) {
     result = await request(directory, {
       op: "submit",
       requestId: values["request-id"] ?? randomUUID(),
       task: { kind: "summarize_pr", url: values.url },
     });
-  else if (command === "demo") {
+  } else if (command === "demo") {
     const requestId = values["request-id"] ?? randomUUID();
     const conflict = await request(directory, {
       op: "submit",
@@ -275,13 +324,21 @@ async function execute(parsed: ParsedCommand): Promise<void> {
     const github = await request(directory, {
       op: "submit",
       requestId: `${requestId}:github`,
-      task: { kind: "summarize_pr", url: values.url ?? "https://github.com/earendil-works/pi/pull/11546" },
+      task: {
+        kind: "summarize_pr",
+        url: values.url ?? "https://github.com/earendil-works/pi/pull/11546",
+      },
     });
     result = { conflict, github };
-  } else if ((command === "get" || command === "cancel" || command === "retry") && id !== undefined && id !== "")
+  } else if (
+    (command === "get" || command === "cancel" || command === "retry") &&
+    id !== undefined &&
+    id !== ""
+  ) {
     result = await request(directory, { op: command, id });
-  else if (command === "pause" || command === "resume") result = await request(directory, { op: command });
-  else if (command === "events" && id !== undefined && id !== "") {
+  } else if (command === "pause" || command === "resume") {
+    result = await request(directory, { op: command });
+  } else if (command === "events" && id !== undefined && id !== "") {
     let cursor = Number(values.after ?? 0);
     for (;;) {
       const events: JobEvent[] = await request(directory, { op: "events", id, after: cursor });
@@ -289,24 +346,37 @@ async function execute(parsed: ParsedCommand): Promise<void> {
         printResult(parsed, events);
         return;
       }
+
       for (const event of events) {
         printResult(parsed, event);
         cursor = event.seq;
       }
-      if (values.watch !== true) break;
+      if (values.watch !== true) {
+        break;
+      }
+
       const job = await request(directory, { op: "get", id });
-      if (terminalStates.includes(job.status) && events.length < 200) break;
+      if (terminalStates.includes(job.status) && events.length < 200) {
+        break;
+      }
+
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     return;
-  } else throw new Error("Unsupported command; see --help");
+  } else {
+    throw new Error("Unsupported command; see --help");
+  }
+
   printResult(parsed, result);
 }
 
 commandTree(process.env, execute)
   .parseAsync(process.argv.slice(2), { from: "user" })
   .catch((error: unknown) => {
-    if (error instanceof CommanderError && error.exitCode === 0) return;
+    if (error instanceof CommanderError && error.exitCode === 0) {
+      return;
+    }
+
     printFailure(error, process.argv.slice(2), process.env);
     process.exitCode = 1;
   });

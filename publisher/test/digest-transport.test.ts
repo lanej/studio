@@ -29,20 +29,28 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
         !("id" in raw) ||
         !("method" in raw) ||
         typeof raw.method !== "string"
-      )
+      ) {
         return;
+      }
+
       methods.push(raw.method);
-      const params = "params" in raw && typeof raw.params === "object" && raw.params !== null ? raw.params : {};
+      const params =
+        "params" in raw && typeof raw.params === "object" && raw.params !== null ? raw.params : {};
       let result: unknown = {};
-      if (raw.method === "initialize")
+      if (raw.method === "initialize") {
         result = {
           userAgent: "codex-tui/0.167.1 (test)",
           codexHome: "/synthetic",
           platformFamily: "unix",
           platformOs: "test",
         };
-      if (raw.method === "thread/read") result = { thread: { id: "thread", status: { type: "active" } } };
-      if (raw.method === "thread/queue/list")
+      }
+
+      if (raw.method === "thread/read") {
+        result = { thread: { id: "thread", status: { type: "active" } } };
+      }
+
+      if (raw.method === "thread/queue/list") {
         result = {
           data: [
             {
@@ -53,7 +61,9 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
           ],
           nextCursor: repeat ? "same" : null,
         };
-      if (raw.method === "thread/queue/add")
+      }
+
+      if (raw.method === "thread/queue/add") {
         result = {
           queuedSubmission: {
             id: "owned",
@@ -61,11 +71,15 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
             input: "input" in params ? params.input : [],
           },
         };
-      if (raw.method === "thread/queue/delete")
+      }
+
+      if (raw.method === "thread/queue/delete") {
         result = {
           deleted: "queuedSubmissionId" in params && params.queuedSubmissionId === "owned",
         };
-      if (raw.method === "thread/turns/list")
+      }
+
+      if (raw.method === "thread/turns/list") {
         result = {
           data: [
             {
@@ -81,6 +95,8 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
           ],
           nextCursor: longHistory ? String(methods.length) : null,
         };
+      }
+
       socket.send(JSON.stringify({ id: raw.id, result }));
     }),
   );
@@ -139,7 +155,9 @@ test("native queue transport confirms withdrawal, preserves opaque content and b
     expect(methods).not.toContain("thread/resume");
   } finally {
     connection.close();
-    for (const socket of server.clients) socket.terminate();
+    for (const socket of server.clients) {
+      socket.terminate();
+    }
     await new Promise<void>((resolve) => {
       server.close(() => {
         resolve();

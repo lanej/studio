@@ -23,8 +23,14 @@ export function usesNativePullInbox(harness: string): boolean {
 }
 
 export function supportedTrackingTarget(target: AgentTarget): boolean {
-  if (Object.is(target.harness, TrackingHarness.Codex)) return true;
-  if (!usesNativePullInbox(target.harness) || target.endpoint !== "local") return false;
+  if (Object.is(target.harness, TrackingHarness.Codex)) {
+    return true;
+  }
+
+  if (!usesNativePullInbox(target.harness) || target.endpoint !== "local") {
+    return false;
+  }
+
   return Object.is(target.harness, TrackingHarness.Pi)
     ? /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(target.sessionId)
     : /^[^\s\p{C}]{1,200}$/u.test(target.sessionId);
@@ -38,12 +44,14 @@ export interface AgentRef {
   label?: string;
   lastObservedRuntime?: { version: string; observedAt: UnixMillis };
 }
+
 export interface AgentTarget {
   harness: string;
   endpoint: string;
   sessionId: string;
   label?: string;
 }
+
 export interface TrackedPR extends Lifecycle {
   id: string;
   url: string;
@@ -55,10 +63,12 @@ export interface TrackedPR extends Lifecycle {
   lastRefreshError?: { at: UnixMillis; message: string };
   observation?: PRObservation;
 }
+
 export type ObservationPart<T> =
   | { state: "complete"; value: T }
   | { state: "partial"; value: T; reason: string }
   | { state: "unavailable"; reason: string };
+
 export interface CheckObservation {
   workflowRunId?: number;
   workflowRunAttempt?: number;
@@ -77,6 +87,7 @@ export interface CheckObservation {
   errorOutput?: string;
   url: string;
 }
+
 export interface ReviewObservation {
   body?: string;
   id: string;
@@ -86,6 +97,7 @@ export interface ReviewObservation {
   at: number;
   url: string;
 }
+
 export interface ReviewFeedback {
   source: "review" | "inline" | "conversation";
   id: string;
@@ -98,14 +110,17 @@ export interface ReviewFeedback {
   line?: number;
   reviewId?: string;
 }
+
 export interface TargetBase {
   ref: string;
   sha: string;
 }
+
 export interface PullRequestSource {
   author: string;
   repository: string;
 }
+
 export interface ActionEventContext {
   state: ActionState;
   prUrl: string;
@@ -114,6 +129,7 @@ export interface ActionEventContext {
   actorSessionId?: string;
   actorLabel?: string;
 }
+
 export interface PRObservation {
   description?: string;
   title?: string;
@@ -131,7 +147,9 @@ export interface PRObservation {
   feedback?: ObservationPart<ReviewFeedback[]>;
   workflows?: ObservationPart<CheckObservation[]>;
 }
+
 export type ObservationInput = Omit<PRObservation, "id" | "prId">;
+
 export enum ActionState {
   Open = "open",
   Acknowledged = "acknowledged",
@@ -139,6 +157,7 @@ export enum ActionState {
   Resolved = "resolved",
   Superseded = "superseded",
 }
+
 export type Blocker =
   | {
       kind: "check_results";
@@ -164,12 +183,14 @@ export type Blocker =
       reviewer: string;
       reviewedHeadSha: string;
     };
+
 export interface ExecutionProfile {
   name: string;
   instructions: string;
   harness?: string;
   model?: string;
 }
+
 export type ActionProgress =
   | { state: ActionState.Open }
   | {
@@ -184,6 +205,7 @@ export type ActionProgress =
       reason: string;
     }
   | { state: ActionState.Superseded; at: number; reason: string };
+
 export interface Action {
   id: string;
   prId: string;
@@ -198,6 +220,7 @@ export interface Action {
   createdAt: number;
   updatedAt: number;
 }
+
 export enum DeliveryState {
   Pending = "pending",
   Sending = "sending",
@@ -206,6 +229,7 @@ export enum DeliveryState {
   Unavailable = "unavailable",
   Cancelled = "cancelled",
 }
+
 export type DeliveryProgress =
   | { state: DeliveryState.Pending; nextAttemptAt: number }
   | { state: DeliveryState.Sending; startedAt: number }
@@ -221,6 +245,7 @@ export type DeliveryProgress =
       at: number;
       reason: string;
     };
+
 export interface Delivery {
   retryCount?: number;
   id: string;
@@ -230,6 +255,7 @@ export interface Delivery {
   createdAt: number;
   updatedAt: number;
 }
+
 export interface DeliveryAttempt {
   deliveryId: string;
   number: number;
@@ -240,6 +266,7 @@ export interface DeliveryAttempt {
     | { state: "accepted"; at: number; turnId?: string; queueId?: string }
     | { state: "rejected" | "uncertain"; at: number; reason: string };
 }
+
 export interface TrackingSnapshot {
   prs: TrackedPR[];
   agents: AgentRef[];
@@ -248,5 +275,6 @@ export interface TrackingSnapshot {
   attempts: DeliveryAttempt[];
   checkWatches: CheckWatch[];
 }
+
 export const unfinished = (a: Action): boolean =>
   [ActionState.Open, ActionState.Acknowledged, ActionState.Working].includes(a.progress.state);

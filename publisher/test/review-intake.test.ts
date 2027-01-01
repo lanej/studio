@@ -12,7 +12,10 @@ import {
 import { resolveReviewPlan, type ReviewAssessment } from "../src/publication/review-model.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
 import { defaultReviewPolicy } from "../src/publication/review-definition.js";
-import { effectiveReviewLevels, parseReviewIntakeContract } from "../src/publication/review-policy.js";
+import {
+  effectiveReviewLevels,
+  parseReviewIntakeContract,
+} from "../src/publication/review-policy.js";
 import { checkReviewIntake } from "../src/review/intake.js";
 
 const outcome = "**Existing receipts** remain readable after a worker restart.";
@@ -35,11 +38,16 @@ const evidence = [
   "<!-- review:evidence recovery -->\n\n**Replay the saved receipt** after a restart.",
 ].join("\n\n");
 const visual = "![Screenshot: Receipt state after restart](https://example.com/receipt.png)";
-const logs = '<details>\n<summary>Replay log</summary>\n\n```json\n{"read":true}\n```\n\n</details>';
+const logs =
+  '<details>\n<summary>Replay log</summary>\n\n```json\n{"read":true}\n```\n\n</details>';
 
 function withFixtureWordBudget(plan: ReturnType<typeof resolveReviewPlan>) {
   const { reviewTemplate } = plan;
-  return { ...plan, reviewTemplate: { ...reviewTemplate, limits: { ...reviewTemplate.limits, visibleMin: 1 } } };
+
+  return {
+    ...plan,
+    reviewTemplate: { ...reviewTemplate, limits: { ...reviewTemplate.limits, visibleMin: 1 } },
+  };
 }
 
 function descriptionErrors(plan: Parameters<typeof checkReviewDescription>[0], body: string) {
@@ -48,32 +56,44 @@ function descriptionErrors(plan: Parameters<typeof checkReviewDescription>[0], b
 
 test("templates keep decisive evidence visible and machine evidence collapsed", () => {
   const consequential = withFixtureWordBudget(resolveReviewPlan(layout, [], ["reader.ts"]));
-  expect(descriptionErrors(consequential, [outcome, visual, evidence, logs].join("\n\n"))).toEqual([]);
-  expect(descriptionErrors(consequential, [outcome, evidence, logs].join("\n\n")).join(" ")).toContain(
-    "comparison table",
+  expect(descriptionErrors(consequential, [outcome, visual, evidence, logs].join("\n\n"))).toEqual(
+    [],
   );
-  expect(descriptionErrors(consequential, [outcome, evidence, "| x |\n|---|"].join("\n\n")).join(" ")).toContain(
-    "comparison table",
-  );
+  expect(
+    descriptionErrors(consequential, [outcome, evidence, logs].join("\n\n")).join(" "),
+  ).toContain("comparison table");
+  expect(
+    descriptionErrors(consequential, [outcome, evidence, "| x |\n|---|"].join("\n\n")).join(" "),
+  ).toContain("comparison table");
   expect(
     descriptionErrors(
       consequential,
-      [outcome, visual, "<details>\n<summary>Evidence</summary>", evidence, "</details>"].join("\n\n"),
+      [outcome, visual, "<details>\n<summary>Evidence</summary>", evidence, "</details>"].join(
+        "\n\n",
+      ),
     ).join(" "),
   ).toContain("Add the recovery paragraph");
   expect(
-    descriptionErrors(consequential, [outcome, visual, evidence, "```json\n{}\n```"].join("\n\n")).join(" "),
+    descriptionErrors(
+      consequential,
+      [outcome, visual, evidence, "```json\n{}\n```"].join("\n\n"),
+    ).join(" "),
   ).toContain("Fold machine output");
 
   const item = layout.findings[0];
-  if (item === undefined) throw new Error("Missing test finding");
+  if (item === undefined) {
+    throw new Error("Missing test finding");
+  }
+
   const brief = resolveReviewPlan(
     { ...layout, findings: [{ ...item, reach: "local", impact: "behavior" }] },
     [],
     ["reader.ts"],
   );
   expect(descriptionErrors(brief, outcome.replaceAll("**", ""))).toEqual([]);
-  expect(descriptionErrors(brief, "## What changed\n\n" + outcome).join(" ")).toContain("Start with a paragraph");
+  expect(descriptionErrors(brief, "## What changed\n\n" + outcome).join(" ")).toContain(
+    "Start with a paragraph",
+  );
 
   const focused = resolveReviewPlan(
     { ...layout, findings: [{ ...item, reach: "cross_boundary", impact: "visual" }] },
@@ -81,14 +101,17 @@ test("templates keep decisive evidence visible and machine evidence collapsed", 
     ["reader.ts"],
   );
   expect(descriptionErrors(withFixtureWordBudget(focused), outcome + "\n\n" + visual)).toEqual([]);
-  expect(descriptionErrors(focused, outcome + "\n\n[Recording](https://example.com)").join(" ")).toContain(
-    "Place the required screenshot",
-  );
+  expect(
+    descriptionErrors(focused, outcome + "\n\n[Recording](https://example.com)").join(" "),
+  ).toContain("Place the required screenshot");
   expect(descriptionErrors(focused, outcome + "\n\n![Invalid](https://?)").join(" ")).toContain(
     "Place the required screenshot",
   );
-  const hiddenScreenshot = "> <details>\n> <summary>Hidden</summary>\n>\n> " + visual + "\n>\n> </details>";
-  expect(descriptionErrors(focused, [outcome, hiddenScreenshot].join("\n\n")).join(" ")).toContain("nested details");
+  const hiddenScreenshot =
+    "> <details>\n> <summary>Hidden</summary>\n>\n> " + visual + "\n>\n> </details>";
+  expect(descriptionErrors(focused, [outcome, hiddenScreenshot].join("\n\n")).join(" ")).toContain(
+    "nested details",
+  );
 });
 
 function rejectionMessage(operation: Promise<unknown>) {
@@ -121,11 +144,14 @@ test("supporting Markdown carries material evidence without replacing the scan-f
   const check = checkReviewDescription(plan, body);
   expect(check.errors).toEqual([]);
   expect(check.structuredDescription.support).toMatchObject({
-    "evidence compatibility": "Reader version Saved receipts Previous Load normally Updated Load normally",
+    "evidence compatibility":
+      "Reader version Saved receipts Previous Load normally Updated Load normally",
     "evidence recovery": "Let assessed requests finish before rolling back Producer.",
   });
   expect(check.structuredDescription.visuals).toHaveLength(1);
-  expect(checkReviewDescription(plan, body.replace("> [!WARNING]\n> ", "")).visibleWords).toBe(check.visibleWords);
+  expect(checkReviewDescription(plan, body.replace("> [!WARNING]\n> ", "")).visibleWords).toBe(
+    check.visibleWords,
+  );
   const wrapped = body.replace(
     "**Let assessed requests finish** before rolling back Producer.",
     "Note that assessed requests\n> must finish before rolling back Producer.",
@@ -135,7 +161,10 @@ test("supporting Markdown carries material evidence without replacing the scan-f
     { code: "paragraph_lead", section: "Recovery", line },
   ]);
   expect(
-    checkReviewDescription(plan, [outcome, ...introduction.slice(2), ...support].join("\n\n")).errors.join(" "),
+    checkReviewDescription(
+      plan,
+      [outcome, ...introduction.slice(2), ...support].join("\n\n"),
+    ).errors.join(" "),
   ).toContain("immediately after the opening paragraph");
   expect(
     checkReviewDescription(
@@ -163,14 +192,20 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
   const focusedQuestion = "Where can the owner find the merged PR?";
   const consequentialQuestion = "What does Studio need to use assessed review?";
   const item = layout.findings[0];
-  if (item === undefined) throw new Error("Missing test finding");
+  if (item === undefined) {
+    throw new Error("Missing test finding");
+  }
+
   const brief = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "local" }] },
     [],
     ["reader.ts"],
   );
   const focused = resolveReviewPlan(
-    { ...layout, findings: [{ ...item, impact: "visual", reach: "cross_boundary", question: focusedQuestion }] },
+    {
+      ...layout,
+      findings: [{ ...item, impact: "visual", reach: "cross_boundary", question: focusedQuestion }],
+    },
     [],
     ["reader.ts"],
   );
@@ -190,7 +225,12 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     ["reader.ts"],
   );
   const critical = resolveReviewPlan(
-    { ...layout, findings: [{ ...item, impact: "authority", question: "What if the head changes before execution?" }] },
+    {
+      ...layout,
+      findings: [
+        { ...item, impact: "authority", question: "What if the head changes before execution?" },
+      ],
+    },
     [],
     ["reader.ts"],
   );
@@ -213,7 +253,9 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
     [critical, "critical", "merge-authority.md", "comparison"],
   ] as const) {
     expect(plan.level).toBe(expectedLevel);
-    const body = await Bun.file(new URL("../docs/review-examples/" + filename, import.meta.url)).text();
+    const body = await Bun.file(
+      new URL("../docs/review-examples/" + filename, import.meta.url),
+    ).text();
     const check = checkReviewDescription(plan, body);
     expect(check.errors).toEqual([]);
     expect(Check(descriptionContract(plan).schema, check.structuredDescription)).toBe(true);
@@ -224,55 +266,81 @@ test("documentation descriptions satisfy their visual and answer contracts", asy
   const answer = "**Open the link** in the first line.";
   const valid = [outcome, visual, "<!-- review:answer receipt -->", answer].join("\n\n");
   expect(checkReviewDescription(answerPlan, valid).valid).toBe(true);
-  expect(checkReviewDescription(answerPlan, valid.replace(answer, focusedQuestion + " " + answer)).errors).toContain(
-    "Start with the answer. The hidden marker already identifies the review question.",
-  );
-  expect(checkReviewDescription(answerPlan, valid + " <!-- review:answer unrelated -->").errors).toContain(
-    "Put review markers on their own lines immediately above the paragraph.",
-  );
+  expect(
+    checkReviewDescription(answerPlan, valid.replace(answer, focusedQuestion + " " + answer))
+      .errors,
+  ).toContain("Start with the answer. The hidden marker already identifies the review question.");
+  expect(
+    checkReviewDescription(answerPlan, valid + " <!-- review:answer unrelated -->").errors,
+  ).toContain("Put review markers on their own lines immediately above the paragraph.");
   const contract = descriptionContract(answerPlan);
   const { structuredDescription } = checkReviewDescription(answerPlan, valid);
   expect(Check(contract.schema, { ...structuredDescription, answers: {} })).toBe(false);
   expect(
-    Check(contract.schema, { ...structuredDescription, visuals: [{ kind: "comparison", label: "Old / new" }] }),
+    Check(contract.schema, {
+      ...structuredDescription,
+      visuals: [{ kind: "comparison", label: "Old / new" }],
+    }),
   ).toBe(false);
   expect(
-    checkReviewDescription(answerPlan, valid.replace(visual, "[" + visual + "](https://example.com/receipt)")).valid,
+    checkReviewDescription(
+      answerPlan,
+      valid.replace(visual, "[" + visual + "](https://example.com/receipt)"),
+    ).valid,
   ).toBe(true);
-  expect(checkReviewDescription(answerPlan, valid.replace(visual + "\n\n", "") + "\n\n" + visual).valid).toBe(false);
-  expect(checkReviewDescription(answerPlan, valid.replace(answer, "To be determined.")).errors.join(" ")).toContain(
-    focusedQuestion,
-  );
-  expect(checkReviewDescription(answerPlan, valid.replace(answer, "— To be determined.")).valid).toBe(false);
   expect(
-    checkReviewDescription(answerPlan, valid.replace("review:answer receipt", "review:answer unrelated")).valid,
+    checkReviewDescription(answerPlan, valid.replace(visual + "\n\n", "") + "\n\n" + visual).valid,
   ).toBe(false);
   expect(
-    checkReviewDescription(answerPlan, valid + "\n\n<!-- review:answer receipt -->\n\nOpen the link again.").valid,
+    checkReviewDescription(answerPlan, valid.replace(answer, "To be determined.")).errors.join(" "),
+  ).toContain(focusedQuestion);
+  expect(
+    checkReviewDescription(answerPlan, valid.replace(answer, "— To be determined.")).valid,
+  ).toBe(false);
+  expect(
+    checkReviewDescription(
+      answerPlan,
+      valid.replace("review:answer receipt", "review:answer unrelated"),
+    ).valid,
+  ).toBe(false);
+  expect(
+    checkReviewDescription(
+      answerPlan,
+      valid + "\n\n<!-- review:answer receipt -->\n\nOpen the link again.",
+    ).valid,
   ).toBe(false);
   expect(descriptionTemplate(consequential).split(consequentialQuestion)).toHaveLength(2);
-  expect(descriptionTemplate(consequential)).toContain("Start the opening and each marked paragraph or callout");
+  expect(descriptionTemplate(consequential)).toContain(
+    "Start the opening and each marked paragraph or callout",
+  );
   const withoutQuestion = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
     [],
     ["reader.ts"],
   );
   const supporting = "Compare the two receipt states during startup.";
-  const placeholderTable = "| <!-- Old --> | <!-- New --> |\n| --- | --- |\n| <!-- Before --> | <!-- After --> |";
-  expect(checkReviewDescription(withoutQuestion, [outcome, placeholderTable, supporting].join("\n\n")).valid).toBe(
-    false,
-  );
+  const placeholderTable =
+    "| <!-- Old --> | <!-- New --> |\n| --- | --- |\n| <!-- Before --> | <!-- After --> |";
+  expect(
+    checkReviewDescription(withoutQuestion, [outcome, placeholderTable, supporting].join("\n\n"))
+      .valid,
+  ).toBe(false);
   expect(
     checkReviewDescription(
       withoutQuestion,
-      [outcome, "```mermaid\nflowchart TD\nthis is not a valid diagram !!!\n```", supporting].join("\n\n"),
+      [outcome, "```mermaid\nflowchart TD\nthis is not a valid diagram !!!\n```", supporting].join(
+        "\n\n",
+      ),
     ).valid,
   ).toBe(false);
 });
 
 test("scan feedback locates the affected prose and keeps independent word budgets", () => {
   const item = layout.findings[0];
-  if (item === undefined) throw new Error("Missing test finding");
+  if (item === undefined) {
+    throw new Error("Missing test finding");
+  }
+
   const brief = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "local" }] },
     [],
@@ -286,7 +354,9 @@ test("scan feedback locates the affected prose and keeps independent word budget
   expect(checkReviewDescription(brief, words(45)).valid).toBe(true);
   for (const actual of [5, 46]) {
     expect(
-      checkReviewDescription(brief, words(actual)).writingFindings.filter(({ code }) => code === "opening_words"),
+      checkReviewDescription(brief, words(actual)).writingFindings.filter(
+        ({ code }) => code === "opening_words",
+      ),
     ).toMatchObject([{ code: "opening_words", line: 1, words: { actual, min: 6, max: 45 } }]);
   }
   expect(
@@ -295,8 +365,10 @@ test("scan feedback locates the affected prose and keeps independent word budget
     ),
   ).toMatchObject([{ code: "opening_words", words: { actual: 5 } }]);
   expect(
-    checkReviewDescription(brief, "Th&#105;s&nbsp;PR updates receipts and restores delivery after retries.")
-      .writingFindings,
+    checkReviewDescription(
+      brief,
+      "Th&#105;s&nbsp;PR updates receipts and restores delivery after retries.",
+    ).writingFindings,
   ).toMatchObject([{ code: "paragraph_lead", line: 1 }]);
   expect(
     checkReviewDescription(
@@ -305,12 +377,22 @@ test("scan feedback locates the affected prose and keeps independent word budget
     ).valid,
   ).toBe(true);
   expect(
-    checkReviewDescription(brief, [outcome, "> # " + words(100) + "\n> " + visual].join("\n\n")).errors.join(" "),
+    checkReviewDescription(
+      brief,
+      [outcome, "> # " + words(100) + "\n> " + visual].join("\n\n"),
+    ).errors.join(" "),
   ).toContain("Use paragraphs for review prose.");
-  const fold = ["<details>\n<summary>Machine notes</summary>", words(500), "</details>"].join("\n\n");
-  expect(checkReviewDescription(brief, [outcome, fold].join("\n\n"))).toMatchObject({ valid: true, visibleWords: 10 });
+  const fold = ["<details>\n<summary>Machine notes</summary>", words(500), "</details>"].join(
+    "\n\n",
+  );
+  expect(checkReviewDescription(brief, [outcome, fold].join("\n\n"))).toMatchObject({
+    valid: true,
+    visibleWords: 10,
+  });
   const longSummary = fold.replace("Machine notes", words(113));
-  expect(checkReviewDescription(brief, [outcome, longSummary].join("\n\n")).writingFindings).toMatchObject([
+  expect(
+    checkReviewDescription(brief, [outcome, longSummary].join("\n\n")).writingFindings,
+  ).toMatchObject([
     { code: "description_words", line: 4, words: { actual: 121, min: 8, max: 120 } },
   ]);
 
@@ -351,15 +433,17 @@ test("scan feedback locates the affected prose and keeps independent word budget
     valid: true,
     visibleWords: 440,
   });
-  expect(checkReviewDescription(consequential, draftWithBlocksOf(72)).writingFindings).toMatchObject([
-    { code: "description_words", words: { actual: 656, min: 90, max: 650 } },
-  ]);
+  expect(
+    checkReviewDescription(consequential, draftWithBlocksOf(72)).writingFindings,
+  ).toMatchObject([{ code: "description_words", words: { actual: 656, min: 90, max: 650 } }]);
   const focused = resolveReviewPlan(
     { ...layout, findings: [{ ...item, impact: "behavior", reach: "cross_boundary" }] },
     [],
     ["reader.ts"],
   );
-  const diagram = ["```mermaid", "flowchart LR", `Reader --> Receipt["${words(100)}"]`, "```"].join("\n");
+  const diagram = ["```mermaid", "flowchart LR", `Reader --> Receipt["${words(100)}"]`, "```"].join(
+    "\n",
+  );
   expect(checkReviewDescription(focused, [outcome, diagram, fold].join("\n\n"))).toMatchObject({
     visibleWords: 10,
     structuredDescription: { visuals: [{ kind: "diagram" }] },
@@ -373,12 +457,22 @@ test("scan feedback locates the affected prose and keeps independent word budget
 
 test("focused descriptions put the outcome and marked answers at the left edge", () => {
   const item = layout.findings[0];
-  if (item === undefined) throw new Error("Missing test finding");
+  if (item === undefined) {
+    throw new Error("Missing test finding");
+  }
+
   const plan = withFixtureWordBudget(
     resolveReviewPlan(
       {
         ...layout,
-        findings: [{ ...item, impact: "behavior", reach: "cross_boundary", question: "What survives a restart?" }],
+        findings: [
+          {
+            ...item,
+            impact: "behavior",
+            reach: "cross_boundary",
+            question: "What survives a restart?",
+          },
+        ],
       },
       [],
       ["reader.ts"],
@@ -401,19 +495,29 @@ test("focused descriptions put the outcome and marked answers at the left edge",
     ["**Existing receipts**. They remain readable after a worker restart.", "scan_lead"],
     ["**Existing receipts**  \nRemain readable after a worker restart.", "scan_lead"],
     ["**Existing receipts** **remain readable** after a worker restart.", "scan_lead"],
-    ["**Existing receipts** [**remain readable after a worker restart**](https://example.com/receipt).", "scan_lead"],
+    [
+      "**Existing receipts** [**remain readable after a worker restart**](https://example.com/receipt).",
+      "scan_lead",
+    ],
     ["**Existing receipts** ***remain readable after a worker restart***.", "scan_lead"],
     ["**Existing receipts**remain readable after a worker restart.", "scan_lead"],
-    ["**Existing receipts survive a worker restart** ![Alt text only](https://example.com/receipt.png)", "scan_lead"],
+    [
+      "**Existing receipts survive a worker restart** ![Alt text only](https://example.com/receipt.png)",
+      "scan_lead",
+    ],
     ["**Receipts** remain readable after a worker restart.", "scan_lead_words"],
-    ["**Existing receipts stored by a worker before a restart** remain readable.", "scan_lead_words"],
+    [
+      "**Existing receipts stored by a worker before a restart** remain readable.",
+      "scan_lead_words",
+    ],
   ] as const) {
-    expect(checkReviewDescription(plan, description.replace(outcome, plain)).writingFindings).toMatchObject([
-      { code, line: 1 },
-    ]);
+    expect(
+      checkReviewDescription(plan, description.replace(outcome, plain)).writingFindings,
+    ).toMatchObject([{ code, line: 1 }]);
   }
   expect(
-    checkReviewDescription(plan, description.replace("**Saved receipts**", "Saved receipts")).writingFindings,
+    checkReviewDescription(plan, description.replace("**Saved receipts**", "Saved receipts"))
+      .writingFindings,
   ).toMatchObject([{ code: "scan_lead", section: "What survives a restart?", line: 8 }]);
 });
 
@@ -433,7 +537,10 @@ function git(root: string, ...args: string[]) {
     ],
     { cwd: root },
   );
-  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.toString());
+  }
+
   return result.stdout.toString().trim();
 }
 
@@ -446,8 +553,10 @@ test("review intake checks the saved GitHub body against the opted-in target and
     await writeFile(join(root, ".publisher/pr-contract.json"), JSON.stringify(config));
     const [brief, focused] = defaultReviewPolicy.levels;
     const consequential = defaultReviewPolicy.levels.find(({ id }) => id === "consequential");
-    if (brief === undefined || focused === undefined || consequential === undefined)
+    if (brief === undefined || focused === undefined || consequential === undefined) {
       throw new Error("Missing default levels");
+    }
+
     const migration = {
       id: "migration",
       name: "Migration",
@@ -481,14 +590,22 @@ test("review intake checks the saved GitHub body against the opted-in target and
     git(root, "commit", "-qm", "intake policy");
     const base = git(root, "rev-parse", "HEAD");
     await writeFile(join(root, "reader.ts"), "export const receipt = 1;\n");
-    await writeFile(join(root, ".publisher/review-intake.json"), JSON.stringify({ schemaVersion: 1 }));
+    await writeFile(
+      join(root, ".publisher/review-intake.json"),
+      JSON.stringify({ schemaVersion: 1 }),
+    );
 
     git(root, "add", ".");
     git(root, "commit", "-qm", "new reader");
     const head = git(root, "rev-parse", "HEAD");
     const packet = await reviewPlan(root, base, head);
-    expect(packet).toMatchObject({ policySource: ".publisher/review-intake.json", reviewLevels: intake.levels });
-    expect((await reviewPlan(root, head, head)).revision.policyDigest).not.toBe(packet.revision.policyDigest);
+    expect(packet).toMatchObject({
+      policySource: ".publisher/review-intake.json",
+      reviewLevels: intake.levels,
+    });
+    expect((await reviewPlan(root, head, head)).revision.policyDigest).not.toBe(
+      packet.revision.policyDigest,
+    );
     const file = join(root, "assess.json");
     await writeFile(
       file,
@@ -498,7 +615,10 @@ test("review intake checks the saved GitHub body against the opted-in target and
       }),
     );
     const plan = await reviewPlan(root, base, head, file);
-    if (plan.kind !== "review_plan") throw new Error("Expected a resolved review plan");
+    if (plan.kind !== "review_plan") {
+      throw new Error("Expected a resolved review plan");
+    }
+
     expect(plan).toMatchObject({
       level: "migration",
       levelName: "Migration",
@@ -515,13 +635,17 @@ test("review intake checks the saved GitHub body against the opted-in target and
       read(path: string) {
         if (path.includes("/contents/")) {
           expect(path).toEndWith("?ref=" + base);
-          if (!optedIn) return Promise.reject(new GitHubHTTPError(404));
+          if (!optedIn) {
+            return Promise.reject(new GitHubHTTPError(404));
+          }
+
           return Promise.resolve({
             type: "file",
             encoding: "base64",
             content: Buffer.from(remoteIntake).toString("base64"),
           });
         }
+
         const snapshot = {
           state: "open",
           draft: false,
@@ -529,7 +653,10 @@ test("review intake checks the saved GitHub body against the opted-in target and
           head: { sha: head, repo: { private: true, visibility: "private" } },
           base: { sha: base, repo: { private: true, visibility: "private" } },
         };
-        if (overwrite && optedIn) body += "\n\nEdited after intake.";
+        if (overwrite && optedIn) {
+          body += "\n\nEdited after intake.";
+        }
+
         return Promise.resolve(snapshot);
       },
     };
@@ -542,9 +669,15 @@ test("review intake checks the saved GitHub body against the opted-in target and
     ].join("\n\n");
     body = [outcome, support, logs].join("\n\n");
     expect(await rejectionMessage(check(file))).toContain("Expected 3–4");
-    body = body.replace(outcome, "**Stored receipt records** remain readable after a worker restart.");
+    body = body.replace(
+      outcome,
+      "**Stored receipt records** remain readable after a worker restart.",
+    );
     expect(await rejectionMessage(check(file))).toContain("rollback triggers");
-    body = body.replace(logs, "<!-- review:section rollback -->\n\nRoll back when the worker cannot read receipts.");
+    body = body.replace(
+      logs,
+      "<!-- review:section rollback -->\n\nRoll back when the worker cannot read receipts.",
+    );
     expect(await rejectionMessage(check(file))).toContain("Use a populated table");
     body = body.replace(
       "Roll back when the worker cannot read receipts.",
@@ -559,9 +692,13 @@ test("review intake checks the saved GitHub body against the opted-in target and
       kind: "table",
       text: "Trigger Action Worker fails to load receipts Restore the prior version",
     });
-    expect(Check(plan.descriptionContract.schema, { ...checked.structuredDescription, sections: {} })).toBe(false);
+    expect(
+      Check(plan.descriptionContract.schema, { ...checked.structuredDescription, sections: {} }),
+    ).toBe(false);
     const prose = { rollback: { kind: "prose", text: "Roll back after a failed restart." } };
-    expect(Check(plan.descriptionContract.schema, { ...checked.structuredDescription, sections: prose })).toBe(false);
+    expect(
+      Check(plan.descriptionContract.schema, { ...checked.structuredDescription, sections: prose }),
+    ).toBe(false);
     expect(await check(file)).toEqual({ targetSha: base, headSha: head, diffBaseSha: base });
     remoteIntake = '{"schemaVersion":1}';
     expect(await rejectionMessage(check(file))).toContain("must match the saved GitHub contract");
@@ -575,11 +712,17 @@ test("review intake checks the saved GitHub body against the opted-in target and
     });
     const legacyLevels = [brief, focused, consequential].map((level) => {
       const { opening, paragraphMax, listItemMax, visible } = level.schema.limits;
+
       return {
         ...level,
         schema: {
           ...level.schema,
-          limits: { opening, paragraphMax, listItemMax, visible: level.id === "focused" ? 220 : visible },
+          limits: {
+            opening,
+            paragraphMax,
+            listItemMax,
+            visible: level.id === "focused" ? 220 : visible,
+          },
         },
       };
     });
@@ -614,19 +757,30 @@ test("review intake checks the saved GitHub body against the opted-in target and
     const v2Levels = effectiveReviewLevels(legacy);
     expect(v2Levels).toEqual(legacyLevels);
     const v2Plan = resolveReviewPlan(
-      { ...layout, findings: layout.findings.map((finding) => ({ ...finding, reach: "cross_boundary" })) },
+      {
+        ...layout,
+        findings: layout.findings.map((finding) => ({ ...finding, reach: "cross_boundary" })),
+      },
       [],
       ["reader.ts"],
       { levels: v2Levels, observedEvidence: defaultReviewPolicy.observedEvidence },
     );
-    expect(v2Plan).toMatchObject({ level: "focused", reviewTemplate: { limits: { visible: 220 } } });
+    expect(v2Plan).toMatchObject({
+      level: "focused",
+      reviewTemplate: { limits: { visible: 220 } },
+    });
     expect(() =>
       parseReviewIntakeContract(
-        JSON.stringify({ ...intake, rules: [{ id: "removed", impact: "behavior", minimum: "focused", evidence: [] }] }),
+        JSON.stringify({
+          ...intake,
+          rules: [{ id: "removed", impact: "behavior", minimum: "focused", evidence: [] }],
+        }),
       ),
     ).toThrow("names an unknown level focused");
     expect(() =>
-      parseReviewIntakeContract(JSON.stringify({ ...intake, levels: [...intake.levels].reverse() })),
+      parseReviewIntakeContract(
+        JSON.stringify({ ...intake, levels: [...intake.levels].reverse() }),
+      ),
     ).toThrow("Put one unconditional boundary in the first review level");
 
     const unreachable = {
@@ -634,17 +788,23 @@ test("review intake checks the saved GitHub body against the opted-in target and
       boundaries: [{ id: "no-question", when: { status: ["inferred"], hasQuestion: false } }],
     };
     expect(() =>
-      parseReviewIntakeContract(JSON.stringify({ ...intake, levels: [intake.levels[0], unreachable] })),
+      parseReviewIntakeContract(
+        JSON.stringify({ ...intake, levels: [intake.levels[0], unreachable] }),
+      ),
     ).toThrow("missing questions only match observed");
     const invalid = structuredClone(migration);
     const invalidPolicy = () => JSON.stringify({ ...intake, levels: [intake.levels[0], invalid] });
     invalid.schema.scanning.leadWords.min = 5;
-    expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("Invalid F-pattern lead word range");
+    expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow(
+      "Invalid F-pattern lead word range",
+    );
     invalid.schema.scanning.leadWords.min = 3;
     invalid.schema.limits.visible = invalid.schema.limits.opening.min;
     expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("Invalid visible word range");
     invalid.schema.limits.visibleMin = invalid.schema.limits.opening.min;
-    expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow("The visible word limit is too small");
+    expect(() => parseReviewIntakeContract(invalidPolicy())).toThrow(
+      "The visible word limit is too small",
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

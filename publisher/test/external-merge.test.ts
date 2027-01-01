@@ -8,7 +8,12 @@ import { join } from "node:path";
 import { createApplicationFixture, type ApplicationFixture } from "./support/application.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
 import { GitHubRateLimitError } from "../src/github/reads.js";
-import { ChainState, EntryState, OperationState, type MergeEntry } from "../src/merging/contracts.js";
+import {
+  ChainState,
+  EntryState,
+  OperationState,
+  type MergeEntry,
+} from "../src/merging/contracts.js";
 import type { MergeProvider, MergeSnapshot } from "../src/merging/github.js";
 import type { ObservationInput } from "../src/tracking/types.js";
 
@@ -51,6 +56,7 @@ function snapshot(sha = head): MergeSnapshot {
     reviews: { state: "complete", value: [] },
     feedback: { state: "complete", value: [] },
   };
+
   return {
     observation,
     draft: false,
@@ -217,7 +223,10 @@ test("different assessed heads and closed unmerged PRs cancel entries without im
     f.closePR(second);
     await coordinator.merging.tick();
     const entries = coordinator.store.merging.entriesForChain(chain.id);
-    assert.equal(entries.find((e) => e.prId === coordinator.store.tracking.pr(first).id)?.state, EntryState.Merged);
+    assert.equal(
+      entries.find((e) => e.prId === coordinator.store.tracking.pr(first).id)?.state,
+      EntryState.Merged,
+    );
     const cancelled = entries.find((e) => e.prId === coordinator.store.tracking.pr(second).id);
     assert.equal(cancelled?.state, EntryState.Cancelled);
     assert.equal(cancelled.mergeCommit, undefined);
@@ -276,7 +285,15 @@ test("unconfirmed merge commits and rate limits retain unknown outcomes with bou
     assert.equal(f.effects(), 0);
   }));
 
-for (const change of ["pause", "cancel", "owner", "receipt", "rearm", "operation", "observation"] as const)
+for (const change of [
+  "pause",
+  "cancel",
+  "owner",
+  "receipt",
+  "rearm",
+  "operation",
+  "observation",
+] as const) {
   test(`external inspection cannot overwrite concurrent ${change} changes`, () =>
     fixture(async (f) => {
       const entry = f.ready();
@@ -305,7 +322,12 @@ for (const change of ["pause", "cancel", "owner", "receipt", "rearm", "operation
             });
             break;
           case "rearm":
-            store.autoMerge(first, coordinator.store.tracking.pr(first).ownerAgentId, true, "rearm");
+            store.autoMerge(
+              first,
+              coordinator.store.tracking.pr(first).ownerAgentId,
+              true,
+              "rearm",
+            );
             break;
           case "observation":
             coordinator.store.tracking.observe(
@@ -342,16 +364,27 @@ for (const change of ["pause", "cancel", "owner", "receipt", "rearm", "operation
       await coordinator.merging.tick();
       assert.notEqual(store.entryById(entry.id)?.state, EntryState.Merged);
       assert.notEqual(store.chain(entry.chainId).state, ChainState.Completed);
-      if (change === "cancel") assert.equal(store.chain(entry.chainId).state, ChainState.Cancelled);
-      if (change === "pause") assert.equal(store.chain(entry.chainId).state, ChainState.Paused);
-      if (change === "operation") assert.equal(store.operations(entry.prId)[0]?.state, OperationState.Uncertain);
+      if (change === "cancel") {
+        assert.equal(store.chain(entry.chainId).state, ChainState.Cancelled);
+      }
+
+      if (change === "pause") {
+        assert.equal(store.chain(entry.chainId).state, ChainState.Paused);
+      }
+
+      if (change === "operation") {
+        assert.equal(store.operations(entry.prId)[0]?.state, OperationState.Uncertain);
+      }
+
       if (["pause", "cancel", "operation"].includes(change)) {
         const reads = f.reads();
         await coordinator.merging.tick();
         assert.equal(f.reads(), reads);
       }
+
       assert.equal(f.effects(), 0);
     }));
+}
 
 test("shutdown during external confirmation does not report a terminal outcome", () =>
   fixture(async (f) => {
@@ -372,7 +405,11 @@ test("entry-level uncertainty remains unconfirmed without an operation lease", (
   fixture(async (f) => {
     const entry = f.ready();
     f.closePR();
-    f.current().store.merging.state(entry, EntryState.Uncertain, "Historical effect remains unconfirmed");
+    f.current().store.merging.state(
+      entry,
+      EntryState.Uncertain,
+      "Historical effect remains unconfirmed",
+    );
     await f.current().merging.tick();
     assert.equal(f.current().store.merging.entryById(entry.id)?.state, EntryState.Uncertain);
     assert.equal(f.reads(), 0);

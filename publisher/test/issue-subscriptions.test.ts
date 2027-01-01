@@ -84,6 +84,7 @@ function setup(changed?: () => void) {
   });
   const value = issue(owner.id);
   store.issues.save(value, "enrolled", value.detail);
+
   return {
     directory,
     store,
@@ -101,14 +102,20 @@ async function rejection(request: Promise<unknown>): Promise<string> {
   try {
     await request;
   } catch (error) {
-    if (error instanceof Error) return error.message;
+    if (error instanceof Error) {
+      return error.message;
+    }
+
     throw new Error("Expected an Error rejection", { cause: error });
   }
   throw new Error("Expected the RPC to reject");
 }
 
 function required<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error("Expected fixture value");
+  if (value === undefined) {
+    throw new Error("Expected fixture value");
+  }
+
   return value;
 }
 
@@ -119,7 +126,11 @@ function inbox(store: Store, agentId: string) {
 test("complete source observations fan out only selected events and retain frozen bounded evidence", () => {
   const f = setup();
   try {
-    f.store.issues.subscriptions.set(f.value, f.owner.id, [Kind.Title, Kind.Description, Kind.Comment]);
+    f.store.issues.subscriptions.set(f.value, f.owner.id, [
+      Kind.Title,
+      Kind.Description,
+      Kind.Comment,
+    ]);
     f.store.issues.subscriptions.set(f.value, f.observer.id, [Kind.Closed, Kind.Reopened]);
     const first = observation();
     f.store.issues.subscriptions.observe(f.value, first);
@@ -148,17 +159,28 @@ test("complete source observations fan out only selected events and retain froze
       Kind.Description,
       Kind.Comment,
     ]);
-    expect(inbox(f.store, f.observer.id).map((m) => m.notice?.issueEventKind)).toEqual([Kind.Closed]);
+    expect(inbox(f.store, f.observer.id).map((m) => m.notice?.issueEventKind)).toEqual([
+      Kind.Closed,
+    ]);
     f.store.issues.subscriptions.observe(f.value, changed);
-    f.store.issues.save({ ...f.value, detail: "Another coordinator state" }, "paused", "Another coordinator state");
+    f.store.issues.save(
+      { ...f.value, detail: "Another coordinator state" },
+      "paused",
+      "Another coordinator state",
+    );
     expect(inbox(f.store, f.owner.id)).toHaveLength(3);
     const messages = inbox(f.store, f.owner.id);
     const digest = renderDigest(messages);
     expect(digest.body).not.toContain("UNTRUSTED");
-    for (const message of inbox(f.store, f.owner.id)) expect(message.notice?.issueRevision).toMatch(/^[a-f0-9]{64}$/u);
+    for (const message of inbox(f.store, f.owner.id)) {
+      expect(message.notice?.issueRevision).toMatch(/^[a-f0-9]{64}$/u);
+    }
     expect(digest.body).not.toContain("Edited title");
     const message = messages.find((m) => m.notice?.issueEventKind === Kind.Comment);
-    if (message === undefined) throw new Error("Selected comment notice missing");
+    if (message === undefined) {
+      throw new Error("Selected comment notice missing");
+    }
+
     const before = f.store.issues.get(f.value.id);
     f.store.issues.save({ ...before, title: "Later title" }, "changed", "Later title");
     const read = inspectMessage(
@@ -175,7 +197,10 @@ test("complete source observations fan out only selected events and retain froze
     );
     const item = read.items[0];
     expect(item?.source.case).toBe("issue");
-    if (item?.source.case !== "issue") throw new Error("Missing issue evidence");
+    if (item?.source.case !== "issue") {
+      throw new Error("Missing issue evidence");
+    }
+
     expect(item.source.value.evidence).toMatchObject({
       kind: WireKind.COMMENT,
       commentId: "comment-1",
@@ -195,14 +220,19 @@ test("complete source observations fan out only selected events and retain froze
       (m) => m.applicable,
     );
     expect(
-      JSON.stringify(filtered, (_key, value: unknown) => (typeof value === "bigint" ? String(value) : value)),
+      JSON.stringify(filtered, (_key, value: unknown) =>
+        typeof value === "bigint" ? String(value) : value,
+      ),
     ).not.toContain("UNTRUSTED");
     f.store.issues.subscriptions.observe(f.value, {
       ...changed,
       closed: false,
       revision: "3",
     });
-    expect(inbox(f.store, f.observer.id).map((m) => m.notice?.issueEventKind)).toEqual([Kind.Closed, Kind.Reopened]);
+    expect(inbox(f.store, f.observer.id).map((m) => m.notice?.issueEventKind)).toEqual([
+      Kind.Closed,
+      Kind.Reopened,
+    ]);
     f.store.issues.subscriptions.observe(f.value, {
       ...changed,
       revision: "4",
@@ -214,7 +244,9 @@ test("complete source observations fan out only selected events and retain froze
         },
       ],
     });
-    expect(inbox(f.store, f.owner.id).filter((m) => m.notice?.issueEventKind === Kind.Comment)).toHaveLength(2);
+    expect(
+      inbox(f.store, f.owner.id).filter((m) => m.notice?.issueEventKind === Kind.Comment),
+    ).toHaveLength(2);
   } finally {
     f.close();
   }
@@ -250,8 +282,12 @@ test("legacy defaults, explicit mute and pending mixed selection changes preserv
     const pending = inbox(f.store, f.observer.id);
     expect(pending).toHaveLength(2);
     const frozen = renderDigest(pending);
-    f.store.issues.atomic(() => f.store.issues.subscriptions.set(f.value, f.observer.id, [Kind.Comment]));
-    expect(inbox(f.store, f.observer.id).map((m) => m.notice?.issueEventKind)).toEqual([Kind.Comment]);
+    f.store.issues.atomic(() =>
+      f.store.issues.subscriptions.set(f.value, f.observer.id, [Kind.Comment]),
+    );
+    expect(inbox(f.store, f.observer.id).map((m) => m.notice?.issueEventKind)).toEqual([
+      Kind.Comment,
+    ]);
     expect(frozen.messageIds).toHaveLength(2);
     expect(f.store.tracking.inbox.get(required(pending[0]).id)?.applicable).toBe(false);
     expect(inbox(f.store, f.owner.id)).toHaveLength(0);
@@ -336,7 +372,9 @@ test("generated RPC and native CLI update a paused closed issue without dispatch
           }),
         ),
       ).toContain("Issue ID required");
-      expect(await rejection(client.listIssueSubscriptions({ issueId }))).toContain("Issue ID required");
+      expect(await rejection(client.listIssueSubscriptions({ issueId }))).toContain(
+        "Issue ID required",
+      );
     }
     expect(await client.listIssueSubscriptions({ issueId: value.id })).toEqual(originalSelection);
     const selected = await client.setIssueSubscription({
@@ -376,10 +414,14 @@ test("generated RPC and native CLI update a paused closed issue without dispatch
     ]);
     expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
     expect(stdout).toContain('"mode":"selected"');
-    expect((await client.listIssueSubscriptions({ issueId: value.id })).subscriptions[0]?.events).toEqual([]);
+    expect(
+      (await client.listIssueSubscriptions({ issueId: value.id })).subscriptions[0]?.events,
+    ).toEqual([]);
     expect(coordinator.store.issues.get(value.id)).toEqual(value);
     await client.setIssueSubscription({ issueId: value.id, agentId: owner.id });
-    expect((await client.listIssueSubscriptions({ issueId: value.id })).subscriptions[0]?.mode).toBe("legacy");
+    expect(
+      (await client.listIssueSubscriptions({ issueId: value.id })).subscriptions[0]?.mode,
+    ).toBe("legacy");
     expect(coordinator.store.issues.assignments(value.id)).toEqual([]);
   } finally {
     await coordinator.close();
@@ -512,8 +554,10 @@ test("service observation reconciles queued mixed digests while terminal source 
       if (
         slots.get(owner.id)?.body.includes("Issue title") === true &&
         slots.get(owner.id)?.body.includes("Issue comment") === true
-      )
+      ) {
         break;
+      }
+
       await Bun.sleep(10);
     }
     const active = required(coordinator.store.digests.active(owner.id));
@@ -530,8 +574,10 @@ test("service observation reconciles queued mixed digests while terminal source 
       if (
         slots.get(owner.id)?.body.includes("Issue title") === false &&
         slots.get(owner.id)?.body.includes("Issue comment") === true
-      )
+      ) {
         break;
+      }
+
       await Bun.sleep(10);
     }
     expect(slots.get(owner.id)?.body).not.toContain("Issue title");
@@ -607,9 +653,9 @@ test("service observation reconciles queued mixed digests while terminal source 
     });
     await service.tick();
     expect(reads).toBe(before + 1);
-    expect(inbox(coordinator.store, owner.id).map((message) => message.notice?.issueEventKind)).toContain(
-      Kind.RefreshFailure,
-    );
+    expect(
+      inbox(coordinator.store, owner.id).map((message) => message.notice?.issueEventKind),
+    ).toContain(Kind.RefreshFailure);
     expect(coordinator.store.issues.get(value.id)).toMatchObject({
       stage: IssueStage.Cancelled,
       waiting: Waiting.None,
@@ -620,9 +666,9 @@ test("service observation reconciles queued mixed digests while terminal source 
     current = { ...current, complete: true, revision: "4" };
     due();
     await service.tick();
-    expect(inbox(coordinator.store, owner.id).map((message) => message.notice?.issueEventKind)).toContain(
-      Kind.RefreshRecovery,
-    );
+    expect(
+      inbox(coordinator.store, owner.id).map((message) => message.notice?.issueEventKind),
+    ).toContain(Kind.RefreshRecovery);
     expect(coordinator.store.issues.get(value.id)).toMatchObject({
       stage: IssueStage.Cancelled,
       waiting: Waiting.None,
@@ -658,9 +704,13 @@ test("status deactivation preserves content and muted unchanged saves do not acc
     });
     try {
       const count = () =>
-        Number(db.prepare("SELECT COUNT(*) AS count FROM issue_notification_events").get()?.["count"]);
+        Number(
+          db.prepare("SELECT COUNT(*) AS count FROM issue_notification_events").get()?.["count"],
+        );
       const before = count();
-      for (let i = 0; i < 3; i++) f.store.issues.save({ ...f.value, detail: "Muted status" }, "paused", "Muted status");
+      for (let i = 0; i < 3; i++) {
+        f.store.issues.save({ ...f.value, detail: "Muted status" }, "paused", "Muted status");
+      }
       expect(count()).toBe(before);
     } finally {
       db.close();
@@ -679,19 +729,33 @@ test("refresh episodes preserve long-error provenance and do not reclassify an o
     const detail = "x".repeat(16000) + "last error bytes";
     f.store.issues.subscriptions.failure(f.value, detail);
     const failure = required(
-      inbox(f.store, f.owner.id).find((message) => message.notice?.issueEventKind === Kind.RefreshFailure),
+      inbox(f.store, f.owner.id).find(
+        (message) => message.notice?.issueEventKind === Kind.RefreshFailure,
+      ),
     );
-    expect(f.store.issues.subscriptions.evidence(failure.notice?.issueEventId ?? "")).toMatchObject({
-      afterTruncated: true,
-      afterDigest: createHash("sha256").update(detail).digest("hex"),
-    });
-    f.store.issues.save({ ...f.value, detail: "Paused by operator" }, "pause", "Paused by operator");
-    expect(inbox(f.store, f.observer.id).map((message) => message.notice?.issueEventKind)).toEqual([Kind.Coordinator]);
+    expect(f.store.issues.subscriptions.evidence(failure.notice?.issueEventId ?? "")).toMatchObject(
+      {
+        afterTruncated: true,
+        afterDigest: createHash("sha256").update(detail).digest("hex"),
+      },
+    );
+    f.store.issues.save(
+      { ...f.value, detail: "Paused by operator" },
+      "pause",
+      "Paused by operator",
+    );
+    expect(inbox(f.store, f.observer.id).map((message) => message.notice?.issueEventKind)).toEqual([
+      Kind.Coordinator,
+    ]);
     f.store.issues.subscriptions.observe(f.value, observation("2"));
     const recovery = required(
-      inbox(f.store, f.owner.id).find((message) => message.notice?.issueEventKind === Kind.RefreshRecovery),
+      inbox(f.store, f.owner.id).find(
+        (message) => message.notice?.issueEventKind === Kind.RefreshRecovery,
+      ),
     );
-    expect(f.store.issues.subscriptions.evidence(recovery.notice?.issueEventId ?? "")).toMatchObject({
+    expect(
+      f.store.issues.subscriptions.evidence(recovery.notice?.issueEventId ?? ""),
+    ).toMatchObject({
       beforeTruncated: true,
       beforeDigest: createHash("sha256").update(detail).digest("hex"),
     });
@@ -714,7 +778,9 @@ test("first unchanged save seeds status identity from a retained legacy notice w
       );
       const id = randomUUID();
       const revision = createHash("sha256")
-        .update(JSON.stringify([f.value.stage, f.value.waiting, f.value.brief?.version, f.value.detail]))
+        .update(
+          JSON.stringify([f.value.stage, f.value.waiting, f.value.brief?.version, f.value.detail]),
+        )
         .digest("hex");
       const notice = {
         version: 1 as const,
@@ -737,7 +803,9 @@ test("first unchanged save seeds status identity from a retained legacy notice w
       );
       f.store.issues.save({ ...f.value }, "observed", "Unchanged observation");
       expect(inbox(f.store, f.owner.id).map((message) => message.id)).toEqual([id]);
-      expect(Number(db.prepare("SELECT COUNT(*) AS count FROM issue_notices").get()?.["count"])).toBe(1);
+      expect(
+        Number(db.prepare("SELECT COUNT(*) AS count FROM issue_notices").get()?.["count"]),
+      ).toBe(1);
     } finally {
       db.close();
     }
@@ -788,6 +856,7 @@ function controlledPolicy(): ReturnType<IssueOptions["policy"]> {
     instructions: "",
     timeoutMs: 1000,
   };
+
   return {
     hash: "test",
     stage: "beta",
@@ -818,21 +887,31 @@ test("in-flight cancellation or subscription removal cannot restore terminal exe
       }),
     );
     try {
-      f.store.issues.subscriptions.set(f.value, f.owner.id, [Kind.Title, Kind.RefreshFailure, Kind.RefreshRecovery]);
+      f.store.issues.subscriptions.set(f.value, f.owner.id, [
+        Kind.Title,
+        Kind.RefreshFailure,
+        Kind.RefreshRecovery,
+      ]);
       f.store.issues.save({ ...f.value, nextAt: 0 }, "due", "Due");
       const work = service.tick();
       await started.promise;
       service.command(f.value.id, "cancel", "", 0, `cancel-${outcome}`);
       const cancelled = f.store.issues.get(f.value.id);
-      if (outcome === "unsubscribed") f.store.issues.subscriptions.set(cancelled, f.owner.id, []);
-      if (outcome === "failure") pending.reject(new Error("Deferred source failure"));
-      else
+      if (outcome === "unsubscribed") {
+        f.store.issues.subscriptions.set(cancelled, f.owner.id, []);
+      }
+
+      if (outcome === "failure") {
+        pending.reject(new Error("Deferred source failure"));
+      } else {
         pending.resolve({
           ...observation("2"),
           title: "Remote edit",
           body: "Remote body",
           complete: outcome !== "incomplete",
         });
+      }
+
       await work;
       const after = f.store.issues.get(f.value.id);
       expect({
@@ -841,10 +920,11 @@ test("in-flight cancellation or subscription removal cannot restore terminal exe
         updatedAt: cancelled.updatedAt,
       }).toEqual(cancelled);
       expect(f.store.issues.assignments(f.value.id)).toEqual([]);
-      if (outcome === "failure" || outcome === "incomplete")
-        expect(inbox(f.store, f.owner.id).map((message) => message.notice?.issueEventKind)).toContain(
-          Kind.RefreshFailure,
-        );
+      if (outcome === "failure" || outcome === "incomplete") {
+        expect(
+          inbox(f.store, f.owner.id).map((message) => message.notice?.issueEventKind),
+        ).toContain(Kind.RefreshFailure);
+      }
     } finally {
       await service.close();
       f.close();
@@ -1096,10 +1176,12 @@ test("selected source comments include reconciled Publisher posts without adding
     const comment = required(
       inbox(f.store, f.owner.id).find((message) => message.notice?.issueEventKind === Kind.Comment),
     );
-    expect(f.store.issues.subscriptions.evidence(comment.notice?.issueEventId ?? "")).toMatchObject({
-      commentId: "own",
-      after: ownBody,
-    });
+    expect(f.store.issues.subscriptions.evidence(comment.notice?.issueEventId ?? "")).toMatchObject(
+      {
+        commentId: "own",
+        after: ownBody,
+      },
+    );
     expect(f.store.issues.get(f.value.id)).toMatchObject({
       pendingComments: [],
       comments: [],
@@ -1129,7 +1211,8 @@ test("scheduled issue source changes wake reconciliation without polling SQLite"
     expect(changes).toBeGreaterThan(0);
     expect(
       inbox(f.store, f.owner.id).some(
-        (message) => message.notice?.kind === "issue" && message.notice.issueEventKind === Kind.Title,
+        (message) =>
+          message.notice?.kind === "issue" && message.notice.issueEventKind === Kind.Title,
       ),
     ).toBe(true);
     changes = 0;

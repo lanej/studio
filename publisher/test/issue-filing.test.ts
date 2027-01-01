@@ -49,6 +49,7 @@ test("issue file distinguishes a lost response from a rate-limited request", asy
         throw new Error("Unexpected mock request " + method + " " + url);
       };`,
     );
+
     async function run(
       subject: string,
       visible: boolean,
@@ -93,6 +94,7 @@ test("issue file distinguishes a lost response from a rate-limited request", asy
       ]);
       return { code, output, error };
     }
+
     const invalid = await run(title, false, { repo: "example/K" });
     expect(invalid.code).toBe(1);
     expect(invalid.error).toContain("Expected --repo OWNER/REPO");
@@ -123,13 +125,18 @@ test("issue file distinguishes a lost response from a rate-limited request", asy
     const accepted = await run(title, false, { id: "rate-limit", post: "accepted" });
     expect(accepted.code).toBe(0);
     expect(accepted.output.trim()).toBe(
-      JSON.stringify({ url: "https://github.com/example/studio/issues/42", requestId: "rate-limit" }),
+      JSON.stringify({
+        url: "https://github.com/example/studio/issues/42",
+        requestId: "rate-limit",
+      }),
     );
     expect(await readFile(join(directory, "rate-limit.posts"), "utf8")).toBe("POST\nPOST\n");
 
     const delayed = run(title, false, { id: "concurrent", post: "delayed" });
     const concurrentIssue = join(directory, "concurrent");
-    for (let attempt = 0; attempt < 100 && !existsSync(concurrentIssue); attempt++) await Bun.sleep(10);
+    for (let attempt = 0; attempt < 100 && !existsSync(concurrentIssue); attempt++) {
+      await Bun.sleep(10);
+    }
     const reconciled = await run(title, true, { id: "concurrent" });
     await writeFile(concurrentIssue + ".release", "");
     expect(reconciled.code).toBe(0);

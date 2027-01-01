@@ -10,8 +10,13 @@ async function select(terminal: PiTerminal, label: string): Promise<void> {
   for (let step = 0; step < 16; step++) {
     await terminal.send("\t");
     await terminal.pump(100);
-    if (terminal.screen.display.some((line) => ["↗", "▸", "▾"].some((mark) => line.includes(`› ${mark} ${label}`))))
+    if (
+      terminal.screen.display.some((line) =>
+        ["↗", "▸", "▾"].some((mark) => line.includes(`› ${mark} ${label}`)),
+      )
+    ) {
       return;
+    }
   }
   await terminal.capture("action-selection-failure");
   assert.fail(`Could not select ${label}\n${terminal.text()}`);
@@ -19,7 +24,10 @@ async function select(terminal: PiTerminal, label: string): Promise<void> {
 
 async function reveal(terminal: PiTerminal, text: string): Promise<void> {
   for (let step = 0; step < 80; step++) {
-    if (flat(terminal.text()).includes(text)) return;
+    if (flat(terminal.text()).includes(text)) {
+      return;
+    }
+
     await terminal.send("j");
   }
   await terminal.contains(text);
@@ -30,7 +38,11 @@ const {
 } = parseArgs({ options: { input: { type: "string" }, output: { type: "string" } } });
 assert(input !== undefined && output !== undefined, "--input and --output are required");
 const fixture = z
-  .object({ project: z.string(), env: z.object({ STUDIO_CONFIG: z.string() }).catchall(z.string()), task: z.string() })
+  .object({
+    project: z.string(),
+    env: z.object({ STUDIO_CONFIG: z.string() }).catchall(z.string()),
+    task: z.string(),
+  })
   .parse(await readJson(input));
 const home = await temporary("st-rec-ui-");
 try {
@@ -39,7 +51,10 @@ try {
     .loose()
     .parse(await readJson(fixture.env.STUDIO_CONFIG));
   const unavailable = join(home, "unavailable.json");
-  await writeJson(unavailable, { ...config, runtime: { ...config.runtime, enabled: false, projects: [] } });
+  await writeJson(unavailable, {
+    ...config,
+    runtime: { ...config.runtime, enabled: false, projects: [] },
+  });
   for (const mode of ["retained", "unavailable", "missing"]) {
     const env = {
       ...fixture.env,
@@ -61,7 +76,12 @@ try {
         session,
         columns,
         rows: 34,
-        args: ["--theme", join(root, "resources/sage-midnight.json"), "--use-theme", "sage-midnight"],
+        args: [
+          "--theme",
+          join(root, "resources/sage-midnight.json"),
+          "--use-theme",
+          "sage-midnight",
+        ],
       });
       try {
         await terminal.contains("recovery-fixture-ready");
@@ -80,12 +100,18 @@ try {
           await reveal(terminal, "Retry unavailable");
           await terminal.capture("recovery-unavailable");
         }
+
         await select(terminal, "Execution evidence");
         await terminal.send("\r");
         if (mode === "missing") {
-          for (let step = 0; step < 10; step++) await terminal.send("j");
+          for (let step = 0; step < 10; step++) {
+            await terminal.send("j");
+          }
           await terminal.contains("No local execution receipts");
-        } else await reveal(terminal, "EXPECTED_REJECTION");
+        } else {
+          await reveal(terminal, "EXPECTED_REJECTION");
+        }
+
         await terminal.capture(`${mode}-execution-evidence`);
       } finally {
         await terminal.close();

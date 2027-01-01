@@ -10,7 +10,10 @@ test("Pi maintenance selects only a newer stable release", async () => {
   const latest = join(root, "latest.json");
   const output = join(root, "output");
   try {
-    await writeFile(join(root, "package.json"), '{"devDependencies":{"@earendil-works/pi-coding-agent":"1.8.9"}}');
+    await writeFile(
+      join(root, "package.json"),
+      '{"devDependencies":{"@earendil-works/pi-coding-agent":"1.8.9"}}',
+    );
     await writeFile(latest, '{"version":"1.8.8"}');
     await selectPiUpdate(root, latest, output);
     await assert.rejects(access(output));
@@ -49,10 +52,16 @@ test("Pi maintenance updates all pins, preserves patch bytes and updates only ex
       "docs/guide.md",
       "source-files.json",
     ];
-    for (const name of ["acceptance", "docs", "patches"]) await mkdir(join(root, name));
+    for (const name of ["acceptance", "docs", "patches"]) {
+      await mkdir(join(root, name));
+    }
     await writeFile(manifest, JSON.stringify(oldManifest));
-    for (const name of references)
-      await writeFile(join(root, name), "Pi 1.8.9, patch-1.8.9.patch, unrelated 11.8.9, 1.8.90 or 1.8.9.4");
+    for (const name of references) {
+      await writeFile(
+        join(root, name),
+        "Pi 1.8.9, patch-1.8.9.patch, unrelated 11.8.9, 1.8.90 or 1.8.9.4",
+      );
+    }
     await writeFile(join(root, "patches/pi-coding-agent-1.8.9.patch"), "retained agent patch");
     await writeFile(join(root, "patches/pi-tui-right-column.patch"), "retained TUI patch");
     await preparePiUpdate(root, "1.8.9", "1.8.10");
@@ -70,13 +79,20 @@ test("Pi maintenance updates all pins, preserves patch bytes and updates only ex
       },
     });
     await assert.rejects(access(join(root, "patches/pi-coding-agent-1.8.9.patch")));
-    assert.equal(await readFile(join(root, "patches/pi-coding-agent-1.8.10.patch"), "utf8"), "retained agent patch");
-    assert.equal(await readFile(join(root, "patches/pi-tui-right-column.patch"), "utf8"), "retained TUI patch");
-    for (const name of references)
+    assert.equal(
+      await readFile(join(root, "patches/pi-coding-agent-1.8.10.patch"), "utf8"),
+      "retained agent patch",
+    );
+    assert.equal(
+      await readFile(join(root, "patches/pi-tui-right-column.patch"), "utf8"),
+      "retained TUI patch",
+    );
+    for (const name of references) {
       assert.equal(
         await readFile(join(root, name), "utf8"),
         "Pi 1.8.10, patch-1.8.10.patch, unrelated 11.8.9, 1.8.90 or 1.8.9.4",
       );
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

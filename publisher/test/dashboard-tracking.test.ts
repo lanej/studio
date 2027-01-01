@@ -10,7 +10,11 @@ import {
   WatchDashboardResponseSchema,
 } from "../src/gen/octomanager/v2/scheduler_pb.js";
 import { RepairState } from "../src/gen/octomanager/v2/repairs_pb.js";
-import { ActionState, DeliveryState, TrackingState } from "../src/gen/octomanager/v2/tracking_pb.js";
+import {
+  ActionState,
+  DeliveryState,
+  TrackingState,
+} from "../src/gen/octomanager/v2/tracking_pb.js";
 
 test("Publisher keeps its one-cell rose stamp at the bottom left through navigation and resize", async () => {
   await using terminal = await createTestRenderer({ width: 104, height: 22 });
@@ -47,7 +51,9 @@ test("ASCII dashboard themes retain a readable Publisher identity", async () => 
     await using terminal = await createTestRenderer({ width: 100, height: 12 });
     dashboardView(terminal.renderer, { changed() {}, action() {}, quit() {} }, theme);
     await terminal.flush();
-    expect(terminal.captureCharFrame().trimEnd().split("\n").at(-1)).toStartWith("Publisher   q Quit");
+    expect(terminal.captureCharFrame().trimEnd().split("\n").at(-1)).toStartWith(
+      "Publisher   q Quit",
+    );
   }
 });
 
@@ -78,6 +84,7 @@ test("Tracking retains the selected PR and inspection when observations reorder"
     action() {},
     quit() {},
   });
+
   function update() {
     view.update(
       records(view.screen, snapshot, () => "Unknown", 24),
@@ -85,6 +92,7 @@ test("Tracking retains the selected PR and inspection when observations reorder"
       "",
     );
   }
+
   update();
   terminal.mockInput.pressKey("d");
   terminal.mockInput.pressKey("4");
@@ -134,8 +142,13 @@ test("Attention excludes closed PRs with historical uncertain merge operations",
       { prId: "open", state: "uncertain" },
     ],
   });
-  expect(records("Attention", snapshot, () => "Unknown", 24).map((row) => row.prId)).toEqual(["open"]);
-  expect(records("Deliveries", snapshot, () => "Unknown", 24).map((row) => row.prId)).toEqual(["open", "closed"]);
+  expect(records("Attention", snapshot, () => "Unknown", 24).map((row) => row.prId)).toEqual([
+    "open",
+  ]);
+  expect(records("Deliveries", snapshot, () => "Unknown", 24).map((row) => row.prId)).toEqual([
+    "open",
+    "closed",
+  ]);
 });
 
 test("wide Attention keeps long subjects inside the list and shows delivery evidence beside it", async () => {
@@ -229,6 +242,7 @@ test("delivery evidence retains its exact link target and distinct categorical p
     },
     "dark",
   );
+
   function update() {
     view.update(
       records(view.screen, snapshot, () => "Unknown", 24),
@@ -236,6 +250,7 @@ test("delivery evidence retains its exact link target and distinct categorical p
       "",
     );
   }
+
   update();
   terminal.mockInput.pressEnter();
   await terminal.flush();
@@ -313,7 +328,9 @@ test("Reviews warns when cached evidence is for a different revision and links t
   expect(rendered).not.toContain(evidence);
   const lines = rendered.split("\n");
   const source = lines.findIndex((line) => line.includes("Source: owner/repo"));
-  expect(terminal.renderer.getLinkAt(lines[source]?.indexOf("owner/repo") ?? -1, source)).toBe(evidence);
+  expect(terminal.renderer.getLinkAt(lines[source]?.indexOf("owner/repo") ?? -1, source)).toBe(
+    evidence,
+  );
   const local = lines.findIndex((line) => line.includes("local"));
   expect(local).toBeGreaterThanOrEqual(0);
   expect(terminal.renderer.getLinkAt(lines[local]?.indexOf("local") ?? -1, local)).toBeNull();
@@ -345,7 +362,9 @@ test("Activity exposes the caller report PR and compact evidence links", async (
   expect(rendered).not.toContain(evidence);
   const lines = rendered.split("\n");
   const source = lines.findIndex((line) => line.includes("Evidence: owner/repo"));
-  expect(terminal.renderer.getLinkAt(lines[source]?.indexOf("owner/repo") ?? -1, source)).toBe(evidence);
+  expect(terminal.renderer.getLinkAt(lines[source]?.indexOf("owner/repo") ?? -1, source)).toBe(
+    evidence,
+  );
 });
 
 test("Attention keeps uncertain repairs and scopes failed repairs to the tracked target", () => {
@@ -378,8 +397,12 @@ test("Attention keeps uncertain repairs and scopes failed repairs to the tracked
     ],
   });
   const repair = snapshot.repairs[0];
-  if (repair === undefined) throw new Error("Missing repair fixture");
-  const condition = () => records("Attention", snapshot, () => "Unknown", 24)[0]?.delivery?.condition;
+  if (repair === undefined) {
+    throw new Error("Missing repair fixture");
+  }
+
+  const condition = () =>
+    records("Attention", snapshot, () => "Unknown", 24)[0]?.delivery?.condition;
   expect(condition()).toBe("Repair needs attention");
   repair.targetSha = "previous-target";
   expect(condition()).not.toBe("Repair needs attention");
@@ -448,7 +471,9 @@ test("delivery distinguishes passing current checks, approval, and confirmed mer
   expect(delivery("completed", "skipped", head, "waiting_owner")?.verification[1]).toMatchObject({
     value: "complete",
   });
-  expect(delivery("completed", "success", "b".repeat(40), "waiting_owner")?.verification[1]).toMatchObject({
+  expect(
+    delivery("completed", "success", "b".repeat(40), "waiting_owner")?.verification[1],
+  ).toMatchObject({
     value: "complete",
   });
   expect(delivery("completed", "success", head, "merged")?.authority).toContainEqual({

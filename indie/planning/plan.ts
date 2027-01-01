@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { selection, taskAssignmentSchema, type ModelSelection, type TaskAssignment } from "../config.ts";
+import {
+  selection,
+  taskAssignmentSchema,
+  type ModelSelection,
+  type TaskAssignment,
+} from "../config.ts";
 import { taskWaves } from "./graph.ts";
 import { worktreeRelativePath } from "./paths.ts";
 
@@ -26,9 +31,14 @@ export function reviseDelivery(draft: LeadDraft, argument: string): LeadDraft {
     key === undefined ||
     key.length === 0 ||
     (mode !== TaskDelivery.Local && mode !== TaskDelivery.PullRequest)
-  )
+  ) {
     throw new Error("Usage: /plan-delivery <task-key> <local|pull-request>");
-  if (!draft.tasks.some((task) => task.key === key)) throw new Error(`No task named ${key} in the draft`);
+  }
+
+  if (!draft.tasks.some((task) => task.key === key)) {
+    throw new Error(`No task named ${key} in the draft`);
+  }
+
   return {
     ...draft,
     tasks: draft.tasks.map((task) => (task.key === key ? { ...task, delivery: mode } : task)),
@@ -75,17 +85,26 @@ export const draftSchema = z
         message: error instanceof Error ? error.message : String(error),
       });
     }
-    if (1 + 2 * draft.tasks.length + draft.tasks.reduce((count, task) => count + task.blockedBy.length, 0) > 100)
+    if (
+      1 +
+        2 * draft.tasks.length +
+        draft.tasks.reduce((count, task) => count + task.blockedBy.length, 0) >
+      100
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["tasks"],
         message: "The task graph exceeds one atomic Beads batch",
       });
+    }
   });
 
 export type LeadDraft = z.infer<typeof draftSchema>;
+
 export const planWorkersSchema = z.record(taskKey, selection);
+
 export type PlanWorkers = z.infer<typeof planWorkersSchema>;
+
 const childBeads = z.record(taskKey, z.string().min(1));
 export const leadPlanSchema = z.discriminatedUnion("mode", [
   z.strictObject({
@@ -106,7 +125,9 @@ export const leadPlanSchema = z.discriminatedUnion("mode", [
     digest: z.string(),
     specificationVersion: z.number().int().positive().optional(),
     // Beads stamp added by applyPlan after verifying the original brief at both revisions.
-    briefRevisionAdvance: z.strictObject({ from: z.string().min(1), to: z.string().min(1) }).optional(),
+    briefRevisionAdvance: z
+      .strictObject({ from: z.string().min(1), to: z.string().min(1) })
+      .optional(),
     children: childBeads,
   }),
 ]);
@@ -118,10 +139,16 @@ export function planDigest(draft: LeadDraft): string {
 // Wave grouping adapts Smart Plan's src/render.ts at 3e51e33acd63a7743391e21598042438746aafa0.
 export function orderedTasks(draft: LeadDraft): LeadDraft["tasks"] {
   const waves = taskWaves(draft.tasks);
-  return [...draft.tasks].sort((left, right) => (waves.get(left.key) ?? 0) - (waves.get(right.key) ?? 0));
+
+  return [...draft.tasks].sort(
+    (left, right) => (waves.get(left.key) ?? 0) - (waves.get(right.key) ?? 0),
+  );
 }
 
-export function describeWorkerAssignment(assignment: TaskAssignment, worker?: ModelSelection): string {
+export function describeWorkerAssignment(
+  assignment: TaskAssignment,
+  worker?: ModelSelection,
+): string {
   const model = !worker ? "" : ` · ${worker.provider}/${worker.model}`;
   return `${assignment.capability}${model} · ${assignment.reasoning} reasoning`;
 }
@@ -140,9 +167,12 @@ export function taskReviewFields(
     !task.check || task.check.length === 0
       ? "independent criterion review; no executable agreed"
       : JSON.stringify(task.check);
+
   return [
     { label: "Acceptance", value: task.acceptance },
-    ...(task.requirements.length > 0 ? [{ label: "Requirements", value: task.requirements.join(", ") }] : []),
+    ...(task.requirements.length > 0
+      ? [{ label: "Requirements", value: task.requirements.join(", ") }]
+      : []),
     {
       label: "Owns",
       value: task.owns.length === 0 ? "the entire isolated checkout" : task.owns.join(", "),
@@ -161,21 +191,30 @@ export function taskReviewFields(
         ]),
     { label: "Delivery", value: deliveryLabel ?? delivery },
     { label: "Verification", value: verification },
-    ...(task.blockedBy.length > 0 ? [{ label: "Blocked by", value: task.blockedBy.join(", ") }] : []),
+    ...(task.blockedBy.length > 0
+      ? [{ label: "Blocked by", value: task.blockedBy.join(", ") }]
+      : []),
   ];
 }
 
 /** An already merged prerequisite carries its own ancestors on the target branch. */
-export function publicationPrerequisites(draft: LeadDraft, publisher: LeadDraft["tasks"][number]): LeadDraft["tasks"] {
+export function publicationPrerequisites(
+  draft: LeadDraft,
+  publisher: LeadDraft["tasks"][number],
+): LeadDraft["tasks"] {
   const ordered = orderedTasks(draft);
   const required = new Set(publisher.blockedBy);
   const includedByPullRequest = new Set<string>();
   for (const task of ordered.toReversed()) {
-    if (!required.has(task.key)) continue;
+    if (!required.has(task.key)) {
+      continue;
+    }
+
     for (const key of task.blockedBy) {
       required.add(key);
-      if (task.delivery === TaskDelivery.PullRequest || includedByPullRequest.has(task.key))
+      if (task.delivery === TaskDelivery.PullRequest || includedByPullRequest.has(task.key)) {
         includedByPullRequest.add(key);
+      }
     }
   }
   return ordered.filter((task) => required.has(task.key) && !includedByPullRequest.has(task.key));
@@ -196,12 +235,19 @@ export function taskReviewLines(
   task: LeadDraft["tasks"][number],
   intent: "proposal" | "execution" = "execution",
 ): string[] {
-  return [task.description, ...taskReviewFields(task, intent).map(({ label, value }) => `${label} · ${value}`)];
+  return [
+    task.description,
+    ...taskReviewFields(task, intent).map(({ label, value }) => `${label} · ${value}`),
+  ];
 }
 
-export function describePlan(draft: LeadDraft, intent: "proposal" | "execution" = "execution"): string {
+export function describePlan(
+  draft: LeadDraft,
+  intent: "proposal" | "execution" = "execution",
+): string {
   const waves = taskWaves(draft.tasks);
   let displayedWave = 0;
+
   return [
     draft.summary,
     "Change a proposal before approval: /plan-delivery <task-key> <local|pull-request>",

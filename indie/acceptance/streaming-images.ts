@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Image, ProcessTerminal, ScrollView, setCellDimensions, TuiAltScreen } from "@earendil-works/pi-tui";
+import {
+  Image,
+  ProcessTerminal,
+  ScrollView,
+  setCellDimensions,
+  TuiAltScreen,
+} from "@earendil-works/pi-tui";
 import { ZellijPty } from "./zellij-pty.ts";
 
 // Run the installed renderer inside the pane. Advance only after the outer
@@ -11,14 +17,24 @@ async function renderPreview() {
   const terminal = new ProcessTerminal();
   const ui = new TuiAltScreen(terminal);
   setCellDimensions({ widthPx: 10, heightPx: 20 });
-  const data = await readFile(new URL("../docs/assets/diagram-containers.png", import.meta.url), "base64");
+  const data = await readFile(
+    new URL("../docs/assets/diagram-containers.png", import.meta.url),
+    "base64",
+  );
   const image = new Image(data, "image/png", { fallbackColor: (s) => s }, { maxHeightCells: 16 });
   const lines = ["header", "preview", ...image.render(terminal.columns)];
-  while (lines.length < terminal.rows) lines.push("shell");
-  ui.setLayoutRoot(new ScrollView({ render: () => lines, invalidate: () => undefined }, { follow: "end" }));
+  while (lines.length < terminal.rows) {
+    lines.push("shell");
+  }
+  ui.setLayoutRoot(
+    new ScrollView({ render: () => lines, invalidate: () => undefined }, { follow: "end" }),
+  );
   let frame = 0;
   ui.addInputListener((key) => {
-    if (key !== "x") return undefined;
+    if (key !== "x") {
+      return undefined;
+    }
+
     lines.push(`stream-${String(++frame)}`);
     ui.renderNow();
     return { consume: true };
@@ -36,13 +52,19 @@ async function verifyScrolling(pty: ZellijPty) {
   );
   // The first-run wizard can take focus just after the shell prints its prompt.
   await pty.pty.pump(500);
-  if (pty.output.includes("Welcome to Zellij")) await pty.send("\x03");
+  if (pty.output.includes("Welcome to Zellij")) {
+    await pty.send("\x03");
+  }
+
   const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
   await pty.send(`exec ${quote(process.execPath)} ${quote(import.meta.path)} --pane\r`);
   const placement = (offset: number) => {
     const output = pty.output.subarray(offset).toString();
     const match = /_Ga=p,q=2,i=(\d+),p=(\d+),x=0,y=(\d+),w=(\d+),h=(\d+),/u.exec(output);
-    if (!match) return undefined;
+    if (!match) {
+      return undefined;
+    }
+
     return {
       image: match[1],
       placement: match[2],
@@ -64,7 +86,9 @@ async function verifyScrolling(pty: ZellijPty) {
     assert.deepEqual(current, { ...first, y: clipped, height: first.height - clipped });
     assert.doesNotMatch(pty.output.subarray(offset).toString(), /_Ga=[dtT],/u);
   }
-  console.log("Live Zellij kept one Kitty placement through 10 updates and clipped 160 pixels without reuploading.");
+  console.log(
+    "Live Zellij kept one Kitty placement through 10 updates and clipped 160 pixels without reuploading.",
+  );
 }
 
 async function run() {
@@ -103,5 +127,8 @@ async function run() {
   }
 }
 
-if (process.argv.includes("--pane")) await renderPreview();
-else await run();
+if (process.argv.includes("--pane")) {
+  await renderPreview();
+} else {
+  await run();
+}

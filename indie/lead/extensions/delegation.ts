@@ -16,7 +16,12 @@ import {
 import { agentLabel } from "../../delegation/view.ts";
 import { executeChild } from "../../delegation/execute.ts";
 import { registerAgentView } from "./agents.ts";
-import { contactInput, delegationTools, listPrefix, spawnInput } from "../../model-tools/dialects/delegation.ts";
+import {
+  contactInput,
+  delegationTools,
+  listPrefix,
+  spawnInput,
+} from "../../model-tools/dialects/delegation.ts";
 import { z } from "zod";
 import { AgentRole, type ModelSelection, loadConfig } from "../../config.ts";
 import { processFailure, run } from "../../process.ts";
@@ -26,27 +31,50 @@ import { allocationAuthority, observeAllocation } from "../../delegation/worktre
 import { researchResponse, requireResearchDiscovery } from "../../delegation/research.ts";
 
 type Family = ReturnType<typeof delegationTools>;
+
 // A spelling or schema shared by another extension does not grant lead access.
 const registrations = new WeakMap<ExtensionAPI, Map<string, ToolInfo>>();
+
 function owns(registry: ReadonlyMap<string, ToolInfo>, tool: ToolInfo) {
   const registered = registry.get(tool.name);
+
   return (
-    registered !== undefined && registered.parameters === tool.parameters && registered.sourceInfo === tool.sourceInfo
+    registered !== undefined &&
+    registered.parameters === tool.parameters &&
+    registered.sourceInfo === tool.sourceInfo
   );
 }
 
-export function admittedDelegation(pi: ExtensionAPI, name: string, modelId: string | undefined): boolean {
+export function admittedDelegation(
+  pi: ExtensionAPI,
+  name: string,
+  modelId: string | undefined,
+): boolean {
   const owned = registrations.get(pi);
-  if (owned === undefined || !owned.has(name) || !pi.getActiveTools().includes(name)) return false;
+  if (owned === undefined || !owned.has(name) || !pi.getActiveTools().includes(name)) {
+    return false;
+  }
+
   const family = delegationTools(modelId);
-  const entry = [family.spawn, family.followup, family.send, family.list].find((item) => item?.name === name);
+  const entry = [family.spawn, family.followup, family.send, family.list].find(
+    (item) => item?.name === name,
+  );
+
   return (
     entry !== undefined &&
-    pi.getAllTools().some((tool) => tool.name === name && tool.parameters === entry.parameters && owns(owned, tool))
+    pi
+      .getAllTools()
+      .some(
+        (tool) => tool.name === name && tool.parameters === entry.parameters && owns(owned, tool),
+      )
   );
 }
 
-export function admittedDelegationEffect(pi: ExtensionAPI, name: string, modelId: string | undefined): boolean {
+export function admittedDelegationEffect(
+  pi: ExtensionAPI,
+  name: string,
+  modelId: string | undefined,
+): boolean {
   return name !== delegationTools(modelId).list.name && admittedDelegation(pi, name, modelId);
 }
 
@@ -83,17 +111,34 @@ export function registerDelegation(
   // replace our own spawn_agent schema, but never another extension's tool.
   const owned = new Map<string, ToolInfo>();
   registrations.set(pi, owned);
-  const track = (definition: Family["spawn"] | Family["list"] | NonNullable<Family["followup"] | Family["send"]>) => {
+  const track = (
+    definition: Family["spawn"] | Family["list"] | NonNullable<Family["followup"] | Family["send"]>,
+  ) => {
     const info = pi.getAllTools().find((tool) => tool.name === definition.name);
-    if (info?.parameters === definition.parameters && info.exposure === "model-only") owned.set(info.name, info);
+    if (info?.parameters === definition.parameters && info.exposure === "model-only") {
+      owned.set(info.name, info);
+    }
   };
   const current = () => delegationTools(leadModel?.model);
   const sessionBlocker = (ctx: ExtensionContext): string | undefined => {
-    if (ctx.sessionManager.getSessionFile() === undefined) return "Delegation requires a persistent lead session";
+    if (ctx.sessionManager.getSessionFile() === undefined) {
+      return "Delegation requires a persistent lead session";
+    }
+
     const { spawn, followup, send, list } = current();
-    const names = new Set(["Agent", "subagent", "SubagentWorkflow", spawn.name, followup.name, send?.name, list.name]);
-    if (pi.getAllTools().some((tool) => names.has(tool.name) && !owns(owned, tool)))
+    const names = new Set([
+      "Agent",
+      "subagent",
+      "SubagentWorkflow",
+      spawn.name,
+      followup.name,
+      send?.name,
+      list.name,
+    ]);
+    if (pi.getAllTools().some((tool) => names.has(tool.name) && !owns(owned, tool))) {
       return "Unload the conflicting subagent extension before using managed delegation";
+    }
+
     return undefined;
   };
   const syncTool = (ctx: ExtensionContext) => {
@@ -104,14 +149,25 @@ export function registerDelegation(
       ctx.model.id === leadModel.model &&
       sessionBlocker(ctx) === undefined;
     const { spawn, followup, send, list } = current();
-    const selected = new Set(available ? [spawn.name, followup.name, list.name, ...(send ? [send.name] : [])] : []);
+    const selected = new Set(
+      available ? [spawn.name, followup.name, list.name, ...(send ? [send.name] : [])] : [],
+    );
     const next = new Set(tools);
     for (const tool of pi.getAllTools()) {
-      if (!owns(owned, tool)) continue;
-      if (selected.has(tool.name)) next.add(tool.name);
-      else next.delete(tool.name);
+      if (!owns(owned, tool)) {
+        continue;
+      }
+
+      if (selected.has(tool.name)) {
+        next.add(tool.name);
+      } else {
+        next.delete(tool.name);
+      }
     }
-    if (next.size !== tools.length || tools.some((name) => !next.has(name))) pi.setActiveTools([...next]);
+    if (next.size !== tools.length || tools.some((name) => !next.has(name))) {
+      pi.setActiveTools([...next]);
+    }
+
     return available && [...selected].every((name) => next.has(name));
   };
 
@@ -120,8 +176,13 @@ export function registerDelegation(
     syncTool(ctx);
     try {
       const config = await loadConfig();
-      if (config.profile && config.delegation.enabled && (await integrationStatus(config, "worktrees")).available)
+      if (
+        config.profile &&
+        config.delegation.enabled &&
+        (await integrationStatus(config, "worktrees")).available
+      ) {
         leadModel = config.profile.lead;
+      }
     } catch {
       // The driver's session initializer reports configuration errors.
     }
@@ -131,10 +192,12 @@ export function registerDelegation(
         registerSpawn(family.spawn);
         track(family.spawn);
       }
+
       if (!owned.has(family.list.name)) {
         registerList(family.list);
         track(family.list);
       }
+
       for (const tool of [family.followup, family.send]) {
         if (tool && !owned.has(tool.name)) {
           registerContact(tool);
@@ -142,56 +205,81 @@ export function registerDelegation(
         }
       }
     }
+
     syncTool(ctx);
   };
   pi.on("session_start", async (_event, ctx) => refresh(ctx));
   pi.on("before_agent_start", (event, ctx) => {
     const available = syncTool(ctx);
     const { spawn, followup, send, list, background } = current();
-    const running = send ? ` Use ${send.name} to steer a running specialist without starting a new turn.` : "";
+    const running = send
+      ? ` Use ${send.name} to steer a running specialist without starting a new turn.`
+      : "";
     const guidance = available
       ? `Use ${spawn.name} for independent repository inspection, review, or Morris research. Use ${list.name} to find existing specialists if their identities or states are unclear, especially after restart or compaction. Reuse a suitable specialist on the right revision when possible. Prefer a short name describing the specialist’s job and subject, such as retry_analyst or api_reviewer. Honor a name the operator requests. Each name stays with its conversation and pinned revision. Use ${followup.name} with its name and a follow-up message to continue a finished specialist on the same snapshot.${running} A started receipt means the child is still working. Continue independent work and use the automatically delivered report before drawing conclusions. Do not poll or duplicate the assignment. Prefer background work. ${background} For a researchable Morris question, use the Explorer profile, purpose research, a unique name and a self-contained question. The child has a fresh context and sees only the committed snapshot.`
       : "Managed delegation is unavailable in this session. If asked to delegate, tell the operator.";
+
     return {
       systemPrompt: `${event.systemPrompt}\n\n${guidance} Do not launch Codex or Claude Code from the shell as a substitute for an Indie sub-agent.`,
     };
   });
   pi.on("session_shutdown", () => {
-    for (const child of active.values()) child.abort();
+    for (const child of active.values()) {
+      child.abort();
+    }
   });
 
   const blockedAttempt = (parent: string) =>
-    existing().find((attempt) => attempt.parent === parent && unresolved(attempt) && !active.has(attempt.id));
+    existing().find(
+      (attempt) => attempt.parent === parent && unresolved(attempt) && !active.has(attempt.id),
+    );
 
   const reconcile = async (attempt: Attempt, executable: string) => {
     const blocked = `Delegation ${attempt.id} (${attempt.state})`;
     const session = attempt.session ?? attempt.sessionFile;
-    if (session !== undefined) throw new Error(`${blocked} retained child session ${session}`);
-    if (attempt.worktree !== undefined)
-      throw new Error(`${blocked} retained worktree ${attempt.worktree.id} at ${attempt.worktree.path}`);
-    if (attempt.state !== State.Uncertain)
+    if (session !== undefined) {
+      throw new Error(`${blocked} retained child session ${session}`);
+    }
+
+    if (attempt.worktree !== undefined) {
+      throw new Error(
+        `${blocked} retained worktree ${attempt.worktree.id} at ${attempt.worktree.path}`,
+      );
+    }
+
+    if (attempt.state !== State.Uncertain) {
       throw new Error(`${blocked}: the original allocation or child launch has not settled`);
+    }
 
     let recovered: Awaited<ReturnType<typeof observeAllocation>>;
     try {
       recovered = await observeAllocation(attempt, executable);
     } catch (error) {
-      throw new Error(`${blocked}: owner lookup failed: ${processFailure(error).message}`, { cause: error });
+      throw new Error(`${blocked}: owner lookup failed: ${processFailure(error).message}`, {
+        cause: error,
+      });
     }
     if (recovered !== undefined) {
       attempt.worktree = recovered;
       save(attempt);
       throw new Error(`${blocked} retained worktree ${recovered.id} at ${recovered.path}`);
     }
-    if (attempt.allocationExited !== true || attempt.allocationAuthority === undefined)
+
+    if (attempt.allocationExited !== true || attempt.allocationAuthority === undefined) {
       throw new Error(
         `${blocked}: owner lookup found no checkout, but the original allocation process has not been confirmed stopped`,
       );
+    }
+
     attempt.state = State.Failed;
     save(attempt);
   };
 
-  function roleModel(ctx: ExtensionContext, config: Awaited<ReturnType<typeof loadConfig>>, role: Attempt["role"]) {
+  function roleModel(
+    ctx: ExtensionContext,
+    config: Awaited<ReturnType<typeof loadConfig>>,
+    role: Attempt["role"],
+  ) {
     const roles = config.profile;
     const settings = roles?.[role];
     const lead = roles?.[AgentRole.Lead];
@@ -202,42 +290,74 @@ export function registerDelegation(
       !lead ||
       ctx.model?.provider !== lead.provider ||
       ctx.model.id !== lead.model
-    )
+    ) {
       throw new Error("Use the global Studio lead model with delegation enabled");
+    }
+
     const blocker = sessionBlocker(ctx);
-    if (blocker !== undefined) throw new Error(blocker);
+    if (blocker !== undefined) {
+      throw new Error(blocker);
+    }
+
     const model = ctx.modelRegistry.find(settings.provider, settings.model);
     if (
       model?.provider !== settings.provider ||
       model.id !== settings.model ||
       !ctx.modelRegistry.hasConfiguredAuth(model) ||
       !runtimeModelAllowed(undefined, model)
-    )
+    ) {
       throw new Error("The configured role model is unavailable in the global Studio profile");
+    }
+
     return { settings, model };
   }
 
-  function specialistProfile(ctx: ExtensionContext, config: Awaited<ReturnType<typeof loadConfig>>, record: Attempt) {
+  function specialistProfile(
+    ctx: ExtensionContext,
+    config: Awaited<ReturnType<typeof loadConfig>>,
+    record: Attempt,
+  ) {
     const { settings, model } = roleModel(ctx, config, record.role);
     const reasoning: string = settings.reasoning;
     if (record.model !== model.provider + "/" + model.id || record.reasoning !== reasoning) {
       throw new Error("The configured specialist profile changed. Start a new agent.");
     }
+
     return { settings, model };
   }
 
-  async function resume(ctx: ExtensionContext, agent: DelegateActivity, message: string, signal?: AbortSignal) {
+  async function resume(
+    ctx: ExtensionContext,
+    agent: DelegateActivity,
+    message: string,
+    signal?: AbortSignal,
+  ) {
     const record = agent.attempt;
     const { id, parent } = record;
-    if (message.trim() === "" || message.length > 8000) throw new Error("Use a follow-up of 1 to 8000 characters.");
-    if (!belongsToLead(record, ctx) || !view.owns(agent))
+    if (message.trim() === "" || message.length > 8000) {
+      throw new Error("Use a follow-up of 1 to 8000 characters.");
+    }
+
+    if (!belongsToLead(record, ctx) || !view.owns(agent)) {
       throw new Error("The original conversation is no longer active.");
+    }
+
     if (record.purpose === "research" && selectedDiscovery?.(ctx) !== record.discovery) {
       throw new Error("Reopen the original Morris discovery first.");
     }
-    if (active.has(id) || unresolved(record)) throw new Error("This specialist is still busy or needs recovery.");
-    if (active.size >= 2) throw new Error("Delegation is at capacity (two active attempts)");
-    if (reconciling.has(parent) || blockedAttempt(parent)) throw new Error("Resolve the outstanding delegation first.");
+
+    if (active.has(id) || unresolved(record)) {
+      throw new Error("This specialist is still busy or needs recovery.");
+    }
+
+    if (active.size >= 2) {
+      throw new Error("Delegation is at capacity (two active attempts)");
+    }
+
+    if (reconciling.has(parent) || blockedAttempt(parent)) {
+      throw new Error("Resolve the outstanding delegation first.");
+    }
+
     const controller = new AbortController();
     const abort = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     active.set(id, controller);
@@ -253,7 +373,10 @@ export function registerDelegation(
       const executable = await requireIntegration(config, "worktrees");
       const saved = await verifyResume(record, ctx, executable);
       abort.throwIfAborted();
-      if (!view.owns(agent) || !belongsToLead(record, ctx)) throw new Error("The lead session changed.");
+      if (!view.owns(agent) || !belongsToLead(record, ctx)) {
+        throw new Error("The lead session changed.");
+      }
+
       claimResume(record);
       agent.begin(message);
       view.refresh(ctx);
@@ -303,9 +426,12 @@ export function registerDelegation(
           .object({ agents: z.array(z.object({ name: z.string(), agent_status: z.string() })) })
           .safeParse(result.details).data?.agents;
         if (context.isError || options.expanded || agents === undefined) {
-          const content = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+          const content = result.content
+            .flatMap((part) => (part.type === "text" ? [part.text] : []))
+            .join("\n");
           return new Text(theme.fg(context.isError ? "error" : "text", plain(content)), 0, 0);
         }
+
         const summary = agents
           .slice(0, 5)
           .map((agent) => agent.name + " · " + agent.agent_status)
@@ -315,16 +441,20 @@ export function registerDelegation(
         return { invalidate() {}, render: (width) => [truncateToWidth(line, width)] };
       },
       async execute(_call, params, signal, _update, ctx) {
-        if (!admittedDelegation(pi, tool.name, ctx.model?.id))
+        if (!admittedDelegation(pi, tool.name, ctx.model?.id)) {
           throw new Error("This delegation tool is unavailable for the current model.");
+        }
+
         const config = await loadConfig();
         if (
           !config.delegation.enabled ||
           sessionBlocker(ctx) !== undefined ||
           config.profile?.lead.provider !== ctx.model?.provider ||
           config.profile?.lead.model !== ctx.model?.id
-        )
+        ) {
           throw new Error("Use the configured lead model with delegation enabled.");
+        }
+
         signal?.throwIfAborted();
         const agents = filterSpecialistPaths(view.roster(ctx), listPrefix(tool, params));
         return { ...textResult(JSON.stringify({ agents })), details: { agents } };
@@ -346,11 +476,19 @@ export function registerDelegation(
           (canSteer ? " If active, queue the message for its next model request." : ""),
       parameters: tool.parameters,
       async execute(_call, params, signal, _update, ctx) {
-        if (owned.get(tool.name)?.parameters !== tool.parameters || !admittedDelegation(pi, tool.name, ctx.model?.id))
+        if (
+          owned.get(tool.name)?.parameters !== tool.parameters ||
+          !admittedDelegation(pi, tool.name, ctx.model?.id)
+        ) {
           throw new Error("This delegation tool is unavailable for the current model.");
+        }
+
         const { name, message, wait } = contactInput(tool, params);
         const agent = view.find(ctx, name);
-        if (!agent) throw new Error("No matching specialist in this conversation.");
+        if (!agent) {
+          throw new Error("No matching specialist in this conversation.");
+        }
+
         const record = agent.attempt;
         const details = { id: record.id, name: specialistName(record), source: record.source };
         const turn = active.get(record.id);
@@ -358,29 +496,58 @@ export function registerDelegation(
           const config = await loadConfig();
           specialistProfile(ctx, config, record);
           signal?.throwIfAborted();
-          if (record.purpose === "research") throw new Error("Wait for the current Morris question to finish.");
-          if (!view.owns(agent) || !belongsToLead(record, ctx) || active.get(record.id) !== turn || !agent.steer) {
-            throw new Error("This specialist is changing turns. Check the report before continuing.");
+          if (record.purpose === "research") {
+            throw new Error("Wait for the current Morris question to finish.");
           }
-          if (wait === true) throw new Error("A live message cannot wait for a separate report.");
+
+          if (
+            !view.owns(agent) ||
+            !belongsToLead(record, ctx) ||
+            active.get(record.id) !== turn ||
+            !agent.steer
+          ) {
+            throw new Error(
+              "This specialist is changing turns. Check the report before continuing.",
+            );
+          }
+
+          if (wait === true) {
+            throw new Error("A live message cannot wait for a separate report.");
+          }
+
           agent.steer(message);
           return { ...textResult("Queued a message for " + details.name + "."), details };
         }
-        if (steerOnly) throw new Error("This specialist is idle. Use followup_task to start a turn.");
+
+        if (steerOnly) {
+          throw new Error("This specialist is idle. Use followup_task to start a turn.");
+        }
+
         const { work, background } = await resume(ctx, agent, message, signal);
         if (inBackground(ctx.mode === "tui", record.purpose === "research", background, wait)) {
           deliver(ctx, agent, work);
+
           return {
             ...textResult(
-              "Resumed " + details.name + " on " + record.source + ". The report will arrive automatically.",
+              "Resumed " +
+                details.name +
+                " on " +
+                record.source +
+                ". The report will arrive automatically.",
             ),
             details,
           };
         }
+
         const summary = await work;
         const result =
           record.purpose === "research" && record.state === State.Complete
-            ? researchResponse(message, record.source, summary, selectedDiscovery?.(ctx) !== record.discovery)
+            ? researchResponse(
+                message,
+                record.source,
+                summary,
+                selectedDiscovery?.(ctx) !== record.discovery,
+              )
             : summary.slice(0, 16000);
         return { ...textResult(result), details: { ...details, state: record.state } };
       },
@@ -398,22 +565,31 @@ export function registerDelegation(
       parameters: tool.parameters,
       renderCall(raw, theme, context) {
         const args = displayInput.safeParse(raw).data;
-        const brief = inline(args?.description ?? args?.message ?? args?.brief ?? args?.prompt ?? "");
+        const brief = inline(
+          args?.description ?? args?.message ?? args?.brief ?? args?.prompt ?? "",
+        );
         const role = args?.role ?? args?.agent_type ?? args?.subagent_type;
         const label = agentLabel(role === "reviewer" ? AgentRole.Reviewer : AgentRole.Explorer);
         const title = theme.fg("toolTitle", theme.bold(label)) + "  " + theme.fg("muted", brief);
-        if (context.expanded) return new Text(title, 0, 0);
+        if (context.expanded) {
+          return new Text(title, 0, 0);
+        }
+
         return { invalidate() {}, render: (width) => [truncateToWidth(title, width)] };
       },
       renderResult(result, options, theme, context) {
-        const resultText = result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+        const resultText = result.content
+          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .join("\n");
         const receipt = z
           .object({ id: z.uuid(), name: z.string().optional(), state: z.enum(State) })
           .safeParse(result.details).data;
         if (context.isError || options.expanded || !receipt) {
           return new Text(theme.fg(context.isError ? "error" : "text", plain(resultText)), 0, 0);
         }
+
         const label = receipt.state === State.Allocating ? "Started" : receipt.state;
+
         return new Text(
           theme.fg(
             "muted",
@@ -428,27 +604,48 @@ export function registerDelegation(
         );
       },
       async execute(_call, params, signal, _update, ctx) {
-        if (owned.get(tool.name)?.parameters !== tool.parameters || !admittedDelegation(pi, tool.name, ctx.model?.id))
+        if (
+          owned.get(tool.name)?.parameters !== tool.parameters ||
+          !admittedDelegation(pi, tool.name, ctx.model?.id)
+        ) {
           throw new Error("This delegation tool is unavailable for the current model.");
+        }
+
         const { name, role, brief, purpose, wait } = spawnInput(tool, params);
-        if (brief.trim() === "") throw new Error("A self-contained assignment is required.");
+        if (brief.trim() === "") {
+          throw new Error("A self-contained assignment is required.");
+        }
+
         const discoveryId = requireResearchDiscovery(role, purpose, selectedDiscovery?.(ctx));
         const config = await loadConfig();
         const parent = ctx.sessionManager.getSessionId();
-        const managerExecutable = await requireIntegration(config, "worktrees").catch((error: unknown) => {
-          const pending = blockedAttempt(parent);
-          if (pending === undefined) throw error;
-          throw new Error(
-            `Delegation ${pending.id} (${pending.state}): owner lookup unavailable: ${processFailure(error).message}`,
-            {
-              cause: error,
-            },
-          );
-        });
+        const managerExecutable = await requireIntegration(config, "worktrees").catch(
+          (error: unknown) => {
+            const pending = blockedAttempt(parent);
+            if (pending === undefined) {
+              throw error;
+            }
+
+            throw new Error(
+              `Delegation ${pending.id} (${pending.state}): owner lookup unavailable: ${processFailure(error).message}`,
+              {
+                cause: error,
+              },
+            );
+          },
+        );
         const { settings, model } = roleModel(ctx, config, role);
-        for (let pending = blockedAttempt(parent); pending !== undefined; pending = blockedAttempt(parent)) {
-          if (reconciling.has(parent))
-            throw new Error(`Delegation ${pending.id} (${pending.state}) is already being reconciled`);
+        for (
+          let pending = blockedAttempt(parent);
+          pending !== undefined;
+          pending = blockedAttempt(parent)
+        ) {
+          if (reconciling.has(parent)) {
+            throw new Error(
+              `Delegation ${pending.id} (${pending.state}) is already being reconciled`,
+            );
+          }
+
           reconciling.add(parent);
           try {
             await reconcile(pending, managerExecutable);
@@ -457,7 +654,10 @@ export function registerDelegation(
             onChange();
           }
         }
-        if (active.size >= 2) throw new Error("Delegation is at capacity (two active attempts)");
+        if (active.size >= 2) {
+          throw new Error("Delegation is at capacity (two active attempts)");
+        }
+
         const id = randomUUID();
         const controller = new AbortController();
         active.set(id, controller);
@@ -479,7 +679,10 @@ export function registerDelegation(
             run(managerExecutable, ["--version"], { cwd: ctx.cwd }),
           ]);
           const checkout = listing.split("\0")[0]?.replace(/^worktree /, "");
-          if (checkout === undefined || !isAbsolute(checkout)) throw new Error("Cannot identify the primary checkout");
+          if (checkout === undefined || !isAbsolute(checkout)) {
+            throw new Error("Cannot identify the primary checkout");
+          }
+
           primary = checkout;
           const source = commit.parse(head.trim());
           abort.throwIfAborted();
@@ -527,8 +730,16 @@ export function registerDelegation(
           view.settled(ctx, agent);
         });
 
-        if (inBackground(ctx.mode === "tui", purpose === "research", config.delegation.background, wait)) {
+        if (
+          inBackground(
+            ctx.mode === "tui",
+            purpose === "research",
+            config.delegation.background,
+            wait,
+          )
+        ) {
           deliver(ctx, agent, work);
+
           return {
             ...textResult(
               `Started ${role} ${id} named ${specialistName(record)} on ${source}. Continue independent work. The report will arrive automatically.`,
@@ -536,6 +747,7 @@ export function registerDelegation(
             details: { id, name: specialistName(record), source, state: State.Allocating },
           };
         }
+
         try {
           const summary = await work;
           const bindingChanged = purpose === "research" && selectedDiscovery?.(ctx) !== discoveryId;
@@ -543,6 +755,7 @@ export function registerDelegation(
             purpose === "research" && record.state === State.Complete
               ? researchResponse(brief, source, summary, bindingChanged)
               : summary.slice(0, 16_000);
+
           return {
             ...textResult(response),
             details: {
@@ -552,7 +765,9 @@ export function registerDelegation(
               worktree: record.worktree?.id,
               session: record.session,
               state: record.state,
-              ...(purpose === "research" ? { purpose, discovery: discoveryId, bindingChanged } : {}),
+              ...(purpose === "research"
+                ? { purpose, discovery: discoveryId, bindingChanged }
+                : {}),
             },
           };
         } catch (error) {
@@ -561,9 +776,13 @@ export function registerDelegation(
       },
     });
   }
+
   return {
     blocks(parent: string): boolean {
-      if (active.size > 0 || reconciling.has(parent)) return true;
+      if (active.size > 0 || reconciling.has(parent)) {
+        return true;
+      }
+
       try {
         return existing().some((attempt) => attempt.parent === parent && unresolved(attempt));
       } catch {

@@ -2,16 +2,23 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Text, visibleWidth } from "@earendil-works/pi-tui";
 import { selectorText } from "@lanej/pi-components";
 import { Type } from "typebox";
-import { approvalTextLimit, reviewUserApproval, type ApprovalDecision } from "../../decision/approval-panel.ts";
+import {
+  approvalTextLimit,
+  reviewUserApproval,
+  type ApprovalDecision,
+} from "../../decision/approval-panel.ts";
 
 export const userApprovalTool = "user_approval";
 
-const field = (description: string) => Type.String({ minLength: 1, maxLength: approvalTextLimit, description });
+const field = (description: string) =>
+  Type.String({ minLength: 1, maxLength: approvalTextLimit, description });
 const parameters = Type.Object({
   blockedReason: field(
     "State the actual blocker. Quote or accurately summarize any refusal. If only consent is missing, say so.",
   ),
-  action: field("Describe the exact action you propose, including its target, scope and expected effects."),
+  action: field(
+    "Describe the exact action you propose, including its target, scope and expected effects.",
+  ),
   rationale: field("Explain why this specific action is needed for the user's task."),
 });
 
@@ -25,8 +32,10 @@ function displayText(value: string): string {
 
 function requestText(value: string): string {
   const text = displayText(value);
-  if (visibleWidth(text.replace(/[\p{White_Space}\p{Default_Ignorable_Code_Point}]/gu, "")) === 0)
+  if (visibleWidth(text.replace(/[\p{White_Space}\p{Default_Ignorable_Code_Point}]/gu, "")) === 0) {
     throw new Error("Each approval field needs visible text");
+  }
+
   return text;
 }
 
@@ -61,7 +70,11 @@ export function registerUserApproval(pi: ExtensionAPI): void {
       const text = context.isError
         ? result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
         : resultText(result.details);
-      const color = context.isError ? "error" : result.details.decision === "approved" ? "success" : "muted";
+      const color = context.isError
+        ? "error"
+        : result.details.decision === "approved"
+          ? "success"
+          : "muted";
       return new Text(theme.fg(color, displayText(text)), 0, 0);
     },
     async execute(_id, params, signal, _update, ctx) {

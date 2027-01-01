@@ -15,6 +15,7 @@ export default function observeHistory(pi: ExtensionAPI): void {
       },
     });
   }
+
   const generation = randomUUID();
   let settled = 0;
   let cycles = 0;
@@ -56,7 +57,10 @@ export default function observeHistory(pi: ExtensionAPI): void {
       record();
     });
     pi.on("model_select", (selection) => {
-      if (selection.source === "cycle") cycles++;
+      if (selection.source === "cycle") {
+        cycles++;
+      }
+
       record();
     });
   });

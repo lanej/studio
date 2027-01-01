@@ -54,6 +54,7 @@ test("runtime status reports scheduler state and retains details for attempts in
   const stop = await fixtureProducerSocket(endpoint, {
     async getStatus({ includeDashboard }) {
       expect(includeDashboard).toBe(true);
+
       return {
         scheduler: SchedulerState.STOPPED,
         pendingSubmissions: 2,
@@ -93,7 +94,14 @@ test("runtime status reports scheduler state and retains details for attempts in
       ].entries()) {
         store.saveAttempt(
           executionSchema.parse({
-            id: index === 0 ? parked : index === 2 ? worker : index === 3 ? reviewer : crypto.randomUUID(),
+            id:
+              index === 0
+                ? parked
+                : index === 2
+                  ? worker
+                  : index === 3
+                    ? reviewer
+                    : crypto.randomUUID(),
             project,
             profile: "work",
             phase,
@@ -124,7 +132,10 @@ test("runtime status reports scheduler state and retains details for attempts in
 
     const full = await status("--json");
     expect(full.exitCode).toBe(0);
-    expect(JSON.parse(full.stdout)).toMatchObject({ schedulerState: "stopped", pendingSubmissions: 2 });
+    expect(JSON.parse(full.stdout)).toMatchObject({
+      schedulerState: "stopped",
+      pendingSubmissions: 2,
+    });
     const parsed = z
       .object({
         supervisor: z.null(),
@@ -160,8 +171,12 @@ test("runtime status reports scheduler state and retains details for attempts in
     });
   } finally {
     await stop();
-    if (priorState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = priorState;
+    if (priorState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = priorState;
+    }
+
     rmSync(scratch, { recursive: true, force: true });
   }
 });

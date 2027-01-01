@@ -9,7 +9,10 @@ import { WorkScheduler } from "../src/scheduling/work.js";
 import { Store } from "../src/coordinator/store.js";
 import { defaultTrackingConfig, loadTrackingConfig } from "../src/tracking/config.js";
 import { EventStreamService } from "../src/tracking/event-streams.js";
-import { GitHubEventsUnavailableError, type PullRequestEventListener } from "../src/tracking/github-events.js";
+import {
+  GitHubEventsUnavailableError,
+  type PullRequestEventListener,
+} from "../src/tracking/github-events.js";
 import { TrackingService } from "../src/tracking/service.js";
 import type { ObservationInput } from "../src/tracking/types.js";
 
@@ -31,13 +34,16 @@ const observation = (head: string): ObservationInput => ({
 
 async function until(condition: () => boolean): Promise<void> {
   const deadline = Date.now() + 1000;
-  while (!condition() && Date.now() < deadline) await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  while (!condition() && Date.now() < deadline) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  }
 }
 
 // Event ingestion uses the assembled services and input routing without opening the independent HTTP transport.
 async function eventApplication(directory: string, options: ApplicationOptions) {
   const app = await assembleApplication(directory, options);
   const scheduler = new WorkScheduler();
+
   return {
     ...app,
     start() {
@@ -56,9 +62,11 @@ function heldListener() {
   const connections: Array<{ url: string; hint: () => void; signal: AbortSignal }> = [];
   const listen: PullRequestEventListener = (resource, hint, signal) => {
     connections.push({ url: resource, hint, signal });
+
     return new Promise<void>((resolve) => {
-      if (signal.aborted) resolve();
-      else
+      if (signal.aborted) {
+        resolve();
+      } else {
         signal.addEventListener(
           "abort",
           () => {
@@ -66,6 +74,7 @@ function heldListener() {
           },
           { once: true },
         );
+      }
     });
   };
   return { connections, listen };
@@ -85,7 +94,9 @@ test("application event hints refresh stored evidence and listener lifetime foll
   try {
     const pr = app.services.tracking.track(url, owner);
     app.start();
-    await until(() => source.connections.length === 1 && app.store.tracking.observationHead(pr.id) === head);
+    await until(
+      () => source.connections.length === 1 && app.store.tracking.observationHead(pr.id) === head,
+    );
     const connection = source.connections[0];
     assert(connection !== undefined, "startup must attach a listener to the tracked PR");
     assert.equal(connection.url, url);
@@ -237,7 +248,10 @@ test("unavailable Event Streams stop subscription attempts and preserve polling"
   const streams = new EventStreamService(tracking, () => now, {
     listen: () => {
       attempts++;
-      return Promise.reject(new GitHubEventsUnavailableError("Event Streams is not enabled for this account"));
+
+      return Promise.reject(
+        new GitHubEventsUnavailableError("Event Streams is not enabled for this account"),
+      );
     },
     report: (_kind, detail) => {
       reports.push(detail);
@@ -281,6 +295,7 @@ test("a forbidden PR stops only its listener while other PRs receive events and 
         failures++;
         return Promise.reject(new GitHubEventsUnavailableError("Forbidden", "resource"));
       }
+
       return available.listen(resource, hint, signal);
     },
   });
@@ -295,7 +310,11 @@ test("a forbidden PR stops only its listener while other PRs receive events and 
     streams.tick();
     tracking.tick();
     await settle();
-    assert.equal(failures, 1, "resource access denial must not retry until eligibility changes or restart");
+    assert.equal(
+      failures,
+      1,
+      "resource access denial must not retry until eligibility changes or restart",
+    );
     assert.equal(available.connections[0].signal.aborted, false);
     assert.equal(store.tracking.observationHead(forbidden.id), "polling-survived");
   } finally {
@@ -316,8 +335,9 @@ test("subscription admission is paced, bounded and releases capacity when tracki
   const source = heldListener();
   const streams = new EventStreamService(tracking, () => now, { listen: source.listen });
   try {
-    for (let number = 1; number <= 21; number++)
+    for (let number = 1; number <= 21; number++) {
       store.tracking.track(`https://github.com/owner/repo/pull/${String(number)}`, owner);
+    }
     assert.equal(streams.tick(), 2000);
     await settle();
     assert.equal(source.connections.length, 1);

@@ -12,10 +12,13 @@ export type Status =
   | "succeeded"
   | "failed"
   | "interrupted";
+
 export type Task = { kind: "summarize_pr"; url: string } | { kind: "resolve_conflict" };
+
 export type JobCommand =
   | { op: "submit"; requestId: string; task: Task }
   | { op: "get" | "cancel" | "retry"; id: string };
+
 export interface Attempt {
   number: number;
   startedAt: number;
@@ -24,6 +27,7 @@ export interface Attempt {
   exitObservedAt?: number;
   error?: string;
 }
+
 export interface Job {
   id: string;
   requestId: string;
@@ -39,6 +43,7 @@ export interface Job {
   error?: string;
   fixture?: string;
 }
+
 export interface JobEvent {
   seq: number;
   jobId: string;
@@ -49,6 +54,7 @@ export interface JobEvent {
   actionId?: string;
   actionContext?: ActionEventContext;
 }
+
 export interface Snapshot {
   scheduler: "running" | "paused" | "stopping" | "stopped";
   worker: "idle" | "busy" | "recovering";
@@ -56,6 +62,7 @@ export interface Snapshot {
   events: JobEvent[];
   recoveryPid?: number;
 }
+
 export const activeStates: Status[] = ["running", "conflicted", "resolving", "cancelling"];
 export const terminalStates: Status[] = ["succeeded", "failed", "cancelled", "interrupted"];
 export const jobTransitions: Record<Status, Status[]> = {
@@ -72,22 +79,35 @@ export const jobTransitions: Record<Status, Status[]> = {
 };
 
 export function transition(job: Job, next: Status, now: number): Job {
-  if (!jobTransitions[job.status].includes(next)) throw new Error(`Invalid transition: ${job.status} -> ${next}`);
+  if (!jobTransitions[job.status].includes(next)) {
+    throw new Error(`Invalid transition: ${job.status} -> ${next}`);
+  }
+
   return { ...job, status: next, updatedAt: now };
 }
 
 export function parseTask(value: unknown): Task {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("Task must be an object");
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Task must be an object");
+  }
+
   const v: Record<string, unknown> = Object.fromEntries(Object.entries(value));
-  if (v["kind"] === "resolve_conflict" && Object.keys(v).length === 1) return { kind: v["kind"] };
+  if (v["kind"] === "resolve_conflict" && Object.keys(v).length === 1) {
+    return { kind: v["kind"] };
+  }
+
   if (v["kind"] === "summarize_pr" && Object.keys(v).length === 2 && typeof v["url"] === "string") {
-    const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)\/?$/.exec(
-      v["url"],
-    );
-    if (!match || match[1] === "." || match[1] === ".." || match[2] === "." || match[2] === "..")
+    const match =
+      /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)\/?$/.exec(
+        v["url"],
+      );
+    if (!match || match[1] === "." || match[1] === ".." || match[2] === "." || match[2] === "..") {
       throw new Error("Expected a github.com pull request URL");
+    }
+
     return { kind: v["kind"], url: v["url"].replace(/\/$/, "") };
   }
+
   throw new Error("Unsupported task or fields");
 }
 

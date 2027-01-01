@@ -11,13 +11,18 @@ export const skillTopics = [...topics.keys()];
 
 export function readSkill(topic?: string): string {
   const file = topic === undefined ? "SKILL.md" : topics.get(topic);
-  if (file === undefined) throw new Error(`Unknown skill topic. Choose ${skillTopics.join(", ")}.`);
+  if (file === undefined) {
+    throw new Error(`Unknown skill topic. Choose ${skillTopics.join(", ")}.`);
+  }
 
   try {
     return readFileSync(join(packageRoot(), "skills/publisher", file), "utf8");
   } catch (error) {
-    throw new Error(`Publisher's bundled ${topic ?? "skill"} guide is unavailable. Reinstall Publisher.`, {
-      cause: error,
-    });
+    throw new Error(
+      `Publisher's bundled ${topic ?? "skill"} guide is unavailable. Reinstall Publisher.`,
+      {
+        cause: error,
+      },
+    );
   }
 }

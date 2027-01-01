@@ -28,7 +28,12 @@ import {
   type ImplementationSource,
   type ImplementationObservation,
 } from "../socrates/implementation.ts";
-import { fitSidebarGraph, renderSidebarGraph, renderSocratesDock, renderStatusSidebar } from "../socrates/sidebar.ts";
+import {
+  fitSidebarGraph,
+  renderSidebarGraph,
+  renderSocratesDock,
+  renderStatusSidebar,
+} from "../socrates/sidebar.ts";
 import { renderBeadProgress } from "../socrates/bead-progress.ts";
 import { implementationColumn } from "../socrates/columns.ts";
 import { socratesPresentation } from "../socrates/presentation.ts";
@@ -168,7 +173,11 @@ await test("local progress replaces the empty specification and keeps the curren
   assert.ok(text.includes("✓  Restore transcripts"));
   assert.ok(text.includes("◐  Verify recovery"));
   assert.doesNotMatch(text, /Specification/u);
-  assert.ok(renderStatusSidebar(snapshot, sidebarTheme, 44, 4).join("\n").includes("In progress  Verify recovery"));
+  assert.ok(
+    renderStatusSidebar(snapshot, sidebarTheme, 44, 4)
+      .join("\n")
+      .includes("In progress  Verify recovery"),
+  );
   const longer = view(LocalTaskStatus.InProgress, {
     ...draft,
     tasks: [
@@ -191,9 +200,8 @@ await test("local progress replaces the empty specification and keeps the curren
   assert.match(complete.join("\n"), /2\/2 done.*100%/u);
   assert.equal(complete.length, 1);
   assert.equal(
-    implementationPresentation({ ...proposed, localProgress: { restore: LocalTaskStatus.Done } }).counts[
-      ImplementationState.Closed
-    ],
+    implementationPresentation({ ...proposed, localProgress: { restore: LocalTaskStatus.Done } })
+      .counts[ImplementationState.Closed],
     0,
   );
 });
@@ -209,7 +217,11 @@ await test("the local plan sidebar uses spare rows for the full summary and task
     revision,
     leadPlan: {
       mode: LeadMode.Planning,
-      draft: { ...draft, summary, tasks: draft.tasks.map((task, i) => ({ ...task, title: titles[i] ?? task.title })) },
+      draft: {
+        ...draft,
+        summary,
+        tasks: draft.tasks.map((task, i) => ({ ...task, title: titles[i] ?? task.title })),
+      },
     },
   });
   const snapshot = {
@@ -246,7 +258,11 @@ await test("the local plan sidebar uses spare rows for the full summary and task
   assert.match(short[1] ?? "", /…$/u);
   assert.equal(short[2], "+1 more · /plan");
   assert.ok(short.every((line) => visibleWidth(line) <= 20));
-  const single = renderSidebarGraph({ ...implementation, rows: implementation.rows.slice(0, 1) }, sidebarTheme, 20);
+  const single = renderSidebarGraph(
+    { ...implementation, rows: implementation.rows.slice(0, 1) },
+    sidebarTheme,
+    20,
+  );
   assert.match(fitSidebarGraph(single, 2, sidebarTheme).at(-1) ?? "", /…$/u);
 });
 
@@ -277,7 +293,10 @@ await test("local plans prioritize whole tasks and separate long context from th
   assert.equal(points.map((line) => line.slice(2)).join(" "), summary);
   assert.equal(points.filter((line) => line.startsWith("• ")).length, 3);
   assert.equal(points[1]?.startsWith("  "), true);
-  assert.deepEqual(view(44, 12, "First line\nSecond line").slice(8, 10), ["First line", "Second line"]);
+  assert.deepEqual(view(44, 12, "First line\nSecond line").slice(8, 10), [
+    "First line",
+    "Second line",
+  ]);
   const clipped = view(44, 9).at(-1);
   assert.match(clipped ?? "", /^• .*…$/u);
   for (let height = 5; height <= 8; height++) {
@@ -295,7 +314,11 @@ await test("local plans prioritize whole tasks and separate long context from th
 await test("local worker settings stay aligned when task titles wrap", () => {
   const tasks = [
     { capability: "fast", reasoning: "minimal", title: "Inspect archived data" },
-    { capability: "standard", reasoning: "medium", title: "Restore all archived records including 東京 shipments" },
+    {
+      capability: "standard",
+      reasoning: "medium",
+      title: "Restore all archived records including 東京 shipments",
+    },
     { capability: "advanced", reasoning: "high", title: "Verify all rows" },
     { capability: "standard", reasoning: "off", title: "Write the report" },
   ].map(({ capability, reasoning, title }, i) => ({
@@ -308,7 +331,10 @@ await test("local worker settings stay aligned when task titles wrap", () => {
   }));
   const implementation = implementationPresentation({
     revision,
-    leadPlan: { mode: LeadMode.Planning, draft: draftSchema.parse({ summary: "Restore archives", tasks }) },
+    leadPlan: {
+      mode: LeadMode.Planning,
+      draft: draftSchema.parse({ summary: "Restore archives", tasks }),
+    },
   });
   const narrow = renderSidebarGraph(implementation, sidebarTheme, 24);
   assert.match(fitSidebarGraph(narrow, 2, sidebarTheme)[0] ?? "", /… +✧ F ▁$/u);
@@ -354,11 +380,15 @@ await test("draft labels follow worker configuration while approved models stay 
   assert.equal(pinned.rows[0]?.worker?.model, "fixture-advanced");
   assert.equal(pinned.rows[1]?.worker, undefined);
   assert.match(renderSidebarGraph(pinned, sidebarTheme, 50).lines[0] ?? "", /fixture-advanced ▆$/u);
-  const unresolved = implementationPresentation({ ...source, workerProfile: { ...profile, workerModels: {} } });
+  const unresolved = implementationPresentation({
+    ...source,
+    workerProfile: { ...profile, workerModels: {} },
+  });
   assert.equal(unresolved.rows[0]?.worker, undefined);
   assert.match(renderSidebarGraph(unresolved, sidebarTheme, 50).lines[0] ?? "", /✧ A ▆$/u);
   assert.throws(
-    () => workerForTask(profile, { capability: ModelCapability.Fast, reasoning: ReasoningLevel.Low }),
+    () =>
+      workerForTask(profile, { capability: ModelCapability.Fast, reasoning: ReasoningLevel.Low }),
     /Configure the fast worker/u,
   );
 });
@@ -371,7 +401,11 @@ await test("long custom worker names leave space for wrapped titles and reasonin
       workerModels: { advanced: { provider: "fixture", model } },
     },
   }).profile;
-  const plan = implementationPresentation({ revision, leadPlan: { mode: LeadMode.Planning, draft }, workerProfile });
+  const plan = implementationPresentation({
+    revision,
+    leadPlan: { mode: LeadMode.Planning, draft },
+    workerProfile,
+  });
   const graph = renderSidebarGraph(plan, sidebarTheme, 33);
   assert.ok(graph.lines.every((line) => visibleWidth(line) <= 33));
   assert.match(stripTerminalSequences(graph.lines[0] ?? ""), /team\/.*… ▆$/u);
@@ -400,7 +434,15 @@ await test("sidebar draws dependency forks and joins, clipping at task boundarie
   const graph = renderSidebarGraph(implementation, theme, 35);
   assert.deepEqual(
     graph.lines.map((line) => line.trimEnd()),
-    ["○    Prepare", "├─╮", "○ │  Run on macOS", "│ │", "│ ○  Run on Linux", "├─╯", "○    Verify together"],
+    [
+      "○    Prepare",
+      "├─╮",
+      "○ │  Run on macOS",
+      "│ │",
+      "│ ○  Run on Linux",
+      "├─╯",
+      "○    Verify together",
+    ],
   );
   assert.deepEqual(graph.nodeEnds, [1, 3, 5, 7]);
   // If the next task cannot fit with its connector and overflow count,
@@ -426,7 +468,9 @@ await test("sidebar draws dependency forks and joins, clipping at task boundarie
   assert.match(sidebar, /├─╮/u);
   assert.match(sidebar, /├─╯/u);
   assert.doesNotMatch(sidebar, /Wave|Local integration/u);
-  for (const row of implementation.rows) row.state = ImplementationState.Closed;
+  for (const row of implementation.rows) {
+    row.state = ImplementationState.Closed;
+  }
   const live = renderSidebarGraph(implementation, theme, 35);
   assert.equal(live.lines[2], "✓ │  Run on macOS");
   assert.equal(renderSidebarGraph(implementation, theme, 17).lines[2], "✓ │  Run on macOS");
@@ -448,8 +492,14 @@ await test("sidebar draws dependency forks and joins, clipping at task boundarie
     ],
   );
   assert.deepEqual(fitSidebarGraph(narrow, 4, theme), ["✓    Prepare", "+3 more · /plan"]);
-  assert.deepEqual(fitSidebarGraph(narrow, 5, theme), [...narrow.lines.slice(0, 4), "+2 more · /plan"]);
-  assert.deepEqual(fitSidebarGraph(narrow, 8, theme), [...narrow.lines.slice(0, 6), "+1 more · /plan"]);
+  assert.deepEqual(fitSidebarGraph(narrow, 5, theme), [
+    ...narrow.lines.slice(0, 4),
+    "+2 more · /plan",
+  ]);
+  assert.deepEqual(fitSidebarGraph(narrow, 8, theme), [
+    ...narrow.lines.slice(0, 6),
+    "+1 more · /plan",
+  ]);
 });
 
 await test("linked native bead states remain independent of approval and dependencies", () => {
@@ -509,7 +559,11 @@ await test("linked beads wrap in plan order within the available columns and row
     ],
   };
   assert.deepEqual(renderBeadProgress(eleven, theme, 48, 3), ["Beads  ●◐○○○○○○○○", "       ○"]);
-  assert.deepEqual(renderBeadProgress(eleven, theme, 11, 3), ["Beads  ●◐○○", "       ○○○○", "       ○○○"]);
+  assert.deepEqual(renderBeadProgress(eleven, theme, 11, 3), [
+    "Beads  ●◐○○",
+    "       ○○○○",
+    "       ○○○",
+  ]);
   assert.deepEqual(renderBeadProgress(eleven, theme, 48, 1), ["Beads  ●◐○○○○○○○○ +1"]);
   assert.deepEqual(renderBeadProgress(eleven, theme, 11, 1), ["Beads  +11"]);
   assert.deepEqual(renderBeadProgress(implementationPresentation(approved), theme, 40, 3), []);
@@ -523,15 +577,25 @@ await test("linked beads wrap in plan order within the available columns and row
     prioritizeSpecification: false,
     dockColumns: [implementationColumn(eleven)],
   };
-  assert.deepEqual(renderSocratesDock(snapshot, theme, 48, 1, false), renderBeadProgress(eleven, theme, 48, 1));
+  assert.deepEqual(
+    renderSocratesDock(snapshot, theme, 48, 1, false),
+    renderBeadProgress(eleven, theme, 48, 1),
+  );
   assert.match(renderStatusSidebar(snapshot, theme, 45, 14).join("\n"), /Beads {2}●◐○○○○○○○○/u);
   const linked = socratesPresentation(
     { ...approved, id: "linked", label: "Restore transcripts" },
     { working: true, paused: false },
-    { key: request.key, state: "current", tasks: [observed("restore", "closed"), observed("verify", "in_progress")] },
+    {
+      key: request.key,
+      state: "current",
+      tasks: [observed("restore", "closed"), observed("verify", "in_progress")],
+    },
   );
   assert.deepEqual(renderSocratesDock(linked, theme, 57, 3, false), ["Beads  ●◐"]);
-  for (const rows of [renderStatusSidebar(linked, theme, 57, 12), renderSocratesDock(linked, theme, 57, 8, true)]) {
+  for (const rows of [
+    renderStatusSidebar(linked, theme, 57, 12),
+    renderSocratesDock(linked, theme, 57, 8, true),
+  ]) {
     assert.doesNotMatch(rows.join(" "), /Specification/u);
     assert.match(rows.join(" "), /Implementation.*Restore transcripts.*Verify recovery/u);
   }
@@ -673,14 +737,18 @@ await test("only the confirmed metadata revision preserves existing coverage on 
   };
   assert.equal(coverageFresh(frozen, assessmentRevision(source)), true);
   const invalidated = { ...frozen, coverageRevision: undefined };
-  assert.equal(coverageFresh(invalidated, assessmentRevision({ ...source, specification: invalidated })), false);
+  assert.equal(
+    coverageFresh(invalidated, assessmentRevision({ ...source, specification: invalidated })),
+    false,
+  );
   for (const unconfirmed of [
     { ...source, revision: "changed-after-approval" },
     { ...source, leadPlan: { ...plan, briefRevisionAdvance: undefined } },
     { ...source, leadPlan: { ...plan, digest: "different-draft" } },
     { ...source, leadPlan: { ...plan, specificationVersion: 2 } },
-  ])
+  ]) {
     assert.equal(coverageFresh(frozen, assessmentRevision(unconfirmed)), false);
+  }
 });
 
 await test("a switched graph ignores a late read and polling failure replaces confirmed states", async () => {
@@ -690,8 +758,9 @@ await test("a switched graph ignores a late read and polling failure replaces co
     fail: (error: Error) => void;
   }[] = [];
   const waitFor = async (matches: () => boolean) => {
-    for (let count = 0; count < 100 && !matches(); count++)
+    for (let count = 0; count < 100 && !matches(); count++) {
       await new Promise<void>((resolve) => setTimeout(resolve, 2));
+    }
     assert.ok(matches());
   };
   const watch = createImplementationWatch({
@@ -732,12 +801,18 @@ await test("a switched graph ignores a late read and polling failure replaces co
     });
     await waitFor(() => watch.observation()?.state === "current");
     assert.equal(watch.observation()?.key, next.key);
-    assert.equal(implementationPresentation(other, watch.observation()).rows[0]?.status, "In progress");
+    assert.equal(
+      implementationPresentation(other, watch.observation()).rows[0]?.status,
+      "In progress",
+    );
     await waitFor(() => requests.length === 3);
     assert.equal(watch.observation()?.state, "current");
     requests[2]?.fail(new Error("Offline"));
     await waitFor(() => watch.observation()?.state === "unavailable");
-    assert.equal(implementationPresentation(other, watch.observation()).counts[ImplementationState.Unknown], 2);
+    assert.equal(
+      implementationPresentation(other, watch.observation()).counts[ImplementationState.Unknown],
+      2,
+    );
     watch.setSource(undefined);
     assert.equal(watch.observation(), undefined);
   } finally {
@@ -807,7 +882,10 @@ await test("the worker roster distinguishes an empty plan from partial and faile
 });
 
 await test("native tasks use the existing presentation without inventing dependencies", () => {
-  const source: ImplementationSource = { revision, openSpec: { project: "/project", change: "native-example" } };
+  const source: ImplementationSource = {
+    revision,
+    openSpec: { project: "/project", change: "native-example" },
+  };
   const key = implementationObservationKey(source);
   assert(key !== undefined);
   const observation: ImplementationObservation = {

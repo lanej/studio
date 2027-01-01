@@ -48,7 +48,9 @@ await test("Publisher executable boundary decodes only pr instructions as text",
     BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(directory, "transpiler-cache"),
     BUN_INSTALL_CACHE_DIR: join(directory, "install-cache"),
   };
-  const previousEnvironment = Object.fromEntries(Object.keys(environment).map((key) => [key, process.env[key]]));
+  const previousEnvironment = Object.fromEntries(
+    Object.keys(environment).map((key) => [key, process.env[key]]),
+  );
   try {
     await Promise.all(
       Object.entries(environment)
@@ -81,7 +83,10 @@ process.exitCode = response.code;
 `,
     );
     await chmod(executable, 0o700);
-    await writeFile(config, JSON.stringify({ integrations: { publisher: { enabled: true, executable } } }));
+    await writeFile(
+      config,
+      JSON.stringify({ integrations: { publisher: { enabled: true, executable } } }),
+    );
     const reply = (stdout: string, code = 0, stderr = "") =>
       writeFile(response, JSON.stringify({ stdout, stderr, code }));
     const readInvocation = async (): Promise<Invocation> => {
@@ -89,29 +94,35 @@ process.exitCode = response.code;
       return invocationSchema.parse(recorded);
     };
 
-    await t.test("native Markdown survives intact and is usable by worker brief formatting", async () => {
-      await reply(markdown);
-      const instructions = await publisher(directory, "pr", "instructions");
-      assert.equal(instructions, markdown);
-      // execution/worker.ts embeds this value via JSON.stringify in its brief.
-      const guidance = JSON.stringify(instructions);
-      const decodedGuidance: unknown = JSON.parse(guidance);
-      assert.equal(z.string().parse(decodedGuidance), markdown);
-      assert.ok(guidance.length < 32000);
-      assert.deepEqual(await readInvocation(), {
-        args: ["pr", "instructions", "--json"],
-        cwd: directory,
-        agent: "0",
-        thread: null,
-        agentId: null,
-      });
-    });
+    await t.test(
+      "native Markdown survives intact and is usable by worker brief formatting",
+      async () => {
+        await reply(markdown);
+        const instructions = await publisher(directory, "pr", "instructions");
+        assert.equal(instructions, markdown);
+        // execution/worker.ts embeds this value via JSON.stringify in its brief.
+        const guidance = JSON.stringify(instructions);
+        const decodedGuidance: unknown = JSON.parse(guidance);
+        assert.equal(z.string().parse(decodedGuidance), markdown);
+        assert.ok(guidance.length < 32000);
+        assert.deepEqual(await readInvocation(), {
+          args: ["pr", "instructions", "--json"],
+          cwd: directory,
+          agent: "0",
+          thread: null,
+          agentId: null,
+        });
+      },
+    );
 
-    await t.test("instruction decoding depends on the command, not JSON-looking content", async () => {
-      const authored = '{"guidance":"Keep this authored text verbatim"}\n';
-      await reply(authored);
-      assert.equal(await publisher(directory, "pr", "instructions"), authored);
-    });
+    await t.test(
+      "instruction decoding depends on the command, not JSON-looking content",
+      async () => {
+        const authored = '{"guidance":"Keep this authored text verbatim"}\n';
+        await reply(authored);
+        assert.equal(await publisher(directory, "pr", "instructions"), authored);
+      },
+    );
 
     await t.test("structured commands keep parsed JSON results", async () => {
       const result = { pr: { id: "fixture-pr", state: "open" } };
@@ -135,27 +146,33 @@ process.exitCode = response.code;
       }
     });
 
-    await t.test("nonzero exits retain stdout, stderr and status for both response kinds", async () => {
-      for (const args of [
-        ["pr", "instructions"],
-        ["pr", "show", "fixture-pr"],
-      ]) {
-        const stdout = args[1] === "instructions" ? markdown : '{"pr":{}}';
-        await reply(stdout, 23, "fixture command rejected\n");
-        await assert.rejects(publisher(directory, ...args), (error: unknown) => {
-          const failure = processFailure(error);
-          assert.equal(failure.code, 23);
-          assert.equal(failure.stdout, stdout);
-          assert.equal(failure.stderr, "fixture command rejected\n");
-          assert.match(failure.message, /fixture command rejected/u);
-          return true;
-        });
-      }
-    });
+    await t.test(
+      "nonzero exits retain stdout, stderr and status for both response kinds",
+      async () => {
+        for (const args of [
+          ["pr", "instructions"],
+          ["pr", "show", "fixture-pr"],
+        ]) {
+          const stdout = args[1] === "instructions" ? markdown : '{"pr":{}}';
+          await reply(stdout, 23, "fixture command rejected\n");
+          await assert.rejects(publisher(directory, ...args), (error: unknown) => {
+            const failure = processFailure(error);
+            assert.equal(failure.code, 23);
+            assert.equal(failure.stdout, stdout);
+            assert.equal(failure.stderr, "fixture command rejected\n");
+            assert.match(failure.message, /fixture command rejected/u);
+            return true;
+          });
+        }
+      },
+    );
   } finally {
     for (const [key, value] of Object.entries(previousEnvironment)) {
-      if (value === undefined) Reflect.deleteProperty(process.env, key);
-      else process.env[key] = value;
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, key);
+      } else {
+        process.env[key] = value;
+      }
     }
     await rm(directory, { recursive: true, force: true });
   }

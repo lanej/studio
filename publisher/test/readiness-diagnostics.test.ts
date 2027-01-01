@@ -70,7 +70,10 @@ test("RPC rejects a stale readiness head with a refresh diagnostic and preserves
     const request = { pr: url, actorId: pr.ownerAgentId, head: newer };
     const failure: unknown = await client.setMergeReady(request).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ConnectError);
-    if (!(failure instanceof ConnectError)) throw new Error("Missing RPC error");
+    if (!(failure instanceof ConnectError)) {
+      throw new Error("Missing RPC error");
+    }
+
     expect(failure.code).toBe(Code.FailedPrecondition);
     expect(failure.rawMessage).toContain(`Readiness head ${newer}`);
     expect(failure.rawMessage).toContain(`observed head ${head}`);
@@ -152,6 +155,7 @@ test("queued merge reports inspection before the actual eligibility gate, then p
         inspected?.();
         await inspectionReleased;
       }
+
       return structuredClone(current);
     },
     merge(_url, pinned, _method, _signal, beforeSend) {
@@ -183,7 +187,9 @@ test("queued merge reports inspection before the actual eligibility gate, then p
     expect(queued.detail).not.toContain("waiting for GitHub checks");
     const tick = coordinator.merging.tick();
     await inspectionStarted;
-    expect(coordinator.store.merging.entry(url).detail).toBe("Inspecting current GitHub merge eligibility");
+    expect(coordinator.store.merging.entry(url).detail).toBe(
+      "Inspecting current GitHub merge eligibility",
+    );
     expect(coordinator.store.merging.operations()).toHaveLength(0);
     release?.();
     await tick;
@@ -218,7 +224,10 @@ test("unexpected tracking failures retain a generic internal diagnostic", async 
     throw new Error("private implementation detail");
   }).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ConnectError);
-  if (!(failure instanceof ConnectError)) throw new Error("Missing RPC error");
+  if (!(failure instanceof ConnectError)) {
+    throw new Error("Missing RPC error");
+  }
+
   expect(failure.code).toBe(Code.Internal);
   expect(failure.rawMessage).toBe("Tracking operation failed");
 });

@@ -10,7 +10,7 @@ test("GitHub issue adapter preserves edits, reconciles marked writes, and closes
   const reads = new GitHubReads((request) => {
     calls.push(request);
     let body: unknown = {};
-    if (request.method === "GET" && request.path.includes("/comments?"))
+    if (request.method === "GET" && request.path.includes("/comments?")) {
       body = [
         {
           id: 7,
@@ -20,16 +20,19 @@ test("GitHub issue adapter preserves edits, reconciles marked writes, and closes
           user: { login: "reader" },
         },
       ];
-    else if (request.method === "GET")
+    } else if (request.method === "GET") {
       body = {
         title: "Investigate example",
         body: "Expected result",
         state,
         updated_at: "now",
       };
-    else if (request.method === "POST") {
+    } else if (request.method === "POST") {
       const requestBody = request.data?.["body"];
-      if (typeof requestBody !== "string") throw new Error("Expected a GitHub issue comment body");
+      if (typeof requestBody !== "string") {
+        throw new Error("Expected a GitHub issue comment body");
+      }
+
       commentBody = requestBody;
       body = {
         html_url: "https://github.com/owner/repo/issues/1#issuecomment-7",
@@ -38,6 +41,7 @@ test("GitHub issue adapter preserves edits, reconciles marked writes, and closes
       state = "closed";
       body = { state };
     }
+
     return Promise.resolve({
       status: 200,
       headers: new Map(),
@@ -52,5 +56,7 @@ test("GitHub issue adapter preserves edits, reconciles marked writes, and closes
   expect(await tracker.findPost(ref, "round-1", signal)).toContain("issuecomment-7");
   await tracker.close(ref, signal, () => {});
   expect((await tracker.observe(ref, signal)).closed).toBe(true);
-  expect(calls.some((call) => call.method === "PATCH" && call.data?.["state_reason"] === "completed")).toBe(true);
+  expect(
+    calls.some((call) => call.method === "PATCH" && call.data?.["state_reason"] === "completed"),
+  ).toBe(true);
 });

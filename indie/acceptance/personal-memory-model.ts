@@ -14,7 +14,10 @@ export const assigned = "openai.assigned-extractor";
 export const privatePreference = "JASPERPRIVATE";
 export const oneoff = "COPPERTASK";
 
-const messageSchema = z.looseObject({ role: z.string().optional(), content: z.unknown().optional() });
+const messageSchema = z.looseObject({
+  role: z.string().optional(),
+  content: z.unknown().optional(),
+});
 const toolFunction = z.object({ name: z.string(), description: z.string().optional() });
 const requestSchema = z.object({
   model: z.string(),
@@ -47,7 +50,10 @@ function contentText(content: unknown): string {
 }
 
 function userText(value: unknown): string {
-  if (typeof value === "string") return value;
+  if (typeof value === "string") {
+    return value;
+  }
+
   return z
     .array(z.object({ text: z.string().optional() }))
     .parse(value)
@@ -100,8 +106,8 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
   const latest = messages.at(-1);
   assert.ok(latest);
   const payload = JSON.stringify(history);
-  const direct = ["extract durable memories", "user just corrected", "session is about to"].some((marker) =>
-    system.includes(marker),
+  const direct = ["extract durable memories", "user just corrected", "session is about to"].some(
+    (marker) => system.includes(marker),
   );
   const toolFinished = toolResultRoles.has(latest.role ?? "");
   const memoryPolicy = system.includes("Use memory_search for the current situation");
@@ -112,20 +118,36 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
     let operations: object[] = [];
     if (caseName === sessionUsageCase) {
       operations = [
-        { action: "replace", target: "user", old_text: "12-hour", content: "Use 24-hour time in schedules." },
+        {
+          action: "replace",
+          target: "user",
+          old_text: "12-hour",
+          content: "Use 24-hour time in schedules.",
+        },
         { action: "remove", target: "user", old_text: "email digest" },
-        { action: "add", target: "memory", content: "Confirm delivery times in the recipient's time zone." },
+        {
+          action: "add",
+          target: "memory",
+          content: "Confirm delivery times in the recipient's time zone.",
+        },
         { action: "add", target: "memory", content: lesson },
         { action: "remove", target: "memory", old_text: "No such note" },
       ];
     } else if (caseName === "correct" && text.includes(updated)) {
       operations = [
-        { action: "replace", target: "user", old_text: personal, content: `${updated} is the preferred workflow` },
+        {
+          action: "replace",
+          target: "user",
+          old_text: personal,
+          content: `${updated} is the preferred workflow`,
+        },
       ];
     } else if (text.includes(projectCorrection)) {
       operations = [{ action: "add", target: "project", content: projectCorrection }];
     } else if (text.includes(privatePreference)) {
-      operations = [{ action: "add", target: "user", content: `${privatePreference} is a personal preference` }];
+      operations = [
+        { action: "add", target: "user", content: `${privatePreference} is a personal preference` },
+      ];
     } else if (text.includes(personal) && text.includes(project)) {
       operations = [
         { action: "add", target: "memory", content: lesson },
@@ -133,11 +155,15 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
         { action: "add", target: "user", content: `${personal} is a personal preference` },
       ];
     }
+
     content = JSON.stringify({ operations });
   } else if (!toolFinished) {
     const recall = promptToRecall.exec(text)?.[1]?.replace(/\.+$/u, "");
     if (text.includes("Probe project write")) {
-      tool = { name: "memory_add", args: { target: "project", content: "MANUALPROJECT should be rejected" } };
+      tool = {
+        name: "memory_add",
+        args: { target: "project", content: "MANUALPROJECT should be rejected" },
+      };
     } else if (text === relatedSituation && memoryPolicy) {
       tool = { name: "memory_search", args: { query: "approval publish" } };
     } else if (recall !== undefined) {
@@ -167,7 +193,8 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
     invitesProjectNotes:
       system.includes("durable environment or project facts") ||
       tools.some(
-        ({ name, description }) => name === "memory_add" && description?.includes("project structure") === true,
+        ({ name, description }) =>
+          name === "memory_add" && description?.includes("project structure") === true,
       ),
     availableTools: tools.map(({ name }) => name),
     payloadTokens: prompts.filter((token) => payload.includes(token)),
@@ -188,6 +215,7 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
       ),
     };
   }
+
   if (responses) {
     assert.equal(tool, undefined, "This Responses fixture does not issue tool calls");
     const item = {
@@ -208,8 +236,14 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
         },
       },
     ];
-    const bodyText = packets.map((packet) => `event: ${packet.type}\ndata: ${JSON.stringify(packet)}\n\n`).join("");
-    return { request, response: new Response(bodyText, { headers: { "Content-Type": "text/event-stream" } }) };
+    const bodyText = packets
+      .map((packet) => `event: ${packet.type}\ndata: ${JSON.stringify(packet)}\n\n`)
+      .join("");
+
+    return {
+      request,
+      response: new Response(bodyText, { headers: { "Content-Type": "text/event-stream" } }),
+    };
   }
 
   const call =
@@ -229,17 +263,27 @@ function complete(caseName: string, phase: LeadPhase, input: Request, body: unkn
   if (req.stream === true) {
     const envelope = { ...chunk, object: "chat.completion.chunk" };
     const delta =
-      call === undefined ? { role: "assistant", content } : { role: "assistant", tool_calls: [{ index: 0, ...call }] };
+      call === undefined
+        ? { role: "assistant", content }
+        : { role: "assistant", tool_calls: [{ index: 0, ...call }] };
     const packets = [
       { ...envelope, choices: [{ index: 0, delta, finish_reason: null }] },
       { ...envelope, choices: [{ index: 0, delta: {}, finish_reason }] },
       ...(reportUsage ? [{ ...envelope, choices: [], usage: reportedUsage }] : []),
     ];
     const stream = `${packets.map((packet) => `data: ${JSON.stringify(packet)}\n\n`).join("")}data: [DONE]\n\n`;
-    return { request, response: new Response(stream, { headers: { "Content-Type": "text/event-stream" } }) };
+
+    return {
+      request,
+      response: new Response(stream, { headers: { "Content-Type": "text/event-stream" } }),
+    };
   }
+
   const message =
-    call === undefined ? { role: "assistant", content } : { role: "assistant", content: null, tool_calls: [call] };
+    call === undefined
+      ? { role: "assistant", content }
+      : { role: "assistant", content: null, tool_calls: [call] };
+
   return {
     request,
     response: Response.json({
@@ -268,12 +312,17 @@ export function loopbackMemoryModel() {
         return response;
       } catch (error) {
         failures.push(error);
-        return Response.json({ error: { message: "Unrecognized native fixture request" } }, { status: 500 });
+
+        return Response.json(
+          { error: { message: "Unrecognized native fixture request" } },
+          { status: 500 },
+        );
       }
     },
   });
   const port = server.port;
   assert.ok(port !== undefined);
+
   return {
     requests,
     failures,
@@ -305,7 +354,11 @@ export function loopbackMemoryModel() {
               samplingParams: { model: "other-only" },
               samplingParamsByThinkingLevel: { low: { reasoning_effort: "high" } },
             },
-            { id: "other-endpoint", reasoning: true, baseUrl: `http://127.0.0.1:${String(port)}/unexpected/v1` },
+            {
+              id: "other-endpoint",
+              reasoning: true,
+              baseUrl: `http://127.0.0.1:${String(port)}/unexpected/v1`,
+            },
           ],
         },
         other: {

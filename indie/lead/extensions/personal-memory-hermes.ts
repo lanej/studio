@@ -30,22 +30,34 @@ interface HermesDatabase {
   close(): void;
 }
 
-type MemoryContext = Pick<ExtensionContext, "cwd"> & Partial<Pick<ExtensionContext, "sessionManager">>;
+type MemoryContext = Pick<ExtensionContext, "cwd"> &
+  Partial<Pick<ExtensionContext, "sessionManager">>;
+
 export type MemoryHistory = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
+
 export interface MemoryChange {
   target: "user" | "memory" | "failure";
   removed: string[];
   added: string[];
 }
+
 type FilterMessages = (entries: MemoryHistory) => MemoryHistory;
+
 type EnsureReady = (ctx: MemoryContext, signal?: AbortSignal) => Promise<void>;
+
 type DirectContext = Pick<ExtensionContext, "model" | "modelRegistry" | "sessionManager"> &
   Partial<Pick<ExtensionContext, "ui">>;
+
 type RunDirect = (
   ctx: DirectContext,
   store: HermesStore,
   projectStore: HermesStore | null,
-  options: { config: HermesModelConfig; systemPrompt: string; userPrompt: string; signal?: AbortSignal },
+  options: {
+    config: HermesModelConfig;
+    systemPrompt: string;
+    userPrompt: string;
+    signal?: AbortSignal;
+  },
   database?: HermesDatabase | null,
   projectName?: string | null,
   deps?: { completeSimple?: typeof completeSimple },
@@ -86,7 +98,11 @@ type HermesModules = {
       config: HermesConfig,
       database: HermesDatabase,
       projectName: null,
-      deps: { ensureMemoryReady: EnsureReady; runDirectMemoryCompletion: RunDirect; filterMessages: FilterMessages },
+      deps: {
+        ensureMemoryReady: EnsureReady;
+        runDirectMemoryCompletion: RunDirect;
+        filterMessages: FilterMessages;
+      },
     ): void;
   };
   "handlers/sync-markdown-memories": {
@@ -99,11 +115,20 @@ type HermesModules = {
     ): Promise<unknown>;
   };
   "memory-initialization": {
-    createMemoryInitializer(prepare: () => Promise<void>, load: () => Promise<void>): MemoryInitialization;
-    withMemoryInitialization(pi: ExtensionAPI, initializer: Pick<MemoryInitialization, "run">): ExtensionAPI;
+    createMemoryInitializer(
+      prepare: () => Promise<void>,
+      load: () => Promise<void>,
+    ): MemoryInitialization;
+    withMemoryInitialization(
+      pi: ExtensionAPI,
+      initializer: Pick<MemoryInitialization, "run">,
+    ): ExtensionAPI;
   };
   paths: { AGENT_ROOT: string };
-  "store/db": { DatabaseManager: new (directory: string) => HermesDatabase; DATABASE_CLOSED_MESSAGE: string };
+  "store/db": {
+    DatabaseManager: new (directory: string) => HermesDatabase;
+    DATABASE_CLOSED_MESSAGE: string;
+  };
   "store/memory-store": { MemoryStore: new (config: HermesConfig) => HermesStore };
   "tools/memory-search-tool": {
     registerMemorySearchTool(
@@ -113,7 +138,12 @@ type HermesModules = {
     ): void;
   };
   "tools/memory-tool": {
-    registerMemoryTool(pi: ExtensionAPI, store: HermesStore, projectStore: null, database: HermesDatabase): void;
+    registerMemoryTool(
+      pi: ExtensionAPI,
+      store: HermesStore,
+      projectStore: null,
+      database: HermesDatabase,
+    ): void;
   };
 };
 
@@ -122,7 +152,10 @@ function matchesHermesExports<Module>(
   functions: readonly (keyof Module & string)[],
   strings: readonly (keyof Module & string)[],
 ): candidate is Module {
-  if (typeof candidate !== "object" || candidate === null) return false;
+  if (typeof candidate !== "object" || candidate === null) {
+    return false;
+  }
+
   return (
     functions.every((name) => typeof Reflect.get(candidate, name) === "function") &&
     strings.every((name) => typeof Reflect.get(candidate, name) === "string")
@@ -138,6 +171,7 @@ async function loadHermesModule<Name extends keyof HermesModules>(
   if (!matchesHermesExports<HermesModules[Name]>(module, functions, strings)) {
     throw new Error(`Hermes module ${name} has incompatible exports.`);
   }
+
   return module;
 }
 
@@ -162,13 +196,17 @@ export async function loadHermesMemory() {
     loadHermesModule("handlers/review-memory-ops", ["runDirectMemoryCompletion"]),
     loadHermesModule("handlers/session-flush", ["setupSessionFlush"]),
     loadHermesModule("handlers/sync-markdown-memories", ["syncMarkdownMemoriesToSqlite"]),
-    loadHermesModule("memory-initialization", ["createMemoryInitializer", "withMemoryInitialization"]),
+    loadHermesModule("memory-initialization", [
+      "createMemoryInitializer",
+      "withMemoryInitialization",
+    ]),
     loadHermesModule("paths", [], ["AGENT_ROOT"]),
     loadHermesModule("store/db", ["DatabaseManager"], ["DATABASE_CLOSED_MESSAGE"]),
     loadHermesModule("store/memory-store", ["MemoryStore"]),
     loadHermesModule("tools/memory-search-tool", ["registerMemorySearchTool"]),
     loadHermesModule("tools/memory-tool", ["registerMemoryTool"]),
   ]);
+
   return {
     ...config,
     ...constants,

@@ -11,7 +11,10 @@ import type { WatchResponse } from "../src/gen/octomanager/v2/scheduler_pb.js";
 
 async function nextEvent(stream: AsyncIterator<WatchResponse>) {
   const result = await stream.next();
-  if (result.done === true) throw new Error("Watch stream ended before its next event");
+  if (result.done === true) {
+    throw new Error("Watch stream ended before its next event");
+  }
+
   return result.value;
 }
 
@@ -54,7 +57,10 @@ test(
       abort.abort();
       await stream.return?.();
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+
       abort.abort();
       database?.prepare("DELETE FROM jobs WHERE id=?").run("unrelated-unreadable-job");
       database?.close();
@@ -81,6 +87,7 @@ test(
         appendDuringRead = false;
         application.store.event("", "racing_append", "committed after cursor read");
       }
+
       return events;
     };
     try {
@@ -101,7 +108,9 @@ test(
       // Cleanup can cancel this idle pull after an assertion fails.
       pending.catch(() => undefined);
       const deadline = Date.now() + 1000;
-      while (reads === 0 && Date.now() < deadline) await Bun.sleep(5);
+      while (reads === 0 && Date.now() < deadline) {
+        await Bun.sleep(5);
+      }
       assert.equal(reads, 1, "Watch must initially drain its durable cursor");
       await Bun.sleep(175);
       assert.equal(reads, 1, "an idle Watch must not repeatedly query SQLite");
@@ -143,7 +152,9 @@ test(
       await application.start();
       application.command({ op: "pause" });
       const cursor = BigInt(application.store.sequence());
-      for (let index = 0; index < 205; index++) application.store.event("first-job", "page_probe", String(index));
+      for (let index = 0; index < 205; index++) {
+        application.store.event("first-job", "page_probe", String(index));
+      }
       application.store.event("other-job", "other_probe", "independent filter");
       const client = schedulerClient(directory);
       const firstUpdates = client.watch(

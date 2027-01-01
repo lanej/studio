@@ -1,6 +1,9 @@
 import { test, expect, spyOn } from "bun:test";
 import { create, toJson } from "@bufbuild/protobuf";
-import { PendingActionSchema, GetActionResponseSchema } from "../src/gen/octomanager/v2/tracking_pb.js";
+import {
+  PendingActionSchema,
+  GetActionResponseSchema,
+} from "../src/gen/octomanager/v2/tracking_pb.js";
 import { NotificationMessageSchema } from "../src/gen/octomanager/v2/notifications_pb.js";
 import { parseCommand } from "../src/cli/arguments.js";
 import { agentResponse, printFailure } from "../src/cli/output.js";
@@ -34,15 +37,20 @@ test("explicit JSON is separate from agent detection and full inspection never r
       OCTO_MANAGER_AGENT: "0",
     }).output.agent,
   ).toBe(false);
-  expect(parseCommand(["pr", "list", "--agent"], { OCTO_MANAGER_AGENT: "0" }).output.agent).toBe(true);
+  expect(parseCommand(["pr", "list", "--agent"], { OCTO_MANAGER_AGENT: "0" }).output.agent).toBe(
+    true,
+  );
   expect(parseCommand(["pr", "list"], { OCTO_MANAGER_AGENT: "1" }).values.json).toBe(true);
-  expect(parseCommand(["pr", "show", "p", "--full"], { CODEX_THREAD_ID: "thread" }).output.full).toBe(true);
+  expect(
+    parseCommand(["pr", "show", "p", "--full"], { CODEX_THREAD_ID: "thread" }).output.full,
+  ).toBe(true);
   for (const args of [
     ["pr", "track", "--url", "https://github.com/o/r/pull/1"],
     ["ack", "12345678"],
     ["publication", "retry", "id"],
-  ])
+  ]) {
     expect(() => parseCommand([...args, "--full"], {})).toThrow("read-only");
+  }
   expect(() =>
     parseCommand(["job", "events", "job", "--watch"], {
       OCTO_MANAGER_AGENT: "1",
@@ -55,7 +63,10 @@ test("every registered command has a projection or an intentional protocol excep
       capability: spec.capability,
       positionals: spec.route.split(" "),
     });
-    expect(projection !== undefined || agentOutputExceptions[spec.route] !== undefined, spec.path).toBe(true);
+    expect(
+      projection !== undefined || agentOutputExceptions[spec.route] !== undefined,
+      spec.path,
+    ).toBe(true);
   }
 });
 
@@ -226,7 +237,10 @@ test("issues preserve titles, full criteria and questions, and continuation stat
     stage: "ready",
     brief,
   }));
-  expect(output(["issue", "list", "--offset", "20"], { issues, hasMore: true })).toEqual({ issues, hasMore: true });
+  expect(output(["issue", "list", "--offset", "20"], { issues, hasMore: true })).toEqual({
+    issues,
+    hasMore: true,
+  });
 });
 
 test("repairs, activity, participants and archived pages retain their own paging and failure evidence", () => {
@@ -339,9 +353,13 @@ test("agent failures preserve diagnostics and structured codes on stderr", () =>
   const write = spyOn(console, "error").mockImplementation(() => {});
   try {
     const message = "Diagnostic detail ".repeat(100);
-    printFailure(Object.assign(new Error(message), { code: "unavailable" }), ["pr", "show", "missing"], {
-      OCTO_MANAGER_AGENT: "1",
-    });
+    printFailure(
+      Object.assign(new Error(message), { code: "unavailable" }),
+      ["pr", "show", "missing"],
+      {
+        OCTO_MANAGER_AGENT: "1",
+      },
+    );
     expect(write).toHaveBeenCalledTimes(1);
     const value: unknown = JSON.parse(String(write.mock.calls[0]?.[0]));
     expect(value).toEqual({ error: { message, code: "unavailable" } });
@@ -354,7 +372,10 @@ test("PR enrollment tells agents when Publisher takes over monitoring", () => {
   const guidance =
     "While tracking is active, do not poll for PR events separately. Publisher will notify the owner of actionable results.";
   const pr = { id: "p", enabled: true };
-  expect(output(["pr", "track", "--url", "https://github.com/o/r/pull/1"], { pr })).toEqual({ pr, guidance });
+  expect(output(["pr", "track", "--url", "https://github.com/o/r/pull/1"], { pr })).toEqual({
+    pr,
+    guidance,
+  });
   const show = ["publication", "show", "r"];
   expect(output(show, { tracking: "active" })).toEqual({ tracking: "active", guidance });
   expect(output(["pr", "publish"], { id: "r", tracking: "pending" })).toMatchObject({

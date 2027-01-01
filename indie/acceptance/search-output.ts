@@ -4,16 +4,27 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { artifactDigests, captureSage, digest, sageFixture, theme } from "./markdown-theme.ts";
-import { PiTerminal, readJson, root, seedSession, temporary, writeJson } from "./pi-terminal-fixture.ts";
+import {
+  PiTerminal,
+  readJson,
+  root,
+  seedSession,
+  temporary,
+  writeJson,
+} from "./pi-terminal-fixture.ts";
 import type { TerminalCell } from "./terminal-screen.ts";
 
-const themeSchema = z.object({ colors: z.record(z.string(), z.string()), vars: z.object({ searchPath: z.string() }) });
+const themeSchema = z.object({
+  colors: z.record(z.string(), z.string()),
+  vars: z.object({ searchPath: z.string() }),
+});
 const sage = themeSchema.parse(await readJson(theme));
 const colors = new Map(Object.entries({ ...sage.colors, searchPath: sage.vars.searchPath }));
 const command =
   "bd version; dolt version; zellij --version; stagehand --version; git status --short; ls -ld .aot; " +
   "rg -n 'STUDIO_NATIVE_BD|BD_VERSION|install-beads-fixture' .github/workflows acceptance/beads-http-fixture.ts acceptance/beads-fixture.ts | head -50";
-const install = '          bun --no-env-file "$STUDIO_SOURCE/acceptance/install-beads-fixture.ts" "$RUNNER_TEMP"';
+const install =
+  '          bun --no-env-file "$STUDIO_SOURCE/acceptance/install-beads-fixture.ts" "$RUNNER_TEMP"';
 const manifestLine = '          manifest="$RUNNER_TEMP/fixtures/runtime.json"';
 const outputLines = [
   "bd version 1.3.4",
@@ -77,9 +88,21 @@ try {
   console.log(JSON.stringify({session:manager.getSessionFile(),annotations}));
 } finally { session.dispose(); }
 `;
+
   return z
     .object({ session: z.string(), annotations: z.array(z.unknown()) })
-    .parse(JSON.parse(await seedSession(source, env, [project, agent, command, outputText, install, manifestLine])));
+    .parse(
+      JSON.parse(
+        await seedSession(source, env, [
+          project,
+          agent,
+          command,
+          outputText,
+          install,
+          manifestLine,
+        ]),
+      ),
+    );
 }
 
 function audit(terminal: PiTerminal) {
@@ -87,7 +110,11 @@ function audit(terminal: PiTerminal) {
   for (const y of terminal.screen.display.keys()) {
     for (let x = 0; x < terminal.screen.columns; x++) {
       const cell = terminal.screen.cell(y, x);
-      for (const character of cell.data) if (character.trim() !== "") observed.push({ character, y, x, cell });
+      for (const character of cell.data) {
+        if (character.trim() !== "") {
+          observed.push({ character, y, x, cell });
+        }
+      }
     }
   }
   const observedText = observed.map(({ character }) => character).join("");
@@ -99,6 +126,7 @@ function audit(terminal: PiTerminal) {
   const outputStart = Array.from(observedText.slice(0, start)).length;
   const stdout = observed.slice(outputStart, outputStart + Array.from(expected).length);
   const checks: object[] = [];
+
   function check(
     token: string,
     role: string,
@@ -110,8 +138,9 @@ function audit(terminal: PiTerminal) {
       let offset = expected.indexOf(needle);
       offset !== -1;
       offset = expected.indexOf(needle, offset + needle.length)
-    )
+    ) {
       offsets.push(offset);
+    }
     assert.equal(offsets.length, occurrences, `Occurrence count for ${token}`);
     const target = colors.get(role)?.replace(/^#/u, "").toLowerCase();
     const body = colors.get("text")?.replace(/^#/u, "").toLowerCase();
@@ -119,16 +148,20 @@ function audit(terminal: PiTerminal) {
     for (const [occurrence, offset] of offsets.entries()) {
       const tokenStart = Array.from(expected.slice(0, offset)).length;
       const cells = stdout.slice(tokenStart, tokenStart + Array.from(needle).length);
-      const actual: string[] = cells.map(({ cell }) => (cell.fg === "default" ? body : cell.fg.toLowerCase()));
+      const actual: string[] = cells.map(({ cell }) =>
+        cell.fg === "default" ? body : cell.fg.toLowerCase(),
+      );
       assert(
         actual.length > 0 && actual.every((color) => color === target),
         `${token}: expected ${role} #${target}, got ${actual.join(", ")}`,
       );
-      if (bold !== undefined)
+      if (bold !== undefined) {
         assert(
           cells.every(({ cell }) => cell.bold === bold),
           `${token}: expected bold=${String(bold)}`,
         );
+      }
+
       checks.push({
         token,
         occurrence,
@@ -141,17 +174,24 @@ function audit(terminal: PiTerminal) {
       });
     }
   }
+
   check("bun", "syntaxFunction", { bold: true });
   check("--no-env-file", "syntaxKeyword");
   check("/acceptance/install-beads-fixture.ts", "syntaxString");
   check("/fixtures/runtime.json", "syntaxString");
-  for (const line of outputLines.slice(0, 5)) check(line, "toolOutput");
+  for (const line of outputLines.slice(0, 5)) {
+    check(line, "toolOutput");
+  }
   check(".github/workflows/beads.yml", "searchPath", { occurrences: 2 });
-  for (const row of [158, 163]) check(`:${String(row)}:`, "muted");
+  for (const row of [158, 163]) {
+    check(`:${String(row)}:`, "muted");
+  }
   return checks;
 }
 
-const { values } = parseArgs({ options: { output: { type: "string" }, "renderer-only": { type: "boolean" } } });
+const { values } = parseArgs({
+  options: { output: { type: "string" }, "renderer-only": { type: "boolean" } },
+});
 const output = resolve(values.output ?? join(root, ".aot/search-output"));
 const rendererOnly = values["renderer-only"] === true;
 const launcherName = rendererOnly
@@ -183,6 +223,7 @@ try {
       { mode: 0o700 },
     );
   }
+
   const captures: object[] = [];
   for (const columns of [128, 60]) {
     const rows = columns === 128 ? 28 : 44;

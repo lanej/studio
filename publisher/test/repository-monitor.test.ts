@@ -9,7 +9,10 @@ import { loadRepositoryConfig } from "../src/repository/config.js";
 async function until(predicate: () => boolean) {
   const end = Date.now() + (process.env["CI"] === undefined ? 1500 : 10000);
   while (!predicate()) {
-    if (Date.now() >= end) throw new Error("Repository file change was not observed");
+    if (Date.now() >= end) {
+      throw new Error("Repository file change was not observed");
+    }
+
     await Bun.sleep(5);
   }
 }
@@ -33,14 +36,19 @@ test("policy file intake retains unchanged reads and observes replacement, delet
       status: "valid",
       autoMerge: true,
     });
-    for (let i = 0; i < 20; i++) monitor.read(directory);
+    for (let i = 0; i < 20; i++) {
+      monitor.read(directory);
+    }
     expect(loads).toBe(1);
     await writeFile(join(directory, "unrelated"), "does not invalidate policy");
     await Bun.sleep(25);
     monitor.read(directory);
     expect(loads).toBe(1);
     let before = changes;
-    await writeFile(join(directory, "replacement"), "schema_version = 1\n[merging]\nauto_merge = false\n");
+    await writeFile(
+      join(directory, "replacement"),
+      "schema_version = 1\n[merging]\nauto_merge = false\n",
+    );
     await rename(join(directory, "replacement"), config);
     await until(() => changes > before);
     expect(monitor.read(directory)).toMatchObject({
@@ -55,7 +63,10 @@ test("policy file intake retains unchanged reads and observes replacement, delet
       autoMerge: false,
     });
     before = changes;
-    await writeFile(join(directory, "publisher.toml"), "schema_version = 1\n[merging]\nauto_merge = true\n");
+    await writeFile(
+      join(directory, "publisher.toml"),
+      "schema_version = 1\n[merging]\nauto_merge = true\n",
+    );
     await until(() => changes > before);
     expect(monitor.read(directory)).toMatchObject({ autoMerge: true });
     monitor.invalidate();
@@ -85,7 +96,10 @@ test("policy intake follows root replacement and fails closed while the root is 
     expect(monitor.retryNeeded()).toBe(false);
     const missingChanges = changes;
     await mkdir(root);
-    await writeFile(join(root, "octo-manager.toml"), "schema_version = 1\n[merging]\nauto_merge = true\n");
+    await writeFile(
+      join(root, "octo-manager.toml"),
+      "schema_version = 1\n[merging]\nauto_merge = true\n",
+    );
     await until(() => changes > missingChanges);
     expect(monitor.read(root)).toMatchObject({
       status: "valid",
@@ -163,11 +177,16 @@ test("asynchronous watcher errors remain fail-closed until an explicit bounded r
     expect(monitor.read(directory)).toMatchObject({ status: "valid" });
     expect(watchers).toHaveLength(2);
     const watcher = watchers[0];
-    if (watcher === undefined) throw new Error("Missing parent watcher");
+    if (watcher === undefined) {
+      throw new Error("Missing parent watcher");
+    }
+
     watcher.emit("error", new Error("Controlled watcher failure"));
     expect(changes).toBe(1);
     expect(monitor.retryNeeded()).toBe(true);
-    for (let i = 0; i < 10; i++) expect(monitor.read(directory)).toBeInstanceOf(Error);
+    for (let i = 0; i < 10; i++) {
+      expect(monitor.read(directory)).toBeInstanceOf(Error);
+    }
     expect(watchers).toHaveLength(2);
     monitor.retryUnavailable();
     expect(monitor.read(directory)).toMatchObject({ status: "valid" });

@@ -21,19 +21,30 @@ export class Projections {
       await this.replace(path, document.text);
       this.paths.set(key, path);
     }
+
     return create(DocumentViewSchema, { document, projectionPath: path });
   }
   async update(document: DocumentSnapshot): Promise<void> {
     const existing = this.paths.get(documentKey(document.ref));
-    if (existing !== undefined) await this.replace(existing, document.text);
-    else await this.view(document);
+    if (existing !== undefined) {
+      await this.replace(existing, document.text);
+    } else {
+      await this.view(document);
+    }
   }
   private async replace(path: string, text: string): Promise<void> {
-    if ((await realpath(dirname(path))) !== this.directory) throw new Error("Projection directory changed");
+    if ((await realpath(dirname(path))) !== this.directory) {
+      throw new Error("Projection directory changed");
+    }
+
     try {
-      if ((await lstat(path)).isSymbolicLink()) throw new Error("Projection is a symbolic link");
+      if ((await lstat(path)).isSymbolicLink()) {
+        throw new Error("Projection is a symbolic link");
+      }
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+        throw error;
+      }
     }
     const temporary = `${path}.${randomUUID()}.tmp`;
     await writeFile(temporary, text, { mode: 0o600, flag: "wx" });

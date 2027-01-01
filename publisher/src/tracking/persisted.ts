@@ -27,7 +27,11 @@ const check = Type.Object({
   event: optionalString,
 });
 const feedback = Type.Object({
-  source: Type.Union([Type.Literal("review"), Type.Literal("inline"), Type.Literal("conversation")]),
+  source: Type.Union([
+    Type.Literal("review"),
+    Type.Literal("inline"),
+    Type.Literal("conversation"),
+  ]),
   id: string,
   revision: string,
   author: string,
@@ -44,12 +48,20 @@ export const blocker = Type.Union([
     kind: Type.Literal("check_results"),
     watchId: string,
     headSha: string,
-    state: Type.Union([Type.Literal(CheckWatchState.Completed), Type.Literal(CheckWatchState.Superseded)]),
+    state: Type.Union([
+      Type.Literal(CheckWatchState.Completed),
+      Type.Literal(CheckWatchState.Superseded),
+    ]),
     checks: Type.Array(check),
     replacementHeadSha: optionalString,
   }),
   Type.Object({ kind: Type.Literal("review_feedback"), feedback }),
-  Type.Object({ kind: Type.Literal("conflict"), headSha: string, baseSha: string, baseRef: optionalString }),
+  Type.Object({
+    kind: Type.Literal("conflict"),
+    headSha: string,
+    baseSha: string,
+    baseRef: optionalString,
+  }),
   Type.Object({
     kind: Type.Literal("check_failed"),
     sourceId: string,
@@ -58,7 +70,12 @@ export const blocker = Type.Union([
     checkKey: string,
     check: Type.Optional(check),
   }),
-  Type.Object({ kind: Type.Literal("changes_requested"), reviewId: string, reviewer: string, reviewedHeadSha: string }),
+  Type.Object({
+    kind: Type.Literal("changes_requested"),
+    reviewId: string,
+    reviewer: string,
+    reviewedHeadSha: string,
+  }),
 ]);
 export const profile = Type.Object({
   name: string,
@@ -73,13 +90,23 @@ export const actionProgress = Type.Union([
     ...timestamp,
     agentId: string,
   }),
-  Type.Object({ state: Type.Literal(ActionState.Resolved), ...timestamp, observationId: number, reason: string }),
+  Type.Object({
+    state: Type.Literal(ActionState.Resolved),
+    ...timestamp,
+    observationId: number,
+    reason: string,
+  }),
   Type.Object({ state: Type.Literal(ActionState.Superseded), ...timestamp, reason: string }),
 ]);
 export const deliveryProgress = Type.Union([
   Type.Object({ state: Type.Literal(DeliveryState.Pending), nextAttemptAt: number }),
   Type.Object({ state: Type.Literal(DeliveryState.Sending), startedAt: number }),
-  Type.Object({ state: Type.Literal(DeliveryState.Delivered), ...timestamp, ...ids, note: optionalString }),
+  Type.Object({
+    state: Type.Literal(DeliveryState.Delivered),
+    ...timestamp,
+    ...ids,
+    note: optionalString,
+  }),
   Type.Object({
     state: Type.Union([
       Type.Literal(DeliveryState.Uncertain),
@@ -101,18 +128,27 @@ export const deliveryOutcome = Type.Union([
 ]);
 
 export function storedText(value: unknown): string {
-  if (typeof value !== "string") throw new Error("Invalid stored tracking text");
+  if (typeof value !== "string") {
+    throw new Error("Invalid stored tracking text");
+  }
+
   return value;
 }
 
 export function storedInteger(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error("Invalid stored tracking integer");
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new Error("Invalid stored tracking integer");
+  }
+
   return value;
 }
 
 export function stored<T extends TSchema>(schema: T, value: unknown): Static<T>;
 export function stored(schema: TSchema, value: unknown): unknown {
   const decoded: unknown = JSON.parse(storedText(value));
-  if (!Check(schema, decoded)) throw new Error("Invalid stored tracking record");
+  if (!Check(schema, decoded)) {
+    throw new Error("Invalid stored tracking record");
+  }
+
   return decoded;
 }

@@ -26,7 +26,10 @@ async function fixture(overflow = false, startsBeforePi = false, linuxOnly = fal
   const directory = await mkdtemp(join(tmpdir(), "octo-repository-policy-"));
   const root = join(await realpath(directory), "repo");
   const git = Bun.spawnSync(["git", "init", "-q", root]);
-  if (git.exitCode !== 0) throw new Error(git.stderr.toString());
+  if (git.exitCode !== 0) {
+    throw new Error(git.stderr.toString());
+  }
+
   Bun.spawnSync(["git", "-C", root, "remote", "add", "origin", "git@github.com:owner/repo.git"]);
   await writeFile(
     join(root, "publisher.toml"),
@@ -41,7 +44,10 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
 `
         : ""),
   );
-  await writeFile(join(root, ".source-code.json"), JSON.stringify({ schema_version: 1, stage: "alpha" }));
+  await writeFile(
+    join(root, ".source-code.json"),
+    JSON.stringify({ schema_version: 1, stage: "alpha" }),
+  );
   let writes = 0,
     decline = false,
     linuxPassed = linuxOnly,
@@ -61,12 +67,20 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
       at: 1000,
       url,
     };
+
     return {
       state: "complete" as const,
       value:
         overflow && hasPiEvidence
           ? [
-              { ...run, id: "mac", key: "mac", name: "resources (macos-latest)", status: "queued", conclusion: "" },
+              {
+                ...run,
+                id: "mac",
+                key: "mac",
+                name: "resources (macos-latest)",
+                status: "queued",
+                conclusion: "",
+              },
               ...(linuxPassed ? [{ ...run, name: "resources (ubuntu-latest)" }] : []),
               ...(startsBeforePi ? [{ ...run, id: "original", key: "original" }] : []),
             ]
@@ -105,10 +119,17 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
               ? { passingMergeStatuses: ["Pi macOS verification"] }
               : {}),
           }),
-        merge: (_url: string, _head: string, _method: string, _signal: AbortSignal, beforeSend: () => void) => {
+        merge: (
+          _url: string,
+          _head: string,
+          _method: string,
+          _signal: AbortSignal,
+          beforeSend: () => void,
+        ) => {
           beforeDispatch?.();
           beforeSend();
           writes++;
+
           return decline
             ? Promise.reject(new MergeDeclined("Branch policy rejected the merge"))
             : Promise.resolve("c".repeat(40));
@@ -116,7 +137,10 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
       },
     },
   };
-  let coordinator: ApplicationFixture = await createApplicationFixture(join(directory, "state"), options);
+  let coordinator: ApplicationFixture = await createApplicationFixture(
+    join(directory, "state"),
+    options,
+  );
   const pr = coordinator.tracking.track(url, owner, root);
   coordinator.store.tracking.observe(
     pr.id,
@@ -137,9 +161,13 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
   );
   coordinator.store.repositories.tick();
   const stage = async (value: string) => {
-    await writeFile(join(root, ".source-code.json"), JSON.stringify({ schema_version: 1, stage: value }));
+    await writeFile(
+      join(root, ".source-code.json"),
+      JSON.stringify({ schema_version: 1, stage: value }),
+    );
     coordinator.store.repositories.tick();
   };
+
   return {
     directory,
     root,
@@ -159,7 +187,10 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
     retarget(ref: string) {
       targetRef = ref;
       const observation = coordinator.store.tracking.pr(pr.id).observation;
-      if (!observation) throw new Error("Missing expected observation");
+      if (!observation) {
+        throw new Error("Missing expected observation");
+      }
+
       coordinator.store.tracking.observe(
         pr.id,
         {
@@ -175,7 +206,10 @@ require = ["resources (ubuntu-latest)", "merge-status:Pi macOS verification"]
     },
     loseSourceEvidence() {
       const observation = coordinator.store.tracking.pr(pr.id).observation;
-      if (!observation) throw new Error("Missing expected observation");
+      if (!observation) {
+        throw new Error("Missing expected observation");
+      }
+
       const next = { ...observation };
       delete next.pullRequestSource;
       coordinator.store.tracking.observe(pr.id, next, coordinator.tracking.config);
@@ -244,14 +278,22 @@ test("invalid or removed policy suspends inheritance, retains last valid instruc
   const f = await fixture();
   try {
     const instructions = () =>
-      f.c.store.repositories.instructions(f.pr.id, f.pr.ownerAgentId, [NotificationState.ReviewFeedback]);
+      f.c.store.repositories.instructions(f.pr.id, f.pr.ownerAgentId, [
+        NotificationState.ReviewFeedback,
+      ]);
     expect(instructions()).toBe("Repair the review findings.");
     const path = join(f.root, "publisher.toml");
     const nextStep = () => f.c.store.repositories.nextStep(f.pr.id, f.pr.ownerAgentId, "ready");
-    await writeFile(path, config + '[notifications.next_steps]\nready = "Review the release checklist."\n');
+    await writeFile(
+      path,
+      config + '[notifications.next_steps]\nready = "Review the release checklist."\n',
+    );
     f.c.store.repositories.tick();
     expect(nextStep()).toBe("Review the release checklist.");
-    await writeFile(path, config + '[notifications.next_steps]\nready = "First line\\nSecond line"\n');
+    await writeFile(
+      path,
+      config + '[notifications.next_steps]\nready = "First line\\nSecond line"\n',
+    );
     expect(() => load(f.root)).toThrow("Next steps must be a single trimmed line");
     for (const prompt of [
       "Run publisher pr ready https://github.com/owner/repo/pull/1 --head " + "a".repeat(40),
@@ -260,7 +302,10 @@ test("invalid or removed policy suspends inheritance, retains last valid instruc
       "publisher merge --expected-pr https://github.com/a/b/pull/1 12345678",
       "Click [here](https://example.invalid)",
     ]) {
-      await writeFile(path, config + `[notifications.next_steps]\nready = ${JSON.stringify(prompt)}\n`);
+      await writeFile(
+        path,
+        config + `[notifications.next_steps]\nready = ${JSON.stringify(prompt)}\n`,
+      );
       expect(() => load(f.root)).toThrow("Next steps must use plain text");
     }
     f.c.store.repositories.tick();
@@ -291,18 +336,28 @@ test("enrollment verifies repository identity and typed inspection exposes polic
     const other = f.c.tracking.track("https://github.com/other/repo/pull/2", owner, f.root);
     expect(f.c.store.repositories.get(other.id)).toBeUndefined();
     await f.c.start();
-    await writeFile(join(f.root, "publisher.toml"), config + '[notifications.check_labels]\n"CI" = "Build"\n');
+    await writeFile(
+      join(f.root, "publisher.toml"),
+      config + '[notifications.check_labels]\n"CI" = "Build"\n',
+    );
     f.c.store.repositories.tick();
     expect(f.c.store.repositories.get(f.pr.id)?.checkLabels).toEqual({ CI: "Build" });
-    const response = await schedulerClient(join(f.directory, "state")).getTrackedPullRequest({ id: f.pr.id });
-    if (response.repositoryPolicy === undefined) throw new Error("Missing typed policy");
-    expect(unwire(DomainRepositoryAutomationPolicySchema, response.repositoryPolicy)).toMatchObject({
-      instructions: { review_feedback: "Repair the review findings." },
-      status: "valid",
-      root: f.root,
-      stage: "alpha",
-      autoMerge: true,
+    const response = await schedulerClient(join(f.directory, "state")).getTrackedPullRequest({
+      id: f.pr.id,
     });
+    if (response.repositoryPolicy === undefined) {
+      throw new Error("Missing typed policy");
+    }
+
+    expect(unwire(DomainRepositoryAutomationPolicySchema, response.repositoryPolicy)).toMatchObject(
+      {
+        instructions: { review_feedback: "Repair the review findings." },
+        status: "valid",
+        root: f.root,
+        stage: "alpha",
+        autoMerge: true,
+      },
+    );
     await rm(join(f.root, "publisher.toml"));
     await symlink(join(f.directory, "elsewhere"), join(f.root, "publisher.toml"));
     expect(() => load(f.root)).toThrow();
@@ -321,7 +376,12 @@ test("check labels reject markup and provider keys containing control characters
     ] as const) {
       await writeFile(
         path,
-        config + "[notifications.check_labels]\n" + JSON.stringify(name) + " = " + JSON.stringify(label) + "\n",
+        config +
+          "[notifications.check_labels]\n" +
+          JSON.stringify(name) +
+          " = " +
+          JSON.stringify(label) +
+          "\n",
       );
       expect(() => load(f.root)).toThrow();
     }
@@ -387,7 +447,10 @@ test("inferred Pi policy waits for Linux and can merge while hosted macOS is que
     expect(entry().checks).toEqual(required);
     const tracked = f.c.store.tracking.pr(f.pr.id);
     const observation = tracked.observation;
-    if (!observation) throw new Error("Missing expected observation");
+    if (!observation) {
+      throw new Error("Missing expected observation");
+    }
+
     expect(observation.pullRequestSource).toEqual({ author: "owner", repository: "owner/repo" });
     const raw = ["Pi shared resources", "unrelated"];
     expect(f.c.store.merging.inferredChecks(tracked, raw)).toEqual(["unrelated", ...required]);
@@ -399,7 +462,9 @@ test("inferred Pi policy waits for Linux and can merge while hosted macOS is que
       { ...observation, pullRequestSource: { author: "owner", repository: "owner/fork" } },
       { ...observation, targetBase: { ref: "release", sha: "b".repeat(40) } },
     ]) {
-      expect(f.c.store.merging.inferredChecks({ ...tracked, observation: hostedOnly }, raw)).toEqual(raw);
+      expect(
+        f.c.store.merging.inferredChecks({ ...tracked, observation: hostedOnly }, raw),
+      ).toEqual(raw);
     }
     await f.c.merging.tick();
     expect(f.writes).toBe(0);
@@ -426,8 +491,12 @@ test("inferred gates restore hosted checks when eligibility or repository policy
     const f = await fixture(true);
     try {
       f.finishLinux();
-      if (revoke === "retarget") f.retarget("release");
-      else await f.removeSubstitutions();
+      if (revoke === "retarget") {
+        f.retarget("release");
+      } else {
+        await f.removeSubstitutions();
+      }
+
       f.c.store.merging.ready(url, f.pr.ownerAgentId, "a".repeat(40));
       await f.c.merging.tick();
       expect(f.writes).toBe(0);
@@ -467,7 +536,9 @@ test("withdrawing the inferred substitution before GitHub dispatch fences the me
     await f.c.merging.tick();
     expect(f.writes).toBe(0);
     expect(f.c.store.merging.operations()[0]?.state).toBe(OperationState.Failed);
-    expect(f.c.store.merging.entry(url).detail).toContain("Merge context changed before GitHub dispatch");
+    expect(f.c.store.merging.entry(url).detail).toContain(
+      "Merge context changed before GitHub dispatch",
+    );
   } finally {
     await f.close();
   }
@@ -481,7 +552,9 @@ test("a late Pi workflow causes another eligibility inspection with the inferred
     f.finishLinux();
     await f.c.merging.tick();
     expect(f.writes).toBe(0);
-    expect(f.c.store.merging.entry(url).detail).toBe("Inferred check policy changed during eligibility inspection");
+    expect(f.c.store.merging.entry(url).detail).toBe(
+      "Inferred check policy changed during eligibility inspection",
+    );
     f.finishLinux();
     await f.c.merging.tick();
     expect(f.writes).toBe(1);
@@ -531,7 +604,10 @@ test("definitive merge failures retain blocker instructions rather than requesti
     const notice = f.c.store.tracking.inbox
       .list(f.pr.ownerAgentId, 0, false, true)
       .messages.find((message) => f.c.store.merging.noticeEntry(message.id)?.id === entry.id);
-    if (notice === undefined) throw new Error("Missing failure notice");
+    if (notice === undefined) {
+      throw new Error("Missing failure notice");
+    }
+
     expect(f.c.store.repositories.forMessage(notice)).toContain("merge blocker");
     expect(f.c.store.repositories.forMessage(notice)).not.toContain("record readiness");
   } finally {
@@ -552,7 +628,9 @@ test("invalid policy on owner transfer cannot reuse the previous owner's overrid
     expect(f.c.store.merging.entry(url).ready).toBeUndefined();
     f.c.store.repositories.bind(f.pr.id, next.ownerAgentId, f.root);
     expect(
-      f.c.store.repositories.instructions(f.pr.id, next.ownerAgentId, [NotificationState.ReviewFeedback]),
+      f.c.store.repositories.instructions(f.pr.id, next.ownerAgentId, [
+        NotificationState.ReviewFeedback,
+      ]),
     ).not.toBe("Repair the review findings.");
   } finally {
     await f.close();
@@ -563,8 +641,13 @@ test("a failed same-head check rerun cannot inherit cached Ready instructions", 
   const f = await fixture();
   try {
     await f.c.merging.tick();
-    const action = f.c.store.tracking.actions().find((value) => value.blocker.kind === "check_results");
-    if (action === undefined || action.blocker.kind !== "check_results") throw new Error("Missing completion action");
+    const action = f.c.store.tracking
+      .actions()
+      .find((value) => value.blocker.kind === "check_results");
+    if (action === undefined || action.blocker.kind !== "check_results") {
+      throw new Error("Missing completion action");
+    }
+
     const failed = {
       ...action,
       blocker: {
@@ -632,7 +715,14 @@ test("invalid inherited contexts stay disabled without replaying revocation, and
     expect(revoke).not.toHaveBeenCalled();
     expect(full).not.toHaveBeenCalled();
     expect(f.c.store.inputRevision()).toBe(revision);
-    f.c.store.merging.autoMerge(f.pr.id, current.ownerAgentId, true, "re-arm-inherited", undefined, "inherited");
+    f.c.store.merging.autoMerge(
+      f.pr.id,
+      current.ownerAgentId,
+      true,
+      "re-arm-inherited",
+      undefined,
+      "inherited",
+    );
     f.c.store.merging.policyStage(f.pr.id, "alpha");
     revoke.mockClear();
     f.c.store.repositories.tick();
@@ -660,13 +750,19 @@ test("current notification instructions isolate unrelated entry and operation hi
     f.c.store.merging.ready(url, f.pr.ownerAgentId, "a".repeat(40));
     await f.c.merging.tick();
     const selected = f.c.store.merging.entry(url);
-    const failed = f.c.store.merging.operations(f.pr.id).find((operation) => operation.state === OperationState.Failed);
-    const action = f.c.store.tracking.actions(f.pr.id).find((value) => value.blocker.kind === "check_results");
+    const failed = f.c.store.merging
+      .operations(f.pr.id)
+      .find((operation) => operation.state === OperationState.Failed);
+    const action = f.c.store.tracking
+      .actions(f.pr.id)
+      .find((value) => value.blocker.kind === "check_results");
     const notice = f.c.store.tracking.inbox
       .list(f.pr.ownerAgentId, 0, false, true)
       .messages.find((message) => f.c.store.merging.noticeEntry(message.id)?.id === selected.id);
-    if (failed === undefined || action === undefined || notice === undefined)
+    if (failed === undefined || action === undefined || notice === undefined) {
       throw new Error("Missing failed merge fixture");
+    }
+
     const other = f.c.tracking.track("https://github.com/owner/repo/pull/99", owner);
     f.c.store.merging.queue({
       requestId: "other-history",
@@ -693,7 +789,11 @@ test("current notification instructions isolate unrelated entry and operation hi
         nextCheckAt: 1000,
         applicable: true,
       }),
-    ).toBe(f.c.store.repositories.instructions(f.pr.id, f.pr.ownerAgentId, [NotificationState.OwnerReviewRequired]));
+    ).toBe(
+      f.c.store.repositories.instructions(f.pr.id, f.pr.ownerAgentId, [
+        NotificationState.OwnerReviewRequired,
+      ]),
+    );
     expect(f.c.store.repositories.forMessage(notice)).toContain("merge blocker");
     expect(() => f.c.store.merging.entries()).toThrow("Invalid merge-chain data");
     expect(() => f.c.store.merging.operations()).toThrow("Invalid merge-chain data");
@@ -708,13 +808,21 @@ test("compiled policy reads retain fresh rows, independent values and invalid-da
   const db = new DatabaseSync(join(f.directory, "state", "jobs.sqlite"));
   try {
     const policy = f.c.store.repositories.get(f.pr.id);
-    if (policy === undefined) throw new Error("Missing policy");
+    if (policy === undefined) {
+      throw new Error("Missing policy");
+    }
+
     policy.root = "caller mutation";
     expect(f.c.store.repositories.get(f.pr.id)?.root).toBe(f.root);
     const original = f.c.store.repositories.get(f.pr.id);
-    if (original === undefined) throw new Error("Missing stored policy");
+    if (original === undefined) {
+      throw new Error("Missing stored policy");
+    }
+
     const save = (value: unknown) =>
-      db.prepare("UPDATE settings SET value=? WHERE key=?").run(JSON.stringify(value), `repository-policy:${f.pr.id}`);
+      db
+        .prepare("UPDATE settings SET value=? WHERE key=?")
+        .run(JSON.stringify(value), `repository-policy:${f.pr.id}`);
     save({ ...original, autoMerge: !original.autoMerge });
     expect(f.c.store.repositories.get(f.pr.id)?.autoMerge).toBe(!original.autoMerge);
     for (const invalid of [
@@ -741,9 +849,15 @@ test("idle policy enforcement batches stale historical contexts while retaining 
   const policies = spyOn(f.c.store.repositories, "get");
   try {
     const policy = f.c.store.repositories.get(f.pr.id);
-    if (policy === undefined) throw new Error("Missing fixture policy");
+    if (policy === undefined) {
+      throw new Error("Missing fixture policy");
+    }
+
     const historical = Array.from({ length: 100 }, (_, index) => {
-      const pr = f.c.store.tracking.track(`https://github.com/owner/repo/pull/${String(index + 100)}`, owner);
+      const pr = f.c.store.tracking.track(
+        `https://github.com/owner/repo/pull/${String(index + 100)}`,
+        owner,
+      );
       db.prepare("INSERT INTO settings(key,value) VALUES(?,?)").run(
         `repository-policy:${pr.id}`,
         JSON.stringify({ ...policy, prId: pr.id, epoch: pr.trackingEpoch + 1 }),
@@ -765,7 +879,10 @@ test("idle policy enforcement batches stale historical contexts while retaining 
     expect(policies).not.toHaveBeenCalled();
     expect(f.c.store.inputRevision()).toBe(revision);
     const selected = historical[0];
-    if (selected === undefined) throw new Error("Missing historical context");
+    if (selected === undefined) {
+      throw new Error("Missing historical context");
+    }
+
     // An external writer can invalidate the normalized setting between ticks.
     db.prepare("UPDATE settings SET value=? WHERE key=?").run(
       JSON.stringify({
@@ -775,15 +892,23 @@ test("idle policy enforcement batches stale historical contexts while retaining 
       `merge-setting:${selected.id}`,
     );
     f.c.store.repositories.tick();
-    expect(db.prepare("SELECT value FROM settings WHERE key=?").get(`merge-setting:${selected.id}`)?.["value"]).toBe(
-      JSON.stringify({ source: "inherited", epoch: selected.trackingEpoch }),
-    );
+    expect(
+      db.prepare("SELECT value FROM settings WHERE key=?").get(`merge-setting:${selected.id}`)?.[
+        "value"
+      ],
+    ).toBe(JSON.stringify({ source: "inherited", epoch: selected.trackingEpoch }));
     const normalized = f.c.store.merging.entry(f.pr.id);
-    db.prepare("UPDATE merge_entries SET data=json_set(data,'$.prId',?) WHERE pr_id=?").run(selected.id, f.pr.id);
+    db.prepare("UPDATE merge_entries SET data=json_set(data,'$.prId',?) WHERE pr_id=?").run(
+      selected.id,
+      f.pr.id,
+    );
     expect(() => {
       f.c.store.repositories.tick();
     }).toThrow("PR identity mismatch");
-    db.prepare("UPDATE merge_entries SET data=? WHERE id=?").run(JSON.stringify(normalized), normalized.id);
+    db.prepare("UPDATE merge_entries SET data=? WHERE id=?").run(
+      JSON.stringify(normalized),
+      normalized.id,
+    );
     f.c.store.merging.autoMerge(f.pr.id, f.pr.ownerAgentId, true, "explicit-historical-override");
     const entry = f.c.store.merging.entry(f.pr.id);
     db.prepare("UPDATE merge_entries SET data='{}' WHERE pr_id=?").run(f.pr.id);

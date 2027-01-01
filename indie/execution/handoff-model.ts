@@ -17,7 +17,9 @@ export const handoffIntentSchema = z.object({
   specification: specRecord.optional(),
   revisesRoot: z.string().min(1).optional(),
 });
+
 export type HandoffIntent = z.infer<typeof handoffIntentSchema>;
+
 export type RetainedHandoffIntent = HandoffIntent & { id: string };
 
 /**
@@ -39,10 +41,16 @@ export const storedHandoffIntentSchema = z.object({
 });
 
 /** Reconciliation uses the graph IDs already recorded before the Beads request. */
-export function handoffTaskIds(prefix: string, revision: string, draft: LeadDraft): HandoffIntent["ids"] {
+export function handoffTaskIds(
+  prefix: string,
+  revision: string,
+  draft: LeadDraft,
+): HandoffIntent["ids"] {
   const root = `${prefix}-${revision.replaceAll("-", "")}`;
   const entries: [string, string][] = [["root", root]];
-  for (const task of draft.tasks) entries.push([task.key, `${root}.${task.key}`]);
+  for (const task of draft.tasks) {
+    entries.push([task.key, `${root}.${task.key}`]);
+  }
   return Object.fromEntries(entries);
 }
 
@@ -54,8 +62,9 @@ export function checkHandoffRetry(
     retained.digest !== approved.digest ||
     !isDeepStrictEqual(retained.interactive, approved.interactive) ||
     !isDeepStrictEqual(retained.workers, approved.workers)
-  )
+  ) {
     throw new Error(
       "A different graph creation attempt is already retained; reconcile it before changing the proposal",
     );
+  }
 }

@@ -21,7 +21,8 @@ const contextWindow = 1_000_000;
 const pricingTier = 272_000;
 const toolSteps = 12;
 const instruction = "Retain the accepted parcel ID format throughout this task.";
-const summary = "Accepted constraint: retain the parcel ID format. Continue with the remaining tool steps.";
+const summary =
+  "Accepted constraint: retain the parcel ID format. Continue with the remaining tool steps.";
 const name = "fixture_inspect";
 const route = `${provider}/${modelId}`;
 const cli = fileURLToPath(new URL("../cli.ts", import.meta.url));
@@ -31,6 +32,7 @@ const requestSchema = z.looseObject({
   tools: z.array(z.looseObject({ name: z.string() })).optional(),
   prompt_cache_key: z.string().optional(),
 });
+
 type WireRequest = z.infer<typeof requestSchema>;
 
 function event(type: string, value: object) {
@@ -39,7 +41,9 @@ function event(type: string, value: object) {
 
 function response(body: WireRequest, sequence: number, step: number, compacting: boolean) {
   const toolCall = !compacting && step <= toolSteps;
-  const output = compacting ? summary : "Completed all tool steps with the accepted parcel ID format.";
+  const output = compacting
+    ? summary
+    : "Completed all tool steps with the accepted parcel ID format.";
   const item = toolCall
     ? {
         type: "function_call",
@@ -99,7 +103,10 @@ async function run(treatment: boolean) {
       const compacting = body.tools?.some((tool) => tool.name === name) !== true;
       const result = response(body, requests.length, nextStep, compacting);
       requests.push({ body, tokens: result.inputTokens, compacting });
-      if (!compacting) nextStep++;
+      if (!compacting) {
+        nextStep++;
+      }
+
       return new Response(result.stream, { headers: { "content-type": "text/event-stream" } });
     },
   });
@@ -122,7 +129,13 @@ async function run(treatment: boolean) {
                 cost: {
                   ...rates,
                   tiers: [
-                    { inputTokensAbove: pricingTier, input: 4.4, cacheRead: 0.22, cacheWrite: 5.5, output: 16.5 },
+                    {
+                      inputTokensAbove: pricingTier,
+                      input: 4.4,
+                      cacheRead: 0.22,
+                      cacheWrite: 5.5,
+                      output: 16.5,
+                    },
                   ],
                 },
               },
@@ -147,17 +160,26 @@ async function run(treatment: boolean) {
     if (generated) {
       assert.equal(generated.exitCode, 0, generated.stderr.toString());
       for (const filename of ["settings.json", "auth.json", "models-store.json"]) {
-        assert.equal(await Bun.file(join(cwd, filename)).exists(), false, `Generation should not create ${filename}`);
+        assert.equal(
+          await Bun.file(join(cwd, filename)).exists(),
+          false,
+          `Generation should not create ${filename}`,
+        );
       }
     }
+
     const settings = z.object({
-      compaction: z.object({ modelOverrides: z.record(z.string(), z.object({ reserveTokens: z.number() })) }),
+      compaction: z.object({
+        modelOverrides: z.record(z.string(), z.object({ reserveTokens: z.number() })),
+      }),
     });
     const override = generated ? settings.parse(JSON.parse(generated.stdout.toString())) : {};
-    if (generated)
+    if (generated) {
       assert.deepEqual(override, {
         compaction: { modelOverrides: { [route]: { reserveTokens: 782_400 } } },
       });
+    }
+
     const modelRuntime = await ModelRuntime.create({
       modelsPath,
       authPath: join(cwd, "auth.json"),
@@ -195,8 +217,14 @@ async function run(treatment: boolean) {
                 parameters: Type.Object({ step: Type.Number() }),
                 execute(_id, { step }) {
                   executed.push(step);
+
                   return Promise.resolve({
-                    content: [{ type: "text", text: `Evidence for step ${String(step)}\n${"ab7 ".repeat(32_000)}` }],
+                    content: [
+                      {
+                        type: "text",
+                        text: `Evidence for step ${String(step)}\n${"ab7 ".repeat(32_000)}`,
+                      },
+                    ],
                     details: undefined,
                   });
                 },
@@ -206,7 +234,11 @@ async function run(treatment: boolean) {
         },
       });
       const manager = SessionManager.inMemory(cwd);
-      const { session } = await createAgentSessionFromServices({ services, model, sessionManager: manager });
+      const { session } = await createAgentSessionFromServices({
+        services,
+        model,
+        sessionManager: manager,
+      });
       try {
         const errors: string[] = [];
         await session.bindExtensions({ mode: "tui", onError: (error) => errors.push(error.error) });
@@ -219,28 +251,41 @@ async function run(treatment: boolean) {
         );
         const assistants = manager
           .getEntries()
-          .flatMap((entry) => (entry.type === "message" && entry.message.role === "assistant" ? [entry.message] : []));
+          .flatMap((entry) =>
+            entry.type === "message" && entry.message.role === "assistant" ? [entry.message] : [],
+          );
         assert.equal(assistants.at(-1)?.stopReason, "stop");
         assert.match(JSON.stringify(assistants.at(-1)?.content), /Completed all tool steps/u);
         assert.equal(
-          manager.getEntries().filter((entry) => entry.type === "message" && entry.message.role === "toolResult")
+          manager
+            .getEntries()
+            .filter((entry) => entry.type === "message" && entry.message.role === "toolResult")
             .length,
           toolSteps,
         );
-        assert.equal(session.extensionRunner.getCommand("mantle-cache-trace") !== undefined, treatment);
+        assert.equal(
+          session.extensionRunner.getCommand("mantle-cache-trace") !== undefined,
+          treatment,
+        );
         if (treatment) {
           const requestCount = requests.length;
           await session.prompt(`/mantle-cache-trace ${reportPath}`);
           assert.equal(requests.length, requestCount, "Export stays local");
           const contents = await readFile(reportPath, "utf8");
-          assert.doesNotMatch(contents, /accepted parcel ID|Evidence for step|fixture_inspect|call_1/u);
+          assert.doesNotMatch(
+            contents,
+            /accepted parcel ID|Evidence for step|fixture_inspect|call_1/u,
+          );
           const trace = z
             .object({
               requests: z.array(
                 z.object({
                   previous: z.object({ previousInputIsPrefix: z.boolean() }).nullable(),
                   terminal: z
-                    .object({ cacheReadTokens: z.number().nullable(), cacheWriteTokens: z.number().nullable() })
+                    .object({
+                      cacheReadTokens: z.number().nullable(),
+                      cacheWriteTokens: z.number().nullable(),
+                    })
                     .nullable(),
                 }),
               ),
@@ -255,11 +300,17 @@ async function run(treatment: boolean) {
           assert.equal(zero.terminal.cacheReadTokens, 0);
           assert.ok(zero.terminal.cacheWriteTokens !== null && zero.terminal.cacheWriteTokens > 0);
           assert.ok(
-            trace.requests.some(({ previous }) => previous !== null && !previous.previousInputIsPrefix),
+            trace.requests.some(
+              ({ previous }) => previous !== null && !previous.previousInputIsPrefix,
+            ),
             "Compaction changes the prefix",
           );
           await session.prompt(`/mantle-cache-trace ${reportPath}`);
-          assert.equal(await readFile(reportPath, "utf8"), contents, "Export never overwrites an existing report");
+          assert.equal(
+            await readFile(reportPath, "utf8"),
+            contents,
+            "Export never overwrites an existing report",
+          );
 
           const lastRequest = requests.at(-1)?.body;
           assert.ok(lastRequest);
@@ -285,15 +336,23 @@ async function run(treatment: boolean) {
             "Discard ambiguous requests and retain prior evidence",
           );
         }
+
         return { requests, assistants };
       } finally {
         session.dispose();
       }
     } finally {
-      if (formerConfig === undefined) delete process.env["STUDIO_CONFIG"];
-      else process.env["STUDIO_CONFIG"] = formerConfig;
-      if (formerState === undefined) delete process.env["STUDIO_STATE_DIR"];
-      else process.env["STUDIO_STATE_DIR"] = formerState;
+      if (formerConfig === undefined) {
+        delete process.env["STUDIO_CONFIG"];
+      } else {
+        process.env["STUDIO_CONFIG"] = formerConfig;
+      }
+
+      if (formerState === undefined) {
+        delete process.env["STUDIO_STATE_DIR"];
+      } else {
+        process.env["STUDIO_STATE_DIR"] = formerState;
+      }
     }
   } finally {
     await server.stop(true);
@@ -303,6 +362,7 @@ async function run(treatment: boolean) {
 
 function measure(requests: Awaited<ReturnType<typeof run>>["requests"]) {
   const work = requests.filter((request) => !request.compacting);
+
   return {
     requests: work.length,
     summaryRequests: requests.length - work.length,
@@ -333,17 +393,25 @@ await test("native Pi active tool loop measures context growth and Responses cac
   const before = measure(baseline.requests);
   const after = measure(override.requests);
   const summaryIndex = override.requests.findIndex(({ compacting }) => compacting);
-  assert.ok(summaryIndex > 0 && summaryIndex < override.requests.length - 1, "Compaction happens inside the tool loop");
+  assert.ok(
+    summaryIndex > 0 && summaryIndex < override.requests.length - 1,
+    "Compaction happens inside the tool loop",
+  );
   assert.ok(JSON.stringify(override.requests[summaryIndex]?.body.input).includes(instruction));
   const continuation = JSON.stringify(override.requests[summaryIndex + 1]?.body.input);
   assert.ok(continuation.includes(summary));
   assert.match(continuation, /function_call_output/u);
   for (const { body, compacting } of override.requests) {
-    if (compacting) continue;
+    if (compacting) {
+      continue;
+    }
+
     const items = z
       .array(z.looseObject({ type: z.string().optional(), call_id: z.string().optional() }))
       .parse(body.input);
-    const calls = new Set(items.filter(({ type }) => type === "function_call").map(({ call_id }) => call_id));
+    const calls = new Set(
+      items.filter(({ type }) => type === "function_call").map(({ call_id }) => call_id),
+    );
     for (const result of items.filter(({ type }) => type === "function_call_output")) {
       assert.ok(
         calls.has(result.call_id),

@@ -5,12 +5,18 @@ import * as api from "../gen/octomanager/v2/domain_pb.js";
 import { CommandSchema, checked } from "../merging/contracts.js";
 
 function list(value: unknown): unknown[] {
-  if (!Array.isArray(value)) throw new Error("Expected merge records");
+  if (!Array.isArray(value)) {
+    throw new Error("Expected merge records");
+  }
+
   return value;
 }
 
 function text(value: unknown): string {
-  if (typeof value !== "string") throw new Error("Expected merge result text");
+  if (typeof value !== "string") {
+    throw new Error("Expected merge result text");
+  }
+
   return value;
 }
 
@@ -25,11 +31,16 @@ export function mergeRoutes(merging: MergeService) {
           }),
         );
         const data = record(result);
-        if (typeof data["enabled"] !== "boolean") throw new Error("Invalid automatic merge result");
+        if (typeof data["enabled"] !== "boolean") {
+          throw new Error("Invalid automatic merge result");
+        }
+
         return {
           prId: text(data["prId"]),
           enabled: data["enabled"],
-          ...(data["entry"] === undefined ? {} : { entry: wire(api.DomainMergeEntrySchema, data["entry"]) }),
+          ...(data["entry"] === undefined
+            ? {}
+            : { entry: wire(api.DomainMergeEntrySchema, data["entry"]) }),
         };
       });
     },
@@ -63,8 +74,11 @@ export function mergeRoutes(merging: MergeService) {
             ...record(unwire(api.ListPRReferencesRequestSchema, r)),
           }),
         );
+
         return {
-          references: list(record(result)["references"]).map((value) => wire(api.DomainPRReferenceSchema, value)),
+          references: list(record(result)["references"]).map((value) =>
+            wire(api.DomainPRReferenceSchema, value),
+          ),
         };
       });
     },
@@ -76,12 +90,17 @@ export function mergeRoutes(merging: MergeService) {
             ...record(unwire(api.ListPRDependenciesRequestSchema, r)),
           }),
         );
+
         return {
-          dependencies: list(record(result)["dependencies"]).map((value) => wire(api.DomainDependencySchema, value)),
+          dependencies: list(record(result)["dependencies"]).map((value) =>
+            wire(api.DomainDependencySchema, value),
+          ),
         };
       });
     },
-    confirmPRDependency(r: import("../gen/octomanager/v2/domain_pb.js").ConfirmPRDependencyRequest) {
+    confirmPRDependency(
+      r: import("../gen/octomanager/v2/domain_pb.js").ConfirmPRDependencyRequest,
+    ) {
       return trackingOperation(() => {
         const result = merging.command(
           checked(CommandSchema, {
@@ -169,7 +188,9 @@ export function mergeRoutes(merging: MergeService) {
         return { chain: wire(api.DomainMergeChainSchema, result) };
       });
     },
-    reconcileMergeOperation(r: import("../gen/octomanager/v2/domain_pb.js").ReconcileMergeOperationRequest) {
+    reconcileMergeOperation(
+      r: import("../gen/octomanager/v2/domain_pb.js").ReconcileMergeOperationRequest,
+    ) {
       return trackingOperation(() => {
         const result = merging.command(
           checked(CommandSchema, {
@@ -177,6 +198,7 @@ export function mergeRoutes(merging: MergeService) {
             ...record(unwire(api.ReconcileMergeOperationRequestSchema, r)),
           }),
         );
+
         return {
           operation: wire(api.DomainReconciliationResultSchema, result),
         };

@@ -26,18 +26,32 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
   const oldAttempt = process.env["STUDIO_ATTEMPT"];
   const oldConfig = process.env["STUDIO_CONFIG"];
   t.after(async () => {
-    if (oldAgentDir === undefined) delete process.env["PI_CODING_AGENT_DIR"];
-    else process.env["PI_CODING_AGENT_DIR"] = oldAgentDir;
-    if (oldAttempt === undefined) delete process.env["STUDIO_ATTEMPT"];
-    else process.env["STUDIO_ATTEMPT"] = oldAttempt;
-    if (oldConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = oldConfig;
+    if (oldAgentDir === undefined) {
+      delete process.env["PI_CODING_AGENT_DIR"];
+    } else {
+      process.env["PI_CODING_AGENT_DIR"] = oldAgentDir;
+    }
+
+    if (oldAttempt === undefined) {
+      delete process.env["STUDIO_ATTEMPT"];
+    } else {
+      process.env["STUDIO_ATTEMPT"] = oldAttempt;
+    }
+
+    if (oldConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = oldConfig;
+    }
+
     await rm(root, { recursive: true, force: true });
   });
   const source = join(root, "source");
   const target = join(root, "other project");
   const agentDir = join(root, "agent");
-  for (const directory of [source, target, agentDir]) await mkdir(directory, { recursive: true });
+  for (const directory of [source, target, agentDir]) {
+    await mkdir(directory, { recursive: true });
+  }
   process.env["PI_CODING_AGENT_DIR"] = agentDir;
   const configFile = join(root, "config.json");
   process.env["STUDIO_CONFIG"] = configFile;
@@ -49,7 +63,10 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     },
     idleCompaction: { enabled: false },
     profile: Object.fromEntries(
-      Object.values(AgentRole).map((role) => [role, { provider: "fixture", model: "tiny", reasoning: "low" }]),
+      Object.values(AgentRole).map((role) => [
+        role,
+        { provider: "fixture", model: "tiny", reasoning: "low" },
+      ]),
     ),
   };
   await writeFile(configFile, JSON.stringify(config));
@@ -99,15 +116,24 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
         noThemes: true,
         extensionFactories: [
           async (pi) => {
-            if (fullStudio) await studioExtension(pi);
-            else readDirectory = registerDirectory(pi, () => children);
-            if (standaloneTool !== undefined)
+            if (fullStudio) {
+              await studioExtension(pi);
+            } else {
+              readDirectory = registerDirectory(pi, () => children);
+            }
+
+            if (standaloneTool !== undefined) {
               pi.registerTool({
                 ...createReadToolDefinition(options.cwd),
                 name: standaloneTool,
               });
+            }
+
             pi.on("session_before_switch", () => {
-              if (cancel) cancelledSwitches++;
+              if (cancel) {
+                cancelledSwitches++;
+              }
+
               return { cancel };
             });
           },
@@ -177,7 +203,10 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
   const conversation = manager.buildSessionProjection().messages;
   const branch = manager.getBranch();
   const original = await readFile(originalFile, "utf8");
-  const cd = async (path: string, overrides: Partial<ExtensionCommandContext> = {}): Promise<void> => {
+  const cd = async (
+    path: string,
+    overrides: Partial<ExtensionCommandContext> = {},
+  ): Promise<void> => {
     const runner = runtime.session.extensionRunner;
     const command = runner.getCommand("cd");
     assert.ok(command !== undefined);
@@ -219,8 +248,14 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     assert.equal(runtime.cwd, target);
     assert.equal(runtime.session.sessionManager.getCwd(), target);
     const continued = runtime.session.sessionManager;
-    assert.deepEqual(continued.buildSessionProjection().messages.slice(0, conversation.length), conversation);
-    assert.equal(JSON.stringify(continued.getBranch().slice(0, branch.length)), JSON.stringify(branch));
+    assert.deepEqual(
+      continued.buildSessionProjection().messages.slice(0, conversation.length),
+      conversation,
+    );
+    assert.equal(
+      JSON.stringify(continued.getBranch().slice(0, branch.length)),
+      JSON.stringify(branch),
+    );
     assert.ok(continued.getEntry(inactive) !== undefined);
     assert.equal(
       continued.getBranch().some((entry) => entry.id === inactive),
@@ -267,7 +302,9 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     assert.equal(readDirectory("target-image", source), target);
     assert.match(runtime.session.systemPrompt, /SOURCE_PROJECT_INSTRUCTIONS/u);
     assert.deepEqual(
-      runtime.session.sessionManager.buildSessionProjection().messages.slice(0, conversation.length),
+      runtime.session.sessionManager
+        .buildSessionProjection()
+        .messages.slice(0, conversation.length),
       conversation,
     );
     fullStudio = true;
@@ -328,7 +365,9 @@ await test("/cd carries the active conversation and tree into rebuilt native Pi 
     await cd(source);
     assert.equal(runtime.session.getActiveToolNames().includes(delegateTool), false);
     await applyProfile(runtime.session);
-    assert.ok(notifications.some((message) => message.includes("Configure the global Studio profile")));
+    assert.ok(
+      notifications.some((message) => message.includes("Configure the global Studio profile")),
+    );
   } finally {
     await runtime.dispose();
   }

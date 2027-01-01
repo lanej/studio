@@ -10,7 +10,9 @@ import {
 import { resolveLaunchModel } from "../execution/profile.ts";
 
 const launchConfigKey = Symbol.for("studio.lead.launchConfig");
-const host = globalThis as typeof globalThis & { [launchConfigKey]?: AsyncLocalStorage<StudioConfig> };
+const host = globalThis as typeof globalThis & {
+  [launchConfigKey]?: AsyncLocalStorage<StudioConfig>;
+};
 // Pi can load Studio extensions with a different module loader than the launcher.
 const launchConfig = host[launchConfigKey] ?? new AsyncLocalStorage<StudioConfig>();
 host[launchConfigKey] = launchConfig;
@@ -29,14 +31,22 @@ export async function createValidatedLeadServices<Services extends { modelRuntim
   const registry = new ModelRegistry(services.modelRuntime);
   const lead =
     process.env["STUDIO_VALIDATE_LEAD_PROFILE"] === "1"
-      ? modelSelection.parse({ provider: args.provider, model: args.model, reasoning: args.thinking })
+      ? modelSelection.parse({
+          provider: args.provider,
+          model: args.model,
+          reasoning: args.thinking,
+        })
       : undefined;
-  const memory = personalMemoryEligible() && config.personalMemory.enabled ? config.profile?.memory : undefined;
+  const memory =
+    personalMemoryEligible() && config.personalMemory.enabled ? config.profile?.memory : undefined;
   for (const [role, selection] of [
     ["lead", lead],
     ["memory", memory],
   ] as const) {
-    if (!selection) continue;
+    if (!selection) {
+      continue;
+    }
+
     const result = resolveLaunchModel(registry, role, selection);
     if (result.setting !== undefined) {
       throw new Error(

@@ -10,12 +10,14 @@ export enum CheckWatchState {
   Cancelled = "cancelled",
   Expired = "expired",
 }
+
 export interface CheckReconciliationContext {
   forHead?: (headSha: string) => CheckReconciliationContext;
   checks: readonly CheckObservation[];
   after?: string;
   selected?: (id: string) => void;
 }
+
 export interface CheckWatch {
   id: string;
   prId: string;
@@ -27,6 +29,7 @@ export interface CheckWatch {
   updatedAt: number;
   replacementHeadSha?: string;
 }
+
 const failedConclusions = new Set([
   "failure",
   "timed_out",
@@ -36,6 +39,7 @@ const failedConclusions = new Set([
   "stale",
   "error",
 ]);
+
 export function failedCheckConclusion(conclusion: string): boolean {
   return failedConclusions.has(conclusion);
 }
@@ -53,11 +57,14 @@ export function checkEvidence(observation: PRObservation): ObservationPart<Check
   for (const check of entries) {
     const key = check.id.startsWith("status:") ? check.key : check.id;
     const previous = current.get(key);
-    if (!previous || check.at > previous.at) current.set(key, check);
+    if (!previous || check.at > previous.at) {
+      current.set(key, check);
+    }
   }
   const value = [...current.values()]
     .filter((check) => !entries.some((candidate) => checkReplaces(check, candidate)))
     .sort((left, right) => left.id.localeCompare(right.id));
+
   return parts.every((part) => part?.state === "complete")
     ? { state: "complete", value }
     : {
@@ -77,11 +84,18 @@ export function executionFinished(check: CheckObservation): boolean {
 }
 
 export function checksFinished(evidence: ObservationPart<CheckObservation[]>): boolean {
-  return evidence.state === "complete" && evidence.value.length > 0 && evidence.value.every(executionFinished);
+  return (
+    evidence.state === "complete" &&
+    evidence.value.length > 0 &&
+    evidence.value.every(executionFinished)
+  );
 }
 
 export function checkReplaces(previous: CheckObservation, candidate: CheckObservation): boolean {
-  if (candidate.headSha !== previous.headSha) return false;
+  if (candidate.headSha !== previous.headSha) {
+    return false;
+  }
+
   const workflow = /^workflow:([1-9][0-9]*):([1-9][0-9]*)$/.exec(candidate.id);
   if (
     previous.id.startsWith("run:") &&
@@ -98,30 +112,57 @@ export function checkReplaces(previous: CheckObservation, candidate: CheckObserv
       BigInt(workflow[2] ?? "0") > BigInt(previous.workflowRunAttempt)
     );
   }
-  if (candidate.key !== previous.key) return false;
+
+  if (candidate.key !== previous.key) {
+    return false;
+  }
+
   if (previous.id.startsWith("status:") && candidate.id.startsWith("status:")) {
-    if (candidate.at > previous.at) return true;
+    if (candidate.at > previous.at) {
+      return true;
+    }
+
     const oldId = /^status:(\d+)$/.exec(previous.id)?.[1],
       newId = /^status:(\d+)$/.exec(candidate.id)?.[1];
-    return candidate.at === previous.at && oldId !== undefined && newId !== undefined && BigInt(newId) > BigInt(oldId);
+
+    return (
+      candidate.at === previous.at &&
+      oldId !== undefined &&
+      newId !== undefined &&
+      BigInt(newId) > BigInt(oldId)
+    );
   }
+
   const oldAttempt = /^workflow:\d+:(\d+)$/.exec(previous.id)?.[1],
     newAttempt = /^workflow:\d+:(\d+)$/.exec(candidate.id)?.[1];
-  return oldAttempt !== undefined && newAttempt !== undefined && BigInt(newAttempt) > BigInt(oldAttempt);
+
+  return (
+    oldAttempt !== undefined && newAttempt !== undefined && BigInt(newAttempt) > BigInt(oldAttempt)
+  );
 }
 
 function retainEvidence(
   previous: ObservationPart<CheckObservation[]>,
   current: ObservationPart<CheckObservation[]>,
 ): ObservationPart<CheckObservation[]> {
-  if (previous.state === "unavailable") return current;
+  if (previous.state === "unavailable") {
+    return current;
+  }
+
   const observed = current.state === "unavailable" ? [] : current.value;
   const missing = previous.value.filter(
-    (check) => !observed.some((candidate) => candidate.id === check.id || checkReplaces(check, candidate)),
+    (check) =>
+      !observed.some((candidate) => candidate.id === check.id || checkReplaces(check, candidate)),
   );
-  if (missing.length === 0) return current;
+  if (missing.length === 0) {
+    return current;
+  }
+
   const value = [...observed, ...missing].sort((left, right) => left.id.localeCompare(right.id));
-  if (missing.every(executionFinished) && current.state === "complete") return { state: "complete", value };
+  if (missing.every(executionFinished) && current.state === "complete") {
+    return { state: "complete", value };
+  }
+
   return {
     state: "partial",
     value,
@@ -134,10 +175,14 @@ export function checkResultPreview(result: Extract<Blocker, { kind: "check_resul
   let size = 0;
   for (const check of result.checks) {
     const length = JSON.stringify(check).length;
-    if (size + length > 24576) continue;
+    if (size + length > 24576) {
+      continue;
+    }
+
     checks.push(check);
     size += length;
   }
+
   return {
     ...result,
     checks,
@@ -152,29 +197,41 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 function string(value: unknown): string {
-  if (typeof value !== "string") throw new Error("Invalid check evidence text");
+  if (typeof value !== "string") {
+    throw new Error("Invalid check evidence text");
+  }
+
   return value;
 }
 
 function integer(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new Error("Invalid check evidence integer");
+  }
+
   return value;
 }
 
 export function checkDurationMs(run: Record<string, unknown>): number | undefined {
   const start = run["started_at"];
   const end = run["completed_at"];
-  if (run["status"] !== "completed" || typeof start !== "string" || typeof end !== "string") return undefined;
+  if (run["status"] !== "completed" || typeof start !== "string" || typeof end !== "string") {
+    return undefined;
+  }
+
   const elapsed = Date.parse(end) - Date.parse(start);
   return Number.isSafeInteger(elapsed) && elapsed >= 0 ? elapsed : undefined;
 }
 
 export function workflowObservation(value: unknown): CheckObservation {
-  if (!object(value)) throw new Error("Invalid workflow run");
+  if (!object(value)) {
+    throw new Error("Invalid workflow run");
+  }
+
   const id = integer(value["id"]),
     attempt = integer(value["run_attempt"] ?? 1);
   const at = Date.parse(string(value["run_started_at"] ?? value["created_at"] ?? ""));
+
   return {
     id: `workflow:${String(id)}:${String(attempt)}`,
     key: `workflow:${String(id)}`,
@@ -197,23 +254,41 @@ export function workflowObservation(value: unknown): CheckObservation {
   };
 }
 
-export function storedCheckEvidence(value: unknown): ObservationPart<CheckObservation[]> | undefined {
-  if (value === null || value === undefined) return undefined;
+export function storedCheckEvidence(
+  value: unknown,
+): ObservationPart<CheckObservation[]> | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
   const raw: unknown = typeof value === "string" ? JSON.parse(value) : value;
-  if (!object(raw)) throw new Error("Invalid stored check evidence");
-  if (raw["state"] === "unavailable") return { state: "unavailable", reason: string(raw["reason"]) };
-  if ((raw["state"] !== "complete" && raw["state"] !== "partial") || !Array.isArray(raw["value"]))
+  if (!object(raw)) {
+    throw new Error("Invalid stored check evidence");
+  }
+
+  if (raw["state"] === "unavailable") {
+    return { state: "unavailable", reason: string(raw["reason"]) };
+  }
+
+  if ((raw["state"] !== "complete" && raw["state"] !== "partial") || !Array.isArray(raw["value"])) {
     throw new Error("Invalid stored check coverage");
+  }
+
   const entries: unknown[] = raw["value"];
   const checks = entries.map((entry): CheckObservation => {
-    if (!object(entry)) throw new Error("Invalid stored check");
+    if (!object(entry)) {
+      throw new Error("Invalid stored check");
+    }
+
     const run = entry["workflowRunId"],
       attempt = entry["workflowRunAttempt"];
     if (
       (run === undefined) !== (attempt === undefined) ||
       (run !== undefined && (integer(run) < 1 || integer(attempt) < 1))
-    )
+    ) {
       throw new Error("Invalid check execution lineage");
+    }
+
     return {
       ...(run === undefined
         ? {}
@@ -237,6 +312,7 @@ export function storedCheckEvidence(value: unknown): ObservationPart<CheckObserv
       url: string(entry["url"]),
     };
   });
+
   return raw["state"] === "complete"
     ? { state: "complete", value: checks }
     : { state: "partial", value: checks, reason: string(raw["reason"]) };
@@ -250,7 +326,9 @@ export class CheckWatches {
 
   hasWaiting(prId: string): boolean {
     return (
-      this.db.prepare("SELECT 1 FROM check_watches WHERE pr_id=? AND state='waiting' LIMIT 1").get(prId) !== undefined
+      this.db
+        .prepare("SELECT 1 FROM check_watches WHERE pr_id=? AND state='waiting' LIMIT 1")
+        .get(prId) !== undefined
     );
   }
 
@@ -261,7 +339,10 @@ export class CheckWatches {
       .map((row) => {
         const state = Object.values(CheckWatchState).find((state) => state === row["state"]);
         const evidence = storedCheckEvidence(row["evidence_json"]);
-        if (state === undefined || !evidence) throw new Error("Invalid stored check watch");
+        if (state === undefined || !evidence) {
+          throw new Error("Invalid stored check watch");
+        }
+
         return {
           id: string(row["id"]),
           prId: string(row["pr_id"]),
@@ -271,47 +352,75 @@ export class CheckWatches {
           evidence,
           createdAt: integer(row["created_at_ms"]),
           updatedAt: integer(row["updated_at_ms"]),
-          ...(row["replacement_head_sha"] === null ? {} : { replacementHeadSha: string(row["replacement_head_sha"]) }),
+          ...(row["replacement_head_sha"] === null
+            ? {}
+            : { replacementHeadSha: string(row["replacement_head_sha"]) }),
         };
       });
   }
 
-  reconciliationChecks(prId: string, observation?: PRObservation | string): CheckReconciliationContext {
-    if (observation === undefined)
+  reconciliationChecks(
+    prId: string,
+    observation?: PRObservation | string,
+  ): CheckReconciliationContext {
+    if (observation === undefined) {
       return {
         checks: [],
         forHead: (headSha) => this.reconciliationChecks(prId, headSha),
       };
+    }
+
     const headSha = typeof observation === "string" ? observation : observation.headSha;
     const watch = this.list(prId)
       .filter(
         (value) =>
-          [CheckWatchState.Waiting, CheckWatchState.Completed, CheckWatchState.Superseded].includes(value.state) &&
-          value.headSha === headSha,
+          [CheckWatchState.Waiting, CheckWatchState.Completed, CheckWatchState.Superseded].includes(
+            value.state,
+          ) && value.headSha === headSha,
       )
       .at(-1);
-    if (!watch || watch.evidence.state === "unavailable") return { checks: [] };
+    if (!watch || watch.evidence.state === "unavailable") {
+      return { checks: [] };
+    }
+
     const candidates = watch.evidence.value
       .filter((check) => check.id.startsWith("run:"))
       .sort((a, b) => a.id.localeCompare(b.id));
-    if (candidates.length === 0) return { checks: [] };
+    if (candidates.length === 0) {
+      return { checks: [] };
+    }
+
     const key = `check-reconciliation:${prId}`;
     const saved = this.db.prepare("SELECT value FROM settings WHERE key=?").get(key);
     let after = "";
     if (saved) {
       const cursor: unknown = JSON.parse(String(saved["value"]));
-      if (!object(cursor) || typeof cursor["headSha"] !== "string" || typeof cursor["after"] !== "string")
+      if (
+        !object(cursor) ||
+        typeof cursor["headSha"] !== "string" ||
+        typeof cursor["after"] !== "string"
+      ) {
         throw new Error("Invalid check reconciliation cursor");
-      if (cursor["headSha"] === headSha) after = cursor["after"];
+      }
+
+      if (cursor["headSha"] === headSha) {
+        after = cursor["after"];
+      }
     }
+
     return {
       checks: candidates,
       after,
       selected: (id) => {
-        if (!candidates.some((check) => check.id === id)) throw new Error("Invalid check reconciliation selection");
+        if (!candidates.some((check) => check.id === id)) {
+          throw new Error("Invalid check reconciliation selection");
+        }
+
         // The cursor records attempted coverage, never an execution outcome.
         this.db
-          .prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+          .prepare(
+            "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+          )
           .run(key, JSON.stringify({ headSha, after: id }));
       },
     };
@@ -355,23 +464,34 @@ export class CheckWatches {
     const previous = sameHead.at(-1);
     let watch = previous?.state === CheckWatchState.Waiting ? previous : undefined;
     const rawUpdates = observation.checks.state === "unavailable" ? [] : observation.checks.value;
-    const enrich = (value: ObservationPart<CheckObservation[]>): ObservationPart<CheckObservation[]> =>
+    const enrich = (
+      value: ObservationPart<CheckObservation[]>,
+    ): ObservationPart<CheckObservation[]> =>
       value.state === "unavailable"
         ? value
         : {
             ...value,
             value: value.value.map(
-              (old) => rawUpdates.find((fresh) => fresh.id === old.id && fresh.headSha === old.headSha) ?? old,
+              (old) =>
+                rawUpdates.find((fresh) => fresh.id === old.id && fresh.headSha === old.headSha) ??
+                old,
             ),
           };
     const previousChecks =
-      previous?.evidence.state === "complete" || previous?.evidence.state === "partial" ? previous.evidence.value : [];
+      previous?.evidence.state === "complete" || previous?.evidence.state === "partial"
+        ? previous.evidence.value
+        : [];
     const changed =
       previous?.state === CheckWatchState.Completed &&
       evidence.state !== "unavailable" &&
       (evidence.value.some((check) => {
         const before = previousChecks.find((candidate) => candidate.id === check.id);
-        return before === undefined || before.status !== check.status || before.conclusion !== check.conclusion;
+
+        return (
+          before === undefined ||
+          before.status !== check.status ||
+          before.conclusion !== check.conclusion
+        );
       }) ||
         previousChecks.some((old) => {
           const refreshed = rawUpdates.find((fresh) => fresh.id === old.id) ?? old;
@@ -398,6 +518,7 @@ export class CheckWatches {
         updatedAt: this.now(),
       };
     }
+
     if (watch) {
       const retained = retainEvidence(enrich(watch.evidence), evidence);
       const next = {
@@ -407,23 +528,35 @@ export class CheckWatches {
         state: checksFinished(retained) ? CheckWatchState.Completed : CheckWatchState.Waiting,
       };
       this.save(next);
-      if (next.state === CheckWatchState.Completed) results.push(next);
+      if (next.state === CheckWatchState.Completed) {
+        results.push(next);
+      }
     }
+
     return results;
   }
 
-  cancel(prId: string, state: CheckWatchState.Cancelled | CheckWatchState.Expired = CheckWatchState.Cancelled): void {
-    for (const watch of this.list(prId).filter((watch) => watch.state === CheckWatchState.Waiting))
+  cancel(
+    prId: string,
+    state: CheckWatchState.Cancelled | CheckWatchState.Expired = CheckWatchState.Cancelled,
+  ): void {
+    for (const watch of this.list(prId).filter(
+      (watch) => watch.state === CheckWatchState.Waiting,
+    )) {
       this.save({
         ...watch,
         state,
         updatedAt: this.now(),
       });
+    }
   }
 }
 
 export function checkRunObservation(value: unknown, url: string): CheckObservation {
-  if (!object(value)) throw new Error("Invalid GitHub check run");
+  if (!object(value)) {
+    throw new Error("Invalid GitHub check run");
+  }
+
   const app = object(value["app"]) ? value["app"] : undefined,
     suite = object(value["check_suite"]) ? value["check_suite"] : undefined;
   const id = integer(value["id"]),
@@ -432,9 +565,12 @@ export function checkRunObservation(value: unknown, url: string): CheckObservati
     durationMs = checkDurationMs(value),
     conclusion = string(value["conclusion"] ?? ""),
     errorOutput =
-      value["status"] === "completed" && failedCheckConclusion(conclusion) && object(value["output"])
+      value["status"] === "completed" &&
+      failedCheckConclusion(conclusion) &&
+      object(value["output"])
         ? checkOutputExcerpt(value["output"])
         : undefined;
+
   return {
     id: `run:${String(id)}`,
     key: `run:${!app ? "" : String(integer(app["id"]))}:${name}`,

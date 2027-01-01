@@ -14,7 +14,9 @@ export function shellCallOutputMode(
   toolCallId: string,
 ) {
   // Pi marks nested executeTool calls as <parent>/<number>. Machine callers keep pipe semantics.
-  return requested ?? (context.mode === "tui" && !/\/\d+$/u.test(toolCallId) ? "terminal" : undefined);
+  return (
+    requested ?? (context.mode === "tui" && !/\/\d+$/u.test(toolCallId) ? "terminal" : undefined)
+  );
 }
 
 export interface ShellRequest {
@@ -29,10 +31,15 @@ export function quoteShellArgument(value: string): string {
 }
 
 // Pi takes a command in the session directory and an optional timeout in seconds.
-export function piShellArguments(cwd: string, { command, workdir, timeoutMs, outputMode }: ShellRequest) {
+export function piShellArguments(
+  cwd: string,
+  { command, workdir, timeoutMs, outputMode }: ShellRequest,
+) {
   return {
     command:
-      workdir === undefined ? command : `cd -- ${quoteShellArgument(resolve(cwd, workdir))} || exit $?\n${command}`,
+      workdir === undefined
+        ? command
+        : `cd -- ${quoteShellArgument(resolve(cwd, workdir))} || exit $?\n${command}`,
     ...(outputMode === undefined ? {} : { output_mode: outputMode }),
     ...(timeoutMs === undefined ? {} : { timeout: timeoutMs / 1000 }),
   };

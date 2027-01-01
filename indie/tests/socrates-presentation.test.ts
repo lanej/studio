@@ -7,7 +7,11 @@ import { LeadMode, draftSchema } from "../planning/plan.ts";
 import { renderSocratesSections } from "../socrates/sidebar.ts";
 import { readySpecification } from "./fixtures/socrates.ts";
 import { coverageToken } from "../socrates/assessment.ts";
-import { sidebarWidth, socratesPresentation, type SocratesActivity } from "../socrates/presentation.ts";
+import {
+  sidebarWidth,
+  socratesPresentation,
+  type SocratesActivity,
+} from "../socrates/presentation.ts";
 import { SpecStatus, specRecord, type LeadSpecification } from "../socrates/spec.ts";
 
 const idle: SocratesActivity = { working: false, paused: false };
@@ -84,7 +88,10 @@ await test("working through a property does not change its saved assessment", ()
   const running = present(spec, working);
   assert.deepEqual(running.conditions, resting.conditions);
   assert.equal(running.summary, resting.summary);
-  assert.equal(running.conditions.find(({ id }) => id === "verification")?.state, ConditionState.Open);
+  assert.equal(
+    running.conditions.find(({ id }) => id === "verification")?.state,
+    ConditionState.Open,
+  );
   assert.equal(running.activity.state, ActivityState.Working);
   assert.equal(running.activity.focusId, "verification");
   assert.equal(resting.activity.state, ActivityState.Idle);
@@ -270,7 +277,8 @@ await test("legacy and undrafted specifications surface every missing property a
     assert.equal(projected.conditions.length, 13);
     assert.equal(
       projected.conditions.every(
-        ({ state, stale, details }) => state === ConditionState.Open && stale === false && details.length > 0,
+        ({ state, stale, details }) =>
+          state === ConditionState.Open && stale === false && details.length > 0,
       ),
       true,
     );
@@ -319,7 +327,8 @@ await test("the panel switches from property evidence to the active graph while 
     domains: ["engineering"],
     assessments: [
       ...(ready.draft.coverage?.assessments ?? []).filter(
-        ({ propertyId }) => propertyId !== "verification" && propertyId !== "policy-mechanism-separation",
+        ({ propertyId }) =>
+          propertyId !== "verification" && propertyId !== "policy-mechanism-separation",
       ),
       { propertyId: "verification", status: "partial", reason },
       {
@@ -378,15 +387,23 @@ await test("the panel switches from property evidence to the active graph while 
     const compact = renderSocratesSections(panel, theme, 57, height, true);
     assert.ok(compact.length <= height);
     assert.ok(compact.every((line) => visibleWidth(line) <= 57));
-    if (height >= 3) assert.ok(compact.some((line) => /^Implementation +◇ Draft$/u.test(line)));
-    if (height === 20) assert.match(compact.join(" "), /schema/u);
+    if (height >= 3) {
+      assert.ok(compact.some((line) => /^Implementation +◇ Draft$/u.test(line)));
+    }
+
+    if (height === 20) {
+      assert.match(compact.join(" "), /schema/u);
+    }
   }
   const readyPanel = observe(ready);
   assert.equal(readyPanel.prioritizeSpecification, false);
   assert.match(renderSocratesSections(readyPanel, theme, 33, 26).join(" "), /├─╯.*audit/u);
   const frozen = observe({ ...ready, status: SpecStatus.Frozen });
   assert.equal(frozen.prioritizeSpecification, false);
-  assert.match(renderSocratesSections(frozen, theme, 33, 26).join(" "), /For approval.*├─╯.*audit/u);
+  assert.match(
+    renderSocratesSections(frozen, theme, 33, 26).join(" "),
+    /For approval.*├─╯.*audit/u,
+  );
   const changedFrozen = present({ ...ready, status: SpecStatus.Frozen }, idle, "new-brief");
   assert.equal(changedFrozen.prioritizeSpecification, true);
   assert.match(renderSocratesSections(changedFrozen, theme, 33, 20).join(" "), /Brief changed.*↺/u);
@@ -399,16 +416,23 @@ await test("the panel switches from property evidence to the active graph while 
   const grouped = specification({
     domains: ["engineering"],
     assessments: (ready.draft.coverage?.assessments ?? []).map((item) => {
-      if (item.propertyId === "verification") return { ...item, status: "partial", reason, nextAction: action };
-      if (item.propertyId === "risk")
+      if (item.propertyId === "verification") {
+        return { ...item, status: "partial", reason, nextAction: action };
+      }
+
+      if (item.propertyId === "risk") {
         return {
           ...item,
           status: "open",
           reason: "Recovery can expose an incomplete archive.",
           nextAction: "Compare  recovered transcript bytes.",
         };
-      if (item.propertyId === "clarity" || item.propertyId === "harmony")
+      }
+
+      if (item.propertyId === "clarity" || item.propertyId === "harmony") {
         return { ...item, status: "open", reason: "Resolve the scope of replay." };
+      }
+
       return item;
     }),
     focus: "verification",
@@ -420,9 +444,24 @@ await test("the panel switches from property evidence to the active graph while 
   assert.match(groupedText, /○ Clarity · ○ Harmony: Resolve the scope of replay\./u);
   assert.equal(groupedText.split(action).length, 2);
   const individual = groupedPanel.columns[0]?.groups.find(({ id }) => id === "attention")?.items;
-  assert.match(individual?.find(({ id }) => id === "verification")?.details ?? "", /Reopening the archived copy/u);
+  assert.match(
+    individual?.find(({ id }) => id === "verification")?.details ?? "",
+    /Reopening the archived copy/u,
+  );
   assert.match(individual?.find(({ id }) => id === "risk")?.details ?? "", /incomplete archive/u);
-  const staleRows = renderSocratesSections(present({ ...grouped, coverageRevision: undefined }), theme, 70, 30);
-  assert.doesNotMatch(staleRows.join(" "), /Compare recovered transcript bytes|Verification ◆? · ○ Risk/u);
-  assert.ok(renderSocratesSections(groupedPanel, theme, 19, 8, true).every((line) => visibleWidth(line) <= 19));
+  const staleRows = renderSocratesSections(
+    present({ ...grouped, coverageRevision: undefined }),
+    theme,
+    70,
+    30,
+  );
+  assert.doesNotMatch(
+    staleRows.join(" "),
+    /Compare recovered transcript bytes|Verification ◆? · ○ Risk/u,
+  );
+  assert.ok(
+    renderSocratesSections(groupedPanel, theme, 19, 8, true).every(
+      (line) => visibleWidth(line) <= 19,
+    ),
+  );
 });

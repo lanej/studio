@@ -34,7 +34,9 @@ export async function assembleApplication(directory: string, options: Applicatio
       (key, work) => performanceScope(directory, key, work),
     );
     register(workScheduler);
-    const policyWork = workScheduler.task("repository-policy", () => ownedStore.repositories.scheduled(now()));
+    const policyWork = workScheduler.task("repository-policy", () =>
+      ownedStore.repositories.scheduled(now()),
+    );
     ownedStore.repositories.watch(() => {
       policyWork.wake();
     });
@@ -53,7 +55,9 @@ export async function assembleApplication(directory: string, options: Applicatio
           now,
           ...(options.model === undefined ? {} : { model: options.model }),
           ...(!options.workerEnv ? {} : { workerEnv: options.workerEnv }),
-          workerPath: options.workerPath ?? workerModule("job", new URL("../worker.js", import.meta.url).href),
+          workerPath:
+            options.workerPath ??
+            workerModule("job", new URL("../worker.js", import.meta.url).href),
         },
         workScheduler,
         () => services.githubScheduler.emit("tick"),
@@ -62,7 +66,13 @@ export async function assembleApplication(directory: string, options: Applicatio
     inputs.bind({
       changed: (scope) => {
         services.changed(scope);
-        if (scope?.source === undefined || scope.source === "tracking" || scope.source === "merge") policyWork.wake();
+        if (
+          scope?.source === undefined ||
+          scope.source === "tracking" ||
+          scope.source === "merge"
+        ) {
+          policyWork.wake();
+        }
       },
       jobs: () => {
         jobs.wake();
@@ -93,6 +103,7 @@ export async function assembleApplication(directory: string, options: Applicatio
     transport.configure((router) => {
       schedulerRoutes(api, router);
     });
+
     return {
       runtime,
       store: ownedStore,
@@ -103,15 +114,25 @@ export async function assembleApplication(directory: string, options: Applicatio
       transport,
     };
   } catch (error) {
-    const outcomes = await Promise.allSettled(resources.reverse().map((resource) => resource.close()));
-    const failures = outcomes.flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
+    const outcomes = await Promise.allSettled(
+      resources.reverse().map((resource) => resource.close()),
+    );
+    const failures = outcomes.flatMap((result) =>
+      result.status === "rejected" ? [result.reason as unknown] : [],
+    );
     diagnostics.close();
-    if (failures.length > 0) throw new AggregateError([error, ...failures], "Application assembly cleanup failed");
+    if (failures.length > 0) {
+      throw new AggregateError([error, ...failures], "Application assembly cleanup failed");
+    }
+
     store?.close();
     throw error;
   }
 }
 
-export async function createApplication(directory: string, options: ApplicationOptions = {}): Promise<Application> {
+export async function createApplication(
+  directory: string,
+  options: ApplicationOptions = {},
+): Promise<Application> {
   return (await assembleApplication(directory, options)).runtime;
 }

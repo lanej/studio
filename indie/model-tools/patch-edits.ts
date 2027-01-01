@@ -26,8 +26,11 @@ export const patchEdits = z
     }),
   )
   .max(1000);
+
 type PatchEdit = z.infer<typeof patchEdits>[number];
+
 type FileChange = Pick<PatchEdit, "path" | "kind" | "moveTo" | "reason">;
+
 interface Mutation {
   kind: "add" | "update" | "delete";
   path: string;
@@ -46,16 +49,27 @@ async function originalAtPath(path: string, limit: number) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size > limit) return undefined;
+    if (!stat.isFile() || stat.size > limit) {
+      return undefined;
+    }
+
     const bytes = Buffer.alloc(stat.size + 1);
     let count = 0;
     while (count < bytes.length) {
       const { bytesRead } = await file.read(bytes, count, bytes.length - count, null);
-      if (bytesRead === 0) break;
+      if (bytesRead === 0) {
+        break;
+      }
+
       count += bytesRead;
     }
-    if (count !== stat.size) return undefined;
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, count));
+    if (count !== stat.size) {
+      return undefined;
+    }
+
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes.subarray(0, count),
+    );
   } finally {
     await file.close();
   }
@@ -77,18 +91,25 @@ async function displayEdit(change: FileChange, images: Images) {
   if (
     (before.length === 0 || after.length === 0) &&
     Buffer.byteLength(before) + Buffer.byteLength(after) > maxDiffBytes
-  )
+  ) {
     return undefined;
+  }
+
   // generateDiffString uses the same line diff. Bound the search distance before
   // invoking it on completely different or generated files.
   if (
     before.length > 0 &&
     after.length > 0 &&
     diffLines(before, after, { timeout: 100, maxEditLength: 512 }) === undefined
-  )
+  ) {
     return undefined;
+  }
+
   const { diff } = generateDiffString(before, after);
-  if (Buffer.byteLength(diff) > maxDiffBytes) return undefined;
+  if (Buffer.byteLength(diff) > maxDiffBytes) {
+    return undefined;
+  }
+
   const path = change.moveTo ?? change.path;
   const studioSyntax =
     diff.length > 0 && supportsSyntax(path)
@@ -102,16 +123,26 @@ export function capturePatchEdits() {
   const overwritten = new Set<number>();
   let operationIndex = 0;
   let remaining = sourceBudget;
+
   return {
     maxOriginalBytes: sourceBudget,
     async beforeMutation(operation: Mutation) {
       const index = operationIndex++;
-      if (operation.overwrote === true) overwritten.add(index);
-      if (index >= 32 || remaining <= 0) return;
+      if (operation.overwrote === true) {
+        overwritten.add(index);
+      }
+
+      if (index >= 32 || remaining <= 0) {
+        return;
+      }
+
       try {
         const after = operation.content ?? "";
         const limit = Math.min(maxSyntaxSourceBytes, remaining);
-        if (Buffer.byteLength(after) > limit) return;
+        if (Buffer.byteLength(after) > limit) {
+          return;
+        }
+
         const before =
           operation.kind === "update"
             ? operation.original
@@ -126,10 +157,15 @@ export function capturePatchEdits() {
           after.includes("\0") ||
           before.includes("\uFFFD") ||
           after.includes("\uFFFD")
-        )
+        ) {
           return;
+        }
+
         const bytes = Buffer.byteLength(before) + Buffer.byteLength(after);
-        if (bytes > remaining) return;
+        if (bytes > remaining) {
+          return;
+        }
+
         remaining -= bytes;
         images.set(index, { before, after });
       } catch {
@@ -146,12 +182,21 @@ export function capturePatchEdits() {
         };
         edits.push(edit);
         const sources = images.get(index);
-        if (!sources || remainingPreview <= 0) continue;
+        if (!sources || remainingPreview <= 0) {
+          continue;
+        }
+
         try {
           const data = await displayEdit(change, sources);
-          if (!data) continue;
+          if (!data) {
+            continue;
+          }
+
           const bytes = Buffer.byteLength(JSON.stringify(data));
-          if (bytes > remainingPreview) continue;
+          if (bytes > remainingPreview) {
+            continue;
+          }
+
           remainingPreview -= bytes;
           Object.assign(edit, data);
         } catch {

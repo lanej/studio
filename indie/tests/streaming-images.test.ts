@@ -33,8 +33,11 @@ await test("streaming output in Zellij scrolls a Kitty preview without deleting 
   for (const [key, value] of Object.entries({ TERM: "xterm-256color", ZELLIJ: "0", TMUX: "" })) {
     const prior = process.env[key];
     t.after(() => {
-      if (prior === undefined) Reflect.deleteProperty(process.env, key);
-      else process.env[key] = prior;
+      if (prior === undefined) {
+        Reflect.deleteProperty(process.env, key);
+      } else {
+        process.env[key] = prior;
+      }
     });
     process.env[key] = value;
   }
@@ -44,13 +47,21 @@ await test("streaming output in Zellij scrolls a Kitty preview without deleting 
   });
   const terminal = new CaptureTerminal();
   const ui = new TuiAltScreen(terminal);
-  const data = await readFile(new URL("../docs/assets/diagram-containers.png", import.meta.url), "base64");
+  const data = await readFile(
+    new URL("../docs/assets/diagram-containers.png", import.meta.url),
+    "base64",
+  );
   const image = new Image(data, "image/png", { fallbackColor: (s) => s }, { maxHeightCells: 14 });
   const preview = image.render(68);
   assert.ok(preview.length > 5 && preview.length <= 14);
   const lines = ["header", "preview", ...preview];
-  while (lines.length < terminal.rows) lines.push("shell");
-  const scroll = new ScrollView({ render: () => lines, invalidate: () => undefined }, { follow: "end" });
+  while (lines.length < terminal.rows) {
+    lines.push("shell");
+  }
+  const scroll = new ScrollView(
+    { render: () => lines, invalidate: () => undefined },
+    { follow: "end" },
+  );
   ui.setLayoutRoot(scroll);
   let status = "queued";
   ui.setRightColumn({ render: () => [status, "sidebar"], invalidate: () => undefined }, () => 12);
@@ -82,7 +93,12 @@ await test("streaming output in Zellij scrolls a Kitty preview without deleting 
   assert.ok(stationary.includes("running") && !stationary.includes("\x1b_G"));
   scroll.scrollBy(-1);
   assert.match(draw(), /_Ga=p,/u, "scrolling back must restore the hidden pixels");
-  const replacement = new Image(data, "image/png", { fallbackColor: (s) => s }, { maxHeightCells: 14 });
+  const replacement = new Image(
+    data,
+    "image/png",
+    { fallbackColor: (s) => s },
+    { maxHeightCells: 14 },
+  );
   lines.splice(2, preview.length, ...replacement.render(68));
   assert.match(draw(), /_Ga=T,/u, "new image content needs a new upload");
   terminal.width = 74;

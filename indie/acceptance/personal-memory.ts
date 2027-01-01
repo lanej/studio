@@ -9,7 +9,14 @@ import { Database } from "bun:sqlite";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { processFailure, run } from "../process.ts";
-import { flat, outputArgument, PiTerminal, root as packageRoot, temporary, writeJson } from "./pi-terminal-fixture.ts";
+import {
+  flat,
+  outputArgument,
+  PiTerminal,
+  root as packageRoot,
+  temporary,
+  writeJson,
+} from "./pi-terminal-fixture.ts";
 import {
   assigned,
   inherited,
@@ -35,6 +42,7 @@ const rpcEvent = z.object({
   success: z.boolean().optional(),
   data: z.unknown().optional(),
 });
+
 type RpcEvent = z.infer<typeof rpcEvent>;
 
 class RpcSession {
@@ -54,12 +62,19 @@ class RpcSession {
   ) {
     const [executable, ...args] = argv;
     assert.ok(executable !== undefined);
-    this.child = spawn(executable, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    this.child = spawn(executable, args, {
+      cwd,
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+      detached: true,
+    });
     this.reader = createInterface({ input: this.child.stdout });
     this.reader.on("line", (line) => {
       try {
         const result = rpcEvent.safeParse(JSON.parse(line));
-        if (result.success) this.events.push(result.data);
+        if (result.success) {
+          this.events.push(result.data);
+        }
       } catch {
         // Only RPC JSON lines participate in the protocol assertions.
       }
@@ -68,7 +83,9 @@ class RpcSession {
       this.stderr += chunk.toString();
     });
     this.child.stdin.on("error", (error) => {
-      if (!("code" in error) || error.code !== "EPIPE") this.startError ??= error;
+      if (!("code" in error) || error.code !== "EPIPE") {
+        this.startError ??= error;
+      }
     });
     this.child.on("error", (error) => {
       this.startError = error;
@@ -85,17 +102,28 @@ class RpcSession {
   async until(description: string, predicate: (event: RpcEvent) => boolean): Promise<RpcEvent> {
     const deadline = performance.now() + 15000;
     while (performance.now() < deadline) {
-      const index = this.events.findIndex((event, position) => position >= this.cursor && predicate(event));
+      const index = this.events.findIndex(
+        (event, position) => position >= this.cursor && predicate(event),
+      );
       const event = this.events[index];
       if (event !== undefined) {
         this.cursor = index + 1;
         return event;
       }
-      if (this.startError !== undefined) throw this.startError;
-      if (this.exit !== undefined) break;
+
+      if (this.startError !== undefined) {
+        throw this.startError;
+      }
+
+      if (this.exit !== undefined) {
+        break;
+      }
+
       await Bun.sleep(25);
     }
-    throw new Error(`${this.label}: ${description}\n${this.stderr}\n${JSON.stringify(this.events.slice(-12))}`);
+    throw new Error(
+      `${this.label}: ${description}\n${this.stderr}\n${JSON.stringify(this.events.slice(-12))}`,
+    );
   }
 
   notices(): string[] {
@@ -111,7 +139,10 @@ class RpcSession {
   private async waitForExit(ms: number): Promise<boolean> {
     const deadline = performance.now() + ms;
     while (performance.now() < deadline) {
-      if (this.exit !== undefined) return true;
+      if (this.exit !== undefined) {
+        return true;
+      }
+
       await Bun.sleep(25);
     }
     return this.exit !== undefined;
@@ -124,10 +155,18 @@ class RpcSession {
         this.child.kill("SIGTERM");
         if (!(await this.waitForExit(2000))) {
           this.child.kill("SIGKILL");
-          assert.ok(await this.waitForExit(2000), `${this.label}: the owned Pi RPC process did not exit`);
+          assert.ok(
+            await this.waitForExit(2000),
+            `${this.label}: the owned Pi RPC process did not exit`,
+          );
         }
       }
-      assert.equal(this.exit?.code, 0, `${this.label}: Pi RPC exited (${String(this.exit?.signal)})\n${this.stderr}`);
+
+      assert.equal(
+        this.exit?.code,
+        0,
+        `${this.label}: Pi RPC exited (${String(this.exit?.signal)})\n${this.stderr}`,
+      );
     } finally {
       this.reader.close();
     }
@@ -137,7 +176,10 @@ class RpcSession {
 async function waitFor(label: string, predicate: () => boolean | Promise<boolean>): Promise<void> {
   const deadline = performance.now() + 5000;
   while (performance.now() < deadline) {
-    if (await predicate()) return;
+    if (await predicate()) {
+      return;
+    }
+
     await Bun.sleep(50);
   }
   throw new Error(label);
@@ -170,7 +212,9 @@ async function check(directory: string): Promise<void> {
   const studio = join(packageRoot, "scripts/indie");
   const first = join(directory, "first");
   const second = join(directory, "second");
-  for (const path of [agent, first, second]) await mkdir(path);
+  for (const path of [agent, first, second]) {
+    await mkdir(path);
+  }
   const env = {
     PATH: process.env["PATH"],
     LANG: process.env["LANG"],
@@ -198,8 +242,14 @@ async function check(directory: string): Promise<void> {
           [string, string]
         >("SELECT attempts, reported, total, input, output FROM studio_memory_usage WHERE provider = ? AND model = ?")
         .get(provider, selected);
-      if (row === null) return { attempts: 0, missing: 0, total: 0 };
-      assert.deepEqual([row.total, row.input, row.output], [row.reported * 15, row.reported * 10, row.reported * 5]);
+      if (row === null) {
+        return { attempts: 0, missing: 0, total: 0 };
+      }
+
+      assert.deepEqual(
+        [row.total, row.input, row.output],
+        [row.reported * 15, row.reported * 10, row.reported * 5],
+      );
       return { attempts: row.attempts, missing: row.attempts - row.reported, total: row.total };
     } finally {
       database.close();
@@ -214,23 +264,36 @@ async function check(directory: string): Promise<void> {
     const { selected, provider, baseline } = usage;
     let expected = baseline;
     let observed = baseline;
-    await waitFor(`${label}: ${phase} token accounting did not settle for ${provider}/${selected}`, () => {
-      const calls = requests.filter((row) => row.case === label && row.direct && row.model === selected);
-      expected = {
-        attempts: baseline.attempts + calls.length,
-        missing: baseline.missing,
-        total: baseline.total + 15 * calls.length,
-      };
-      observed = memoryUsage(selected, provider);
-      return calls.some((row) => row.phase === phase) && isDeepStrictEqual(observed, expected);
-    }).catch((error: unknown) => {
-      throw new Error(`${label}: expected usage ${JSON.stringify(expected)}, observed ${JSON.stringify(observed)}`, {
-        cause: error,
-      });
+    await waitFor(
+      `${label}: ${phase} token accounting did not settle for ${provider}/${selected}`,
+      () => {
+        const calls = requests.filter(
+          (row) => row.case === label && row.direct && row.model === selected,
+        );
+        expected = {
+          attempts: baseline.attempts + calls.length,
+          missing: baseline.missing,
+          total: baseline.total + 15 * calls.length,
+        };
+        observed = memoryUsage(selected, provider);
+        return calls.some((row) => row.phase === phase) && isDeepStrictEqual(observed, expected);
+      },
+    ).catch((error: unknown) => {
+      throw new Error(
+        `${label}: expected usage ${JSON.stringify(expected)}, observed ${JSON.stringify(observed)}`,
+        {
+          cause: error,
+        },
+      );
     });
   }
 
-  async function exercise(label: string, cwd: string, prompts: string[] = [], options: MemoryCase = {}) {
+  async function exercise(
+    label: string,
+    cwd: string,
+    prompts: string[] = [],
+    options: MemoryCase = {},
+  ) {
     const {
       privateMode = false,
       enabled = true,
@@ -254,20 +317,41 @@ async function check(directory: string): Promise<void> {
     const usage =
       reportedUsageModel === undefined
         ? undefined
-        : { selected: reportedUsageModel, provider, baseline: memoryUsage(reportedUsageModel, provider) };
+        : {
+            selected: reportedUsageModel,
+            provider,
+            baseline: memoryUsage(reportedUsageModel, provider),
+          };
     model.select(label);
-    const legacySelection = extractionModel === undefined ? "" : `model = ${JSON.stringify(extractionModel)}\n`;
+    const legacySelection =
+      extractionModel === undefined ? "" : `model = ${JSON.stringify(extractionModel)}\n`;
     let settings = `[personalMemory]\nenabled = ${String(enabled)}\n${legacySelection}`;
     if (extractionAssignment !== undefined) {
-      for (const role of ["lead", "worker", "reviewer", "explorer"])
+      for (const role of ["lead", "worker", "reviewer", "explorer"]) {
         settings += `\n[profile.${role}]\nprovider = "fixture"\nmodel = "tiny"\nreasoning = "off"\n`;
+      }
       settings += "\n[profile.memory]\n";
-      for (const [key, value] of Object.entries(extractionAssignment))
+      for (const [key, value] of Object.entries(extractionAssignment)) {
         settings += `${key} = ${JSON.stringify(value)}\n`;
+      }
     }
+
     await writeFile(config, settings);
-    const args = [studio, "lead", "--", "--mode", "rpc", "--offline", "--no-mcp", "--model", `fixture/${leadModel}`];
-    if (privateMode) args.push("--no-session");
+    const args = [
+      studio,
+      "lead",
+      "--",
+      "--mode",
+      "rpc",
+      "--offline",
+      "--no-mcp",
+      "--model",
+      `fixture/${leadModel}`,
+    ];
+    if (privateMode) {
+      args.push("--no-session");
+    }
+
     let replacement: string | undefined;
     if (replaceMemoryModelDuringStartup !== undefined) {
       assert.ok(extractionAssignment);
@@ -288,6 +372,7 @@ export default function () {
       );
       args.push("--extension", extension);
     }
+
     if (expectedStartupError !== undefined) {
       await assert.rejects(run(studio, args.slice(1), { cwd, env }), (error: unknown) => {
         const failure = processFailure(error);
@@ -297,28 +382,49 @@ export default function () {
         assert.ok(stderr.includes(expectedStartupError), stderr);
         return true;
       });
-      if (replacement !== undefined) assert.equal(await readFile(config, "utf8"), replacement);
+      if (replacement !== undefined) {
+        assert.equal(await readFile(config, "utf8"), replacement);
+      }
+
       return [];
     }
-    const session = new RpcSession(label, args, cwd, taskBound ? { ...env, STUDIO_ATTEMPT: "memory-fixture" } : env);
+
+    const session = new RpcSession(
+      label,
+      args,
+      cwd,
+      taskBound ? { ...env, STUDIO_ATTEMPT: "memory-fixture" } : env,
+    );
     let primary: unknown;
     try {
       session.send({ id: "commands", type: "get_commands" });
-      const reply = await session.until("get_commands did not respond", ({ id }) => id === "commands");
-      const { commands } = z.object({ commands: z.array(z.object({ name: z.string() })) }).parse(reply.data);
+      const reply = await session.until(
+        "get_commands did not respond",
+        ({ id }) => id === "commands",
+      );
+      const { commands } = z
+        .object({ commands: z.array(z.object({ name: z.string() })) })
+        .parse(reply.data);
       const names = new Set(commands.map(({ name }) => name));
       assert.ok(names.has("studio-status"), label);
       assert.equal(names.has("memory"), enabled && !privateMode && !taskBound, label);
-      if (replacement !== undefined) assert.equal(await readFile(config, "utf8"), replacement);
+      if (replacement !== undefined) {
+        assert.equal(await readFile(config, "utf8"), replacement);
+      }
+
       for (const [index, message] of prompts.entries()) {
         if (switchLead !== undefined && index === 3) {
           assert.ok(usage, `${label}: switching lead requires an accounting assertion`);
           await waitForReportedUsage(label, usage, "initial");
           session.send({ id: "switch-lead", type: "set_model", ...switchLead });
-          const switched = await session.until("set_model did not respond", ({ id }) => id === "switch-lead");
+          const switched = await session.until(
+            "set_model did not respond",
+            ({ id }) => id === "switch-lead",
+          );
           assert.equal(switched.success, true, JSON.stringify(switched));
           model.switchLead();
         }
+
         session.send({ id: "prompt", type: "prompt", message });
         await session.until("agent did not settle", ({ type }) => type === "agent_end");
       }
@@ -328,12 +434,20 @@ export default function () {
           try {
             return (await readFile(path, "utf8")).includes(expectedNote);
           } catch (error) {
-            if (processFailure(error).code === "ENOENT") return false;
+            if (processFailure(error).code === "ENOENT") {
+              return false;
+            }
+
             throw error;
           }
         });
-        await waitFor(`${label}: no automatic review notice`, () => session.notices().includes("💾 Memory updated"));
-        assert.ok(!session.notices().some((message) => message.includes(expectedNote)), "RPC notices stay private");
+        await waitFor(`${label}: no automatic review notice`, () =>
+          session.notices().includes("💾 Memory updated"),
+        );
+        assert.ok(
+          !session.notices().some((message) => message.includes(expectedNote)),
+          "RPC notices stay private",
+        );
         session.send({ id: "changes", type: "prompt", message: "/memory changes" });
         const review = await session.until(
           "missing automatic review diff",
@@ -341,7 +455,10 @@ export default function () {
         );
         const diff = flat(review.message ?? "");
         if (label === "capture") {
-          assert.equal(diff, `💾 Memory updated + Memory ${lesson} + User ${personal} is a personal preference`);
+          assert.equal(
+            diff,
+            `💾 Memory updated + Memory ${lesson} + User ${personal} is a personal preference`,
+          );
         } else if (label === "correct") {
           assert.equal(
             diff,
@@ -349,51 +466,76 @@ export default function () {
           );
         }
       }
-      if (usage !== undefined)
+
+      if (usage !== undefined) {
         await waitForReportedUsage(label, usage, switchLead === undefined ? "initial" : "switched");
-      if (expectedUnreported !== undefined)
+      }
+
+      if (expectedUnreported !== undefined) {
         await waitFor(
           `${label}: unreported attempt was not recorded`,
           () => memoryUsage().missing >= expectedUnreported,
         );
+      }
+
       if (inspectMemory === true) {
         session.send({ id: "memory", type: "prompt", message: "/memory" });
         const notice = await session.until(
           "memory notice did not appear",
-          ({ method, message }) => method === "notify" && message?.includes("Background memory usage") === true,
+          ({ method, message }) =>
+            method === "notify" && message?.includes("Background memory usage") === true,
         );
         const { attempts, missing, total } = memoryUsage();
         assert.ok(notice.message?.includes(lesson) === true, notice.message);
         assert.ok(notice.message.includes(`fixture/tiny: ${String(total)} tokens`), notice.message);
         assert.ok(
-          notice.message.includes(`${String(attempts)} requests; ${String(missing)} without token counts`),
+          notice.message.includes(
+            `${String(attempts)} requests; ${String(missing)} without token counts`,
+          ),
           notice.message,
         );
       }
+
       if (expectedWarning !== undefined) {
-        if (!session.notices().some((message) => message.includes(expectedWarning)))
+        if (!session.notices().some((message) => message.includes(expectedWarning))) {
           await session.until(
             `missing expected warning: ${expectedWarning}`,
-            ({ method, message }) => method === "notify" && message?.includes(expectedWarning) === true,
+            ({ method, message }) =>
+              method === "notify" && message?.includes(expectedWarning) === true,
           );
-        assert.deepEqual(session.notices().filter((message) => message.includes(expectedWarning)).length, 1, label);
+        }
+
+        assert.deepEqual(
+          session.notices().filter((message) => message.includes(expectedWarning)).length,
+          1,
+          label,
+        );
       }
+
       if (expectedSelection !== undefined || expectedFailure !== undefined) {
         session.send({ id: "memory-status", type: "prompt", message: "/memory" });
         const { message } = await session.until(
           "memory extraction status did not appear",
-          ({ method, message }) => method === "notify" && message?.includes("Memory extraction:") === true,
+          ({ method, message }) =>
+            method === "notify" && message?.includes("Memory extraction:") === true,
         );
         assert.ok(message !== undefined, label);
-        if (expectedSelection !== undefined) assert.ok(message.includes(expectedSelection), message);
+        if (expectedSelection !== undefined) {
+          assert.ok(message.includes(expectedSelection), message);
+        }
+
         if (expectedFailure !== undefined) {
           assert.ok(message.includes("Last extraction failure:"), message);
           assert.ok(message.includes(expectedFailure), message);
         }
       }
+
       if (expectedSessionTokens !== undefined) {
         session.send({ id: "stats", type: "get_session_stats" });
-        const { data } = await session.until("Session statistics did not respond", ({ id }) => id === "stats");
+        const { data } = await session.until(
+          "Session statistics did not respond",
+          ({ id }) => id === "stats",
+        );
         const { tokens } = z.object({ tokens: z.object({ total: z.number() }) }).parse(data);
         assert.equal(tokens.total, expectedSessionTokens, label);
       }
@@ -403,16 +545,23 @@ export default function () {
     try {
       await session.close();
     } catch (error) {
-      if (primary === undefined) primary = error;
-      else console.error("Could not settle the fixture RPC process", error);
+      if (primary === undefined) {
+        primary = error;
+      } else {
+        console.error("Could not settle the fixture RPC process", error);
+      }
     }
     if (primary !== undefined) {
       const baseline = primary instanceof Error ? primary.message : "Personal memory case failed";
       const observed = requests.filter((entry) => entry.case === label);
-      throw new Error(`${baseline}\n${session.diagnostic()}\nLoopback requests: ${JSON.stringify(observed)}`, {
-        cause: primary,
-      });
+      throw new Error(
+        `${baseline}\n${session.diagnostic()}\nLoopback requests: ${JSON.stringify(observed)}`,
+        {
+          cause: primary,
+        },
+      );
     }
+
     assert.deepEqual(model.failures, [], "Loopback provider rejected a fixture request");
     return session.notices();
   }
@@ -425,7 +574,10 @@ export default function () {
     const sessionDir = join(directory, "usage-sessions");
     await mkdir(sessionDir);
     await writeFile(config, "[personalMemory]\nenabled = true\n");
-    await writeFile(join(memory, "USER.md"), "Use 12-hour time in schedules.\n§\nSend a daily email digest.");
+    await writeFile(
+      join(memory, "USER.md"),
+      "Use 12-hour time in schedules.\n§\nSend a daily email digest.",
+    );
     model.select(sessionUsageCase);
     const seeded = "Saved lead session fixture.";
     const manager = SessionManager.create(first, sessionDir);
@@ -454,13 +606,19 @@ export default function () {
         terminal.screen.rowText(row).includes("Session usage"),
       );
       assert.ok(firstRow !== undefined, "Session usage heading is inside the viewport");
-      await terminal.capture(phase, { firstRow: Math.max(0, firstRow - 1), lastRow: terminal.screen.rows });
+      await terminal.capture(phase, {
+        firstRow: Math.max(0, firstRow - 1),
+        lastRow: terminal.screen.rows,
+      });
     };
     const inspect = async (terminal: PiTerminal, phase: string) => {
       await terminal.contains("↑ 1.2M ↓ 86.4K");
       await terminal.send("/session\r");
       await terminal.wait(
-        () => /Session usage.+Total tokens Input Output 1\.3M 1\.2M 86\.4K Activity/u.test(flat(terminal.text())),
+        () =>
+          /Session usage.+Total tokens Input Output 1\.3M 1\.2M 86\.4K Activity/u.test(
+            flat(terminal.text()),
+          ),
         "Native /session did not show abbreviated extraction totals",
       );
       await terminal.wait(
@@ -475,16 +633,25 @@ export default function () {
     const initial = new PiTerminal(terminalOptions);
     try {
       await initial.contains(seeded);
-      for (const [index, prompt] of ["One quick check.", "A second check.", "A third check."].entries()) {
+      for (const [index, prompt] of [
+        "One quick check.",
+        "A second check.",
+        "A third check.",
+      ].entries()) {
         await initial.send(`${prompt}\r`);
-        if (index < 2) await initial.contains(`↑ ${String((index + 1) * 10)} ↓ ${String((index + 1) * 5)}`);
+        if (index < 2) {
+          await initial.contains(`↑ ${String((index + 1) * 10)} ↓ ${String((index + 1) * 5)}`);
+        }
       }
       await initial.contains("💾 Memory updated");
       const review = flat(initial.text()).split("💾 Memory updated").at(-1) ?? "";
       assert.ok(review.includes("~ User Use 12-hour → 24-hour time in schedules."), review);
       assert.equal(review.split("time in schedules.").length, 2, review);
       assert.ok(review.includes("- User Send a daily email digest."), review);
-      assert.ok(review.includes("+ Memory Confirm delivery times in the recipient's time zone."), review);
+      assert.ok(
+        review.includes("+ Memory Confirm delivery times in the recipient's time zone."),
+        review,
+      );
       assert.ok(!review.includes(lesson) && !review.includes("No such note"), review);
       const start = Array.from({ length: initial.screen.rows }, (_, row) => row).find(
         (row) => initial.screen.rowText(row).trim() === "💾 Memory updated",
@@ -514,9 +681,15 @@ export default function () {
     const recorded = SessionManager.open(session)
       .getEntries()
       .flatMap((entry) =>
-        entry.type === "usage" && entry.kind === "memory_extraction" ? [entry.usage.totalTokens] : [],
+        entry.type === "usage" && entry.kind === "memory_extraction"
+          ? [entry.usage.totalTokens]
+          : [],
       );
-    assert.deepEqual(recorded, [1_320_952], "The session retained one exact, unrounded extraction count");
+    assert.deepEqual(
+      recorded,
+      [1_320_952],
+      "The session retained one exact, unrounded extraction count",
+    );
   }
 
   try {
@@ -535,7 +708,9 @@ export default function () {
       llmModelOverride: "other/tiny",
       llmFallbackModels: ["other/tiny"],
     });
-    await exercise("disabled", first, ["A normal prompt with memory disabled."], { enabled: false });
+    await exercise("disabled", first, ["A normal prompt with memory disabled."], {
+      enabled: false,
+    });
     await exercise("task-bound", first, ["A normal numbered task prompt."], { taskBound: true });
     await exercise(
       "capture",
@@ -607,10 +782,20 @@ export default function () {
     });
 
     const transient = ["One quick check.", "Next only for this task.", "Last check today."];
-    await exercise("terra", first, transient, { extractionModel: terra, reportedUsageModel: terra });
+    await exercise("terra", first, transient, {
+      extractionModel: terra,
+      reportedUsageModel: terra,
+    });
     const terraCalls = requests.filter((row) => row.case === "terra" && row.direct);
-    assert.ok(terraCalls.length > 0 && terraCalls.every(({ model, effort }) => model === terra && effort === "low"));
-    assert.deepEqual(memoryUsage(terra), { attempts: terraCalls.length, missing: 0, total: 15 * terraCalls.length });
+    assert.ok(
+      terraCalls.length > 0 &&
+        terraCalls.every(({ model, effort }) => model === terra && effort === "low"),
+    );
+    assert.deepEqual(memoryUsage(terra), {
+      attempts: terraCalls.length,
+      missing: 0,
+      total: 15 * terraCalls.length,
+    });
     await exercise("inherited-reasoning", first, transient, {
       leadModel: inherited,
       reportedUsageModel: inherited,
@@ -618,10 +803,14 @@ export default function () {
     const inheritedCalls = requests.filter((row) => row.case === "inherited-reasoning");
     assert.ok(inheritedCalls.some(({ direct }) => direct));
     assert.ok(
-      inheritedCalls.every(({ model, effort, direct }) => model === inherited && effort === (direct ? "low" : "high")),
+      inheritedCalls.every(
+        ({ model, effort, direct }) => model === inherited && effort === (direct ? "low" : "high"),
+      ),
     );
     assert.deepEqual(memoryUsage(inherited), { attempts: 1, missing: 0, total: 15 });
-    assert.ok(requests.filter(({ model }) => model === "tiny").every(({ effort }) => effort === undefined));
+    assert.ok(
+      requests.filter(({ model }) => model === "tiny").every(({ effort }) => effort === undefined),
+    );
     const failureNotices = await exercise("direct-failure", first, transient, {
       expectedWarning: "Memory auto-review failed. Direct:",
       expectedSelection: "fixture/tiny · reasoning off (lead model)",
@@ -631,12 +820,15 @@ export default function () {
     assert.ok(
       failureNotices.some(
         (message) =>
-          message.includes("Fixture memory request rejected") && message.includes("Subprocess fallback is disabled"),
+          message.includes("Fixture memory request rejected") &&
+          message.includes("Subprocess fallback is disabled"),
       ),
       failureNotices.join("\n"),
     );
     assert.ok(
-      !failureNotices.some((message) => message.includes("both transports") || message.includes("llmModelOverride")),
+      !failureNotices.some(
+        (message) => message.includes("both transports") || message.includes("llmModelOverride"),
+      ),
     );
     for (const selection of ["other-only", "other-endpoint", "tiny"]) {
       const label = `unavailable-${selection}`;
@@ -646,7 +838,11 @@ export default function () {
       });
       assert.ok(!requests.some((row) => row.case === label && row.direct), label);
     }
-    const assignment = { provider: "memory-fixture", model: assigned, reasoning: "medium" } as const;
+    const assignment = {
+      provider: "memory-fixture",
+      model: assigned,
+      reasoning: "medium",
+    } as const;
     await exercise("assigned", first, [...transient, ...transient], {
       extractionModel: "missing-legacy-model",
       extractionAssignment: assignment,
@@ -655,12 +851,16 @@ export default function () {
       expectedSelection: `memory-fixture/${assigned} · reasoning medium (profile.memory)`,
     });
     const assignedCalls = requests.filter((row) => row.case === "assigned" && row.direct);
-    assert.deepEqual(new Set(assignedCalls.map(({ phase }) => phase)), new Set(["initial", "switched"]));
-    for (const { model, effort, path, authorization } of assignedCalls)
+    assert.deepEqual(
+      new Set(assignedCalls.map(({ phase }) => phase)),
+      new Set(["initial", "switched"]),
+    );
+    for (const { model, effort, path, authorization } of assignedCalls) {
       assert.deepEqual(
         [model, effort, path, authorization],
         [assigned, "medium", "/memory/v1/responses", "Bearer memory-key"],
       );
+    }
     assert.deepEqual(memoryUsage(assigned, "memory-fixture"), {
       attempts: assignedCalls.length,
       missing: 0,
@@ -710,9 +910,12 @@ export default function () {
       expectedSelection: `memory-fixture/${assigned} · reasoning medium (profile.memory)`,
     });
     assert.ok(
-      (await run(studio, ["lead", "--", "--list-models", assigned, "--offline"], { cwd: first, env })).includes(
-        assigned,
-      ),
+      (
+        await run(studio, ["lead", "--", "--list-models", assigned, "--offline"], {
+          cwd: first,
+          env,
+        })
+      ).includes(assigned),
       "Model listing must work with an invalid Studio memory assignment",
     );
 
@@ -760,7 +963,11 @@ export default function () {
     assert.ok(
       requests
         .filter((row) => row.case !== "assigned")
-        .every((row) => row.path === (row.case === "inherited-reasoning" ? "/v1/responses" : "/v1/chat/completions")),
+        .every(
+          (row) =>
+            row.path ===
+            (row.case === "inherited-reasoning" ? "/v1/responses" : "/v1/chat/completions"),
+        ),
     );
     assert.ok(toolResult("other-project", `${personal} is a personal preference`));
     assert.ok(toolResult("other-project", `No memories found matching "${project}"`));
@@ -768,12 +975,20 @@ export default function () {
     assert.ok(toolResult("related-situation", lesson));
     assert.ok(
       requests.some(
-        (row) => row.case === "project-correction" && row.direct && row.payloadTokens.includes(projectCorrection),
+        (row) =>
+          row.case === "project-correction" &&
+          row.direct &&
+          row.payloadTokens.includes(projectCorrection),
       ),
     );
-    assert.ok(requests.filter(({ direct }) => direct).every(({ sharedGuidance }) => sharedGuidance));
     assert.ok(
-      !requests.some(({ redirectsProjectFacts, invitesProjectNotes }) => redirectsProjectFacts || invitesProjectNotes),
+      requests.filter(({ direct }) => direct).every(({ sharedGuidance }) => sharedGuidance),
+    );
+    assert.ok(
+      !requests.some(
+        ({ redirectsProjectFacts, invitesProjectNotes }) =>
+          redirectsProjectFacts || invitesProjectNotes,
+      ),
     );
     for (const label of ["disabled", "private", "task-bound"]) {
       const relevant = requests.filter((row) => row.case === label);
@@ -783,7 +998,9 @@ export default function () {
             ({ direct, memoryPolicy, availableTools }) =>
               direct ||
               memoryPolicy ||
-              availableTools.some((name) => name.startsWith("memory_") || name === "session_search"),
+              availableTools.some(
+                (name) => name.startsWith("memory_") || name === "session_search",
+              ),
           ),
         label,
       );
@@ -796,15 +1013,18 @@ export default function () {
     assert.equal((await stat(memory)).mode & 0o777, 0o700);
     const database = new Database(join(memory, "sessions.db"), { readonly: true });
     try {
-      assert.deepEqual(database.query('SELECT count(*) AS "count" FROM sessions').get(), { count: 0 });
+      assert.deepEqual(database.query('SELECT count(*) AS "count" FROM sessions').get(), {
+        count: 0,
+      });
       assert.deepEqual(database.query("SELECT target, project, content FROM memories").all(), [
         { target: "memory", project: null, content: lesson },
       ]);
     } finally {
       database.close();
     }
-    for (const entry of (await readdir(memory)).filter((name) => name.endsWith(".md")))
+    for (const entry of (await readdir(memory)).filter((name) => name.endsWith(".md"))) {
       assert.ok(!(await Bun.file(join(memory, entry)).text()).includes(projectCorrection), entry);
+    }
     await checkSessionTotals();
     const lateAgent = join(directory, "late-agent");
     const lateConfig = join(directory, "late-studio.toml");

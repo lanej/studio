@@ -43,7 +43,12 @@ await test("parallel tool output stays with its call and only safe, bounded text
   agent.attempt.session = randomUUID();
   assert.equal(agent.state, "running");
   const start = (id: string) => {
-    agent.observe({ type: "tool_execution_start", toolCallId: id, toolName: "read", args: { path: id + ".ts" } });
+    agent.observe({
+      type: "tool_execution_start",
+      toolCallId: id,
+      toolName: "read",
+      args: { path: id + ".ts" },
+    });
   };
   const finish = (id: string, text: string) => {
     agent.observe({
@@ -91,7 +96,9 @@ await test("parallel tool output stays with its call and only safe, bounded text
       },
     },
   });
-  assert.deepEqual(agent.entries.at(-1)?.assistant?.content, [{ type: "text", text: "**Check** the timeout." }]);
+  assert.deepEqual(agent.entries.at(-1)?.assistant?.content, [
+    { type: "text", text: "**Check** the timeout." },
+  ]);
   for (let i = 0; i < 50; i++) {
     start("more");
     finish("more", "line\n".repeat(100));
@@ -122,13 +129,17 @@ await test("specialist names survive lookup, collisions and legacy receipts", ()
   assert.equal(attempt.name, "reviewer");
   const second = chooseName([attempt], AgentRole.Reviewer);
   assert.equal(second, "reviewer_2");
-  assert.equal(chooseName([attempt, { ...attempt, name: "REVIEWER_2" }], AgentRole.Reviewer), "reviewer_3");
+  assert.equal(
+    chooseName([attempt, { ...attempt, name: "REVIEWER_2" }], AgentRole.Reviewer),
+    "reviewer_3",
+  );
   assert.equal(chooseName([attempt], AgentRole.Explorer), "explorer");
   assert.equal(chooseName([attempt], AgentRole.Reviewer, "retry_analyst"), "retry_analyst");
   assert.equal(chooseName([attempt], AgentRole.Explorer, "My-Agent"), "My-Agent");
   assert.throws(() => chooseName([attempt], AgentRole.Explorer, "REVIEWER"), /resume_agent/u);
-  for (const invalid of ["stop", "Stop", "bad name", "123", "x".repeat(33)])
+  for (const invalid of ["stop", "Stop", "bad name", "123", "x".repeat(33)]) {
     assert.throws(() => chooseName([], AgentRole.Reviewer, invalid));
+  }
   assert.ok(matchesSpecialist({ ...attempt, name: "Atlas" }, "aTlAs"));
   assert.ok(matchesSpecialist(attempt, attempt.id.slice(0, 4)));
   assert.ok(!matchesSpecialist(attempt, attempt.id.slice(0, 3)));
@@ -137,11 +148,23 @@ await test("specialist names survive lookup, collisions and legacy receipts", ()
   const ctx = { sessionManager: parent, cwd: attempt.repository };
   assert.ok(!belongsToLead(attempt, ctx));
   attempt.parent = parent.getSessionId();
-  attempt.origin = parent.appendMessage({ role: "user", content: "Review the queue", timestamp: Date.now() });
+  attempt.origin = parent.appendMessage({
+    role: "user",
+    content: "Review the queue",
+    timestamp: Date.now(),
+  });
   assert.ok(belongsToLead(attempt, ctx));
   assert.ok(!belongsToLead(attempt, { ...ctx, cwd: "/another" }));
-  const running = new DelegateActivity({ ...attempt, state: State.Allocating }, "Review the timeout");
-  const secondRecord = { ...attempt, id: randomUUID(), name: "timeout_analyst", assignment: "Investigate caller" };
+  const running = new DelegateActivity(
+    { ...attempt, state: State.Allocating },
+    "Review the timeout",
+  );
+  const secondRecord = {
+    ...attempt,
+    id: randomUUID(),
+    name: "timeout_analyst",
+    assignment: "Investigate caller",
+  };
   const records = [
     attempt,
     secondRecord,

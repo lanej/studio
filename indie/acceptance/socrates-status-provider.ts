@@ -19,11 +19,14 @@ export const reviewSentence =
 export const linkedSentence =
   "The handoff check can start once the lead sidebar is complete and its linked dependency has closed.";
 export const breakdownPrompt = "Draft the four tasks while we settle the remaining questions.";
-export const resolvePrompt = "Check that revising R1 updates the affected evidence. Keep all four beads local.";
+export const resolvePrompt =
+  "Check that revising R1 updates the affected evidence. Keep all four beads local.";
 export const reviewReady =
   "The specification is ready to freeze. Review the four beads and their dependencies before handoff.";
-export const ownershipPrompt = "Let's settle who owns assessment freshness when an operator edits a requirement.";
-export const ownershipQuestion = "Which component owns assessment freshness after a requirement changes?";
+export const ownershipPrompt =
+  "Let's settle who owns assessment freshness when an operator edits a requirement.";
+export const ownershipQuestion =
+  "Which component owns assessment freshness after a requirement changes?";
 export const ownershipAnswer = "The discovery store";
 export const ownershipCriterion =
   "After a requirement changes, reopening the sidebar shows the revised evidence recorded by the discovery store.";
@@ -82,12 +85,14 @@ const csvPlan = {
 };
 
 type Seed = Awaited<ReturnType<typeof seedSocrates>>;
+
 function gate() {
   let release = () => {};
   let reached = false;
   const waiting = new Promise<void>((resolve) => {
     release = resolve;
   });
+
   return {
     get reached() {
       return reached;
@@ -105,7 +110,9 @@ function gate() {
           }),
         ]);
       } finally {
-        if (timer !== undefined) clearTimeout(timer);
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
       }
     },
     release,
@@ -116,19 +123,35 @@ type Delta =
   | { role: string; content: string }
   | {
       role: string;
-      tool_calls: { index: number; id: string; type: string; function: { name: string; arguments: string } }[];
+      tool_calls: {
+        index: number;
+        id: string;
+        type: string;
+        function: { name: string; arguments: string };
+      }[];
     };
+
 const reply = (content: string): Delta => ({ role: "assistant", content });
 
-function candidate(request: Completion, id: string, name: string, draft: object, creating = false): Delta {
+function candidate(
+  request: Completion,
+  id: string,
+  name: string,
+  draft: object,
+  creating = false,
+): Delta {
   const reading = documentReadResult(request.messages);
-  if (reading === undefined) return tool(READ_TOOL, {}, `read-${id}`);
+  if (reading === undefined) {
+    return tool(READ_TOOL, {}, `read-${id}`);
+  }
+
   const kind = name === draftTool ? "specification" : "plan";
   const revision = documentRevision(reading, kind);
   if (creating) {
     assert.equal(revision, undefined, `The new ${kind} document already exists`);
     return tool(name, draft, id);
   }
+
   assert(revision !== undefined, `The seeded ${kind} document disappeared`);
   return tool(name, { ...draft, expectedRevision: revision }, id);
 }
@@ -145,23 +168,39 @@ export function socratesProvider(beadsProject: string, guidance: string) {
   const csvDiagramPainted = gate();
   const csvRecap = gate();
 
-  async function csvTurn(request: Completion, last: CompletionMessage, draft: Seed["readyDraft"]): Promise<Delta> {
+  async function csvTurn(
+    request: Completion,
+    last: CompletionMessage,
+    draft: Seed["readyDraft"],
+  ): Promise<Delta> {
     const text = messageText(last);
     const call = last.tool_call_id;
     const automatic = text.startsWith(automaticContinue);
     if ((last.role === "user" && !automatic) || call === "csv-question") {
-      if (text.startsWith("The operator froze")) return reply(csvFinished);
+      if (text.startsWith("The operator froze")) {
+        return reply(csvFinished);
+      }
+
       assert(
         !text.startsWith("Resume Morris discovery") || text.includes("recorded operator answer"),
         "The saved CSV question must reopen before the model resumes",
       );
-      if (call === "csv-question" && text.startsWith("Question remains open"))
+      if (call === "csv-question" && text.startsWith("Question remains open")) {
         return reply("The CSV question is still open.");
+      }
+
       const pending = text === csvBrief;
       const resumed = text.includes("Resume Morris discovery using the recorded operator answer.");
-      if (resumed) assert(request.messages.map(messageText).join("\n").includes(`Operator answer · ${csvOwner}`));
-      else if (call === "csv-question") assert.equal(text, `Operator answer for D1: ${csvOwner}`);
-      else assert([csvBrief, csvComplete].includes(text), text);
+      if (resumed) {
+        assert(
+          request.messages.map(messageText).join("\n").includes(`Operator answer · ${csvOwner}`),
+        );
+      } else if (call === "csv-question") {
+        assert.equal(text, `Operator answer for D1: ${csvOwner}`);
+      } else {
+        assert([csvBrief, csvComplete].includes(text), text);
+      }
+
       const decisions = [
         {
           id: "D1",
@@ -181,28 +220,35 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         },
       ];
       const assessments = draft.coverage.assessments.map(({ propertyId }) => {
-        if (pending && propertyId === "scope")
+        if (pending && propertyId === "scope") {
           return {
             propertyId,
             status: "open",
             nextAction: csvAction,
             reason: "Choose where the entrypoints share validation.",
           };
-        if (pending && propertyId === "risk")
+        }
+
+        if (pending && propertyId === "risk") {
           return {
             propertyId,
             status: "partial",
             nextAction: csvAction,
             reason: "Separate validators could disagree on row errors.",
           };
-        if (pending && ["verification", "harmony"].includes(propertyId))
+        }
+
+        if (pending && ["verification", "harmony"].includes(propertyId)) {
           return { propertyId, status: "partial", reason: "Check identical row errors." };
+        }
+
         return {
           propertyId,
           status: "satisfied",
           reason: "The brief and `R1` define **read-only preview** and guarded apply.",
         };
       });
+
       return candidate(
         request,
         pending ? "csv-open" : "csv-settle",
@@ -213,7 +259,8 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           requirements: [
             {
               id: "R1",
-              outcome: "The import MUST preview changes without writing and MUST apply only the reviewed CSV.",
+              outcome:
+                "The import MUST preview changes without writing and MUST apply only the reviewed CSV.",
               acceptance: pending ? "Preview writes zero rows." : csvAcceptance,
             },
           ],
@@ -225,12 +272,15 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         pending || text === csvComplete,
       );
     }
+
     if (call === "csv-open") {
       assert(text.includes("Draft saved"), text);
       return reply("The validation ownership decision needs input.");
     }
+
     if (automatic) {
       assert(text.includes(csvQuestion), text);
+
       return tool(
         "show_diagram",
         {
@@ -243,14 +293,20 @@ export function socratesProvider(beadsProject: string, guidance: string) {
             { id: "apply", kind: "container", label: "Apply", detail: "Updates inventory" },
             { id: "validate", kind: "container", label: csvOwner, detail: "Checks CSV rows" },
           ],
-          edges: ["preview", "apply"].map((from) => ({ from, to: "validate", label: "Gets row diagnostics" })),
+          edges: ["preview", "apply"].map((from) => ({
+            from,
+            to: "validate",
+            label: "Gets row diagnostics",
+          })),
         },
         "csv-diagram",
       );
     }
+
     if (call === "csv-diagram") {
       assert.equal(text, "Diagram shown.");
       await csvDiagramPainted.wait();
+
       return tool(
         "ask_user_question",
         {
@@ -280,7 +336,10 @@ export function socratesProvider(beadsProject: string, guidance: string) {
                 "**Give each path its own policy.**\n\n- **Preview** reports problems without writing warehouse records.\n- **Apply** enforces the stricter rules needed for an inventory update.\n\nKeep independent fixtures for rule changes. Review both before rollout.",
               tradeoffs: {
                 benefits: [
-                  { text: "Preview and Apply can change their rules independently as each path evolves.", weight: 1 },
+                  {
+                    text: "Preview and Apply can change their rules independently as each path evolves.",
+                    weight: 1,
+                  },
                 ],
                 costs: [{ text: "Rules may drift.", weight: 3 }],
               },
@@ -290,28 +349,43 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         "csv-question",
       );
     }
+
     const completeBrief = request.messages.some((message) => messageText(message) === csvComplete);
     if (call === "csv-settle") {
       assert(text.includes("Properties satisfied"), text);
-      if (!completeBrief) await csvRecap.wait();
+      if (!completeBrief) {
+        await csvRecap.wait();
+      }
+
       return candidate(
         request,
         "csv-plan",
         planTool,
         {
           ...csvPlan,
-          tasks: csvPlan.tasks.map((task) => ({ ...task, assignment: { capability: "standard", reasoning: "off" } })),
+          tasks: csvPlan.tasks.map((task) => ({
+            ...task,
+            assignment: { capability: "standard", reasoning: "off" },
+          })),
         },
         true,
       );
     }
+
     if (call === "csv-plan") {
       assert(text.includes("Draft saved"), text);
       return candidate(request, "csv-assess-plan", draftTool, { coverage: { assessments: [] } });
     }
-    assert(call === "csv-assess-plan" && text.includes("Properties satisfied"), JSON.stringify(last));
+
+    assert(
+      call === "csv-assess-plan" && text.includes("Properties satisfied"),
+      JSON.stringify(last),
+    );
+
     return reply(
-      completeBrief ? "The complete brief produced a four-task CSV plan." : "The CSV import draft is ready for review.",
+      completeBrief
+        ? "The complete brief produced a four-task CSV plan."
+        : "The CSV import draft is ready for review.",
     );
   }
 
@@ -325,8 +399,9 @@ export function socratesProvider(beadsProject: string, guidance: string) {
     const text = messageText(last);
     if (last.role === "user" || call === "ask-owner") {
       const resolved = call === "ask-owner";
-      if (resolved) assert.equal(text, `Operator answer for D1: ${ownershipAnswer}`);
-      else {
+      if (resolved) {
+        assert.equal(text, `Operator answer for D1: ${ownershipAnswer}`);
+      } else {
         const host = system.split("# Pi host adapter")[1];
         assert(
           host !== undefined &&
@@ -336,6 +411,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           host,
         );
       }
+
       const decision = {
         ...draft.decisions[0],
         decision: "Choose the owner of assessment freshness",
@@ -355,10 +431,12 @@ export function socratesProvider(beadsProject: string, guidance: string) {
             {
               propertyId: "verification",
               status: "partial",
-              reason: "R1 specifies the discovery store as the source. Exercise reopening the sidebar.",
+              reason:
+                "R1 specifies the discovery store as the source. Exercise reopening the sidebar.",
             },
           ]
         : draft.coverage.assessments.map((item) => (item.propertyId === "scope" ? scope : item));
+
       return candidate(
         request,
         resolved ? "record-owner" : "draft-ownership",
@@ -372,7 +450,9 @@ export function socratesProvider(beadsProject: string, guidance: string) {
               id: "R1",
               outcome:
                 "After a requirement changes, the sidebar and inspector MUST report the same assessment freshness state.",
-              acceptance: resolved ? ownershipCriterion : "Reopen the sidebar after a requirement changes.",
+              acceptance: resolved
+                ? ownershipCriterion
+                : "Reopen the sidebar after a requirement changes.",
             },
           ],
           coverage: { ...draft.coverage, focus: resolved ? "verification" : "scope", assessments },
@@ -380,8 +460,10 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         !resolved,
       );
     }
+
     if (call === "draft-ownership") {
       assert(text.includes("Draft saved"), text);
+
       return tool(
         "show_diagram",
         {
@@ -389,10 +471,30 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           systemId: "studio",
           view: "container",
           nodes: [
-            { id: "studio", kind: "system", label: "Studio", detail: "Develops a specification with the operator." },
-            { id: "lead", kind: "container", label: "Lead console", detail: "Captures requirement edits." },
-            { id: "store", kind: "container", label: "Discovery store", detail: "Persists the current draft." },
-            { id: "sidebar", kind: "container", label: "Status sidebar", detail: "Displays the current assessments." },
+            {
+              id: "studio",
+              kind: "system",
+              label: "Studio",
+              detail: "Develops a specification with the operator.",
+            },
+            {
+              id: "lead",
+              kind: "container",
+              label: "Lead console",
+              detail: "Captures requirement edits.",
+            },
+            {
+              id: "store",
+              kind: "container",
+              label: "Discovery store",
+              detail: "Persists the current draft.",
+            },
+            {
+              id: "sidebar",
+              kind: "container",
+              label: "Status sidebar",
+              detail: "Displays the current assessments.",
+            },
           ],
           edges: [
             { from: "lead", to: "store", label: "Saves revisions" },
@@ -402,9 +504,11 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         "ownership-diagram",
       );
     }
+
     if (call === "ownership-diagram") {
       assert.equal(text, "Diagram shown.");
       await ownershipDiagram.wait();
+
       return tool(
         "ask_user_question",
         {
@@ -418,6 +522,7 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         "ask-owner",
       );
     }
+
     assert(call === "record-owner" && text.includes("Draft saved"), text);
     return reply("The ownership decision is recorded.");
   }
@@ -435,7 +540,9 @@ export function socratesProvider(beadsProject: string, guidance: string) {
     assert(last !== undefined);
     const text = messageText(last);
     const call = last.tool_call_id;
-    const csv = ["guided", "complete"].some((kind) => system.includes(`Selected discovery · CSV ${kind}`));
+    const csv = ["guided", "complete"].some((kind) =>
+      system.includes(`Selected discovery · CSV ${kind}`),
+    );
     if (
       csv &&
       (call?.startsWith("csv-") === true ||
@@ -447,15 +554,29 @@ export function socratesProvider(beadsProject: string, guidance: string) {
     ) {
       return csvTurn(request, last, seed.readyDraft);
     }
-    if (text.startsWith(automaticContinue)) return reply("Checked the saved discovery for remaining gaps.");
-    if (prompt.includes(ownershipPrompt)) return ownershipTurn(request, last, system, seed.inProgress);
+
+    if (text.startsWith(automaticContinue)) {
+      return reply("Checked the saved discovery for remaining gaps.");
+    }
+
+    if (prompt.includes(ownershipPrompt)) {
+      return ownershipTurn(request, last, system, seed.inProgress);
+    }
+
     if (prompt.includes("Explain which properties remain open")) {
       if (last.role === "user") {
         await reassessment.wait();
-        return candidate(request, "review-open-properties", draftTool, { coverage: { domains: [], assessments: [] } });
+
+        return candidate(request, "review-open-properties", draftTool, {
+          coverage: { domains: [], assessments: [] },
+        });
       }
-      if (call === "review-open-properties") assert(text.includes("Draft saved"), text);
+
+      if (call === "review-open-properties") {
+        assert(text.includes("Draft saved"), text);
+      }
     }
+
     const graph = seed.graphDraft;
     const proposeGraph = (creating: boolean) =>
       candidate(
@@ -472,17 +593,26 @@ export function socratesProvider(beadsProject: string, guidance: string) {
         creating,
       );
     if (prompt.includes(breakdownPrompt)) {
-      if (last.role === "user") return proposeGraph(true);
+      if (last.role === "user") {
+        return proposeGraph(true);
+      }
+
       if (call === "confirm-graph") {
         assert(text.includes("Reassess the affected properties in Morris"), text);
-        return candidate(request, "assess-draft-graph", draftTool, { coverage: { domains: [], assessments: [] } });
+
+        return candidate(request, "assess-draft-graph", draftTool, {
+          coverage: { domains: [], assessments: [] },
+        });
       }
+
       assert(call === "assess-draft-graph" && text.includes("Draft saved"), text);
       return reply("The draft breakdown is ready.");
     }
+
     if (prompt.includes(resolvePrompt)) {
       if (last.role === "user") {
         const draft = seed.readyDraft;
+
         return candidate(request, "close-properties", draftTool, {
           ...draft,
           coverage: {
@@ -493,12 +623,15 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           },
         });
       }
+
       if (call === "close-properties") {
         assert(text.includes("Properties satisfied"), text);
         return proposeGraph(false);
       }
+
       if (call === "confirm-graph") {
         assert(text.includes("Reassess the affected properties in Morris"), text);
+
         return candidate(request, "assess-final-graph", draftTool, {
           coverage: {
             domains: [],
@@ -512,11 +645,13 @@ export function socratesProvider(beadsProject: string, guidance: string) {
           },
         });
       }
+
       if (call === "assess-final-graph") {
         assert(text.includes("Properties satisfied"), text);
         return reply(reviewReady);
       }
     }
+
     if (prompt.includes("recorded operator answer")) {
       assert(
         system.includes("Harmony") && system.includes(guidance),
@@ -525,15 +660,23 @@ export function socratesProvider(beadsProject: string, guidance: string) {
       await answer.wait();
       return reply("The answer is recorded. The draft is unchanged.");
     }
-    if (prompt.includes(workerPrompt)) return reply(workerReply);
-    if (prompt.includes("progress of the linked work"))
+
+    if (prompt.includes(workerPrompt)) {
+      return reply(workerReply);
+    }
+
+    if (prompt.includes("progress of the linked work")) {
       return reply(
         `The remaining blocker is handoff verification.\n\nThe evidence for R1 is recorded. Work on the lead sidebar is underway.\n\n${linkedSentence}\n\nThe blocked bead can run after the sidebar produces its accepted result.`,
       );
-    if (prompt.includes("Resume Morris discovery"))
+    }
+
+    if (prompt.includes("Resume Morris discovery")) {
       return reply(
         `The proposal preserves the evidence used to assess each specification revision.\n\n${resumeSentence}\n\nHow should we verify which assessments change when the operator revises a requirement?`,
       );
+    }
+
     return reply(
       `Verification is partial. We can save a question and resume it. We still need to exercise a change to the underlying requirement.\n\n${reviewSentence}\n\nHarmony depends on the same check. After the revision, the sidebar and inspector should flag the same property.\n\nShould the native test change R1 and check both views?`,
     );
@@ -554,28 +697,47 @@ export function socratesProvider(beadsProject: string, guidance: string) {
       Object.assign(linked, records.beads);
     },
     releaseAll() {
-      for (const item of [answer, reassessment, ownershipDiagram, csvDiagramPainted, csvRecap]) item.release();
+      for (const item of [answer, reassessment, ownershipDiagram, csvDiagramPainted, csvRecap]) {
+        item.release();
+      }
     },
     async fetch(http: Request): Promise<Response> {
       const url = new URL(http.url);
       if (http.method === "GET") {
         reads.push(url.pathname + url.search);
-        if (http.headers.get("Bd-Project-Id") !== beadsProject) return new Response(null, { status: 403 });
-        if (url.pathname === "/v0/beads/context")
+        if (http.headers.get("Bd-Project-Id") !== beadsProject) {
+          return new Response(null, { status: 403 });
+        }
+
+        if (url.pathname === "/v0/beads/context") {
           return Response.json({
             project_id: beadsProject,
             backend: "dolt",
             dolt_mode: "server",
             capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
           });
-        if (url.pathname === "/v0/beads/issues")
+        }
+
+        if (url.pathname === "/v0/beads/issues") {
           return Response.json({ items: Object.values(linked), has_more: false });
-        if (url.pathname === "/v0/beads/dependencies") return Response.json({ items: [], missing: [] });
+        }
+
+        if (url.pathname === "/v0/beads/dependencies") {
+          return Response.json({ items: [], missing: [] });
+        }
+
         const id = url.pathname.split("/").at(-1);
-        if (id !== undefined && url.pathname.startsWith("/v0/beads/issues/") && linked[id] !== undefined)
+        if (
+          id !== undefined &&
+          url.pathname.startsWith("/v0/beads/issues/") &&
+          linked[id] !== undefined
+        ) {
           return Response.json(linked[id]);
+        }
+
         return new Response(null, { status: 404 });
       }
+
       try {
         assert.equal(url.pathname, "/v1/chat/completions");
         const request = completionSchema.parse(await http.json());

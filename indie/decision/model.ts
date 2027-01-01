@@ -38,11 +38,18 @@ type DecisionOptions = {
   readonly recommendation?: { readonly option: string } | undefined;
 };
 
-export function checkDecisionOptions({ options, recommendation }: DecisionOptions, ctx: z.RefinementCtx): void {
+export function checkDecisionOptions(
+  { options, recommendation }: DecisionOptions,
+  ctx: z.RefinementCtx,
+): void {
   const labels = options.map(({ label }) => label);
   if (labels.length === 1 || new Set(labels).size !== labels.length) {
-    ctx.addIssue({ code: "custom", message: "Use zero options for text or two to four distinct choices" });
+    ctx.addIssue({
+      code: "custom",
+      message: "Use zero options for text or two to four distinct choices",
+    });
   }
+
   if (recommendation !== undefined && !labels.includes(recommendation.option)) {
     ctx.addIssue({
       code: "custom",
@@ -55,4 +62,5 @@ export function checkDecisionOptions({ options, recommendation }: DecisionOption
 export const decisionPrompt = z
   .strictObject({ ...decisionFields, options: z.array(optionSchema).max(4) })
   .superRefine(checkDecisionOptions);
+
 export type DecisionPrompt = z.infer<typeof decisionPrompt>;
