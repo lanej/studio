@@ -10,9 +10,14 @@ export function migrateSubmissions(db: DatabaseSync): void {
     version === 12 ||
     version === 11 ||
     version === 10
-  )
+  ) {
     return;
-  if (version !== 8) throw new Error("Unsupported submission database version");
+  }
+
+  if (version !== 8) {
+    throw new Error("Unsupported submission database version");
+  }
+
   db.exec(`BEGIN IMMEDIATE;
     CREATE TABLE IF NOT EXISTS repository_policies (
       repository TEXT NOT NULL, version INTEGER NOT NULL CHECK(version>0), source_digest TEXT NOT NULL,
@@ -43,7 +48,12 @@ export function migrateSubmissions(db: DatabaseSync): void {
 }
 
 export function nextInboxSequence(db: DatabaseSync): number {
-  const row = db.prepare("UPDATE inbox_sequence SET value=value+1 WHERE id=1 RETURNING value").get();
-  if (typeof row?.["value"] !== "number") throw new Error("Inbox sequence unavailable");
+  const row = db
+    .prepare("UPDATE inbox_sequence SET value=value+1 WHERE id=1 RETURNING value")
+    .get();
+  if (typeof row?.["value"] !== "number") {
+    throw new Error("Inbox sequence unavailable");
+  }
+
   return row["value"];
 }

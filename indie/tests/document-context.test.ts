@@ -13,6 +13,7 @@ import { DocumentKind, DocumentOwnerKind, type DocumentSnapshot } from "../plann
 import { draftSchema } from "../planning/plan.ts";
 
 type Message = ContextEvent["messages"][number];
+
 const ref = {
   ownerKind: DocumentOwnerKind.Discovery,
   ownerId: "plan-owner",
@@ -29,12 +30,18 @@ const draft = draftSchema.parse({
     acceptance: `Verified result ${String(index)}`,
   })),
 });
-const initial: DocumentSnapshot = { ref, revision: "a".repeat(64), markdown: renderPlan(draft), writable: true };
+const initial: DocumentSnapshot = {
+  ref,
+  revision: "a".repeat(64),
+  markdown: renderPlan(draft),
+  writable: true,
+};
 const revised: DocumentSnapshot = {
   ...initial,
   revision: "b".repeat(64),
   markdown: initial.markdown.replace("Verified result 3", "Verified changed result 3"),
 };
+
 function baseline(content: string | undefined): Message {
   assert(content !== undefined);
   return { role: "custom", customType: baselineType, display: false, timestamp: 0, content };
@@ -60,7 +67,10 @@ await test("unchanged content is not reinjected; deltas require a visible exact 
   const protectedDocument = { ...revised, revision: "c".repeat(64), writable: false };
   const metadata = documentUpdates([first, baseline(change)], [protectedDocument]);
   assert(metadata?.includes('"patch":""') === true);
-  assert.equal(documentUpdates([first, baseline(change), baseline(metadata)], [protectedDocument]), undefined);
+  assert.equal(
+    documentUpdates([first, baseline(change), baseline(metadata)], [protectedDocument]),
+    undefined,
+  );
 });
 
 await test("a plan save receipt is compact and read history retains the baseline only if visible", () => {
@@ -85,8 +95,15 @@ await test("a plan save receipt is compact and read history retains the baseline
     undefined,
   );
   assert.notEqual(documentUpdates([{ ...read, isError: true }], [initial]), undefined);
-  assert.equal(documentUpdates([{ ...read, toolName: "read_studio_documents" }], [initial]), undefined);
-  const user: Message = { role: "user", content: [{ type: "text", text: "Work now" }], timestamp: 1 };
+  assert.equal(
+    documentUpdates([{ ...read, toolName: "read_studio_documents" }], [initial]),
+    undefined,
+  );
+  const user: Message = {
+    role: "user",
+    content: [{ type: "text", text: "Work now" }],
+    timestamp: 1,
+  };
   const context = baseline(documentUpdates([], [initial]));
   assert.deepEqual(positionDocumentBaselines([user, context]), [context, user]);
 });
@@ -125,7 +142,9 @@ await test("current and historical draft calls both recover their accepted plan 
           type: "toolCall",
           id: "draft",
           name,
-          arguments: z.record(z.string(), z.json()).parse({ ...draft, expectedRevision: "earlier" }),
+          arguments: z
+            .record(z.string(), z.json())
+            .parse({ ...draft, expectedRevision: "earlier" }),
         },
       ],
     };
@@ -139,6 +158,10 @@ await test("current and historical draft calls both recover their accepted plan 
       timestamp: 1,
     };
     assert.equal(documentUpdates([call, receipt], [initial]), undefined, name);
-    assert.notEqual(documentUpdates([call, { ...receipt, isError: true }], [initial]), undefined, name);
+    assert.notEqual(
+      documentUpdates([call, { ...receipt, isError: true }], [initial]),
+      undefined,
+      name,
+    );
   }
 });

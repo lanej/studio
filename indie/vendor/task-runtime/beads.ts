@@ -30,17 +30,21 @@ export class BeadsHttp {
       target.search !== "" ||
       target.hash !== "" ||
       target.pathname !== "/"
-    )
+    ) {
       throw new Error(
         "Beads URL must name an HTTP(S) service origin without credentials",
       );
+    }
+
     if (
       target.protocol === "http:" &&
       !["127.0.0.1", "localhost", "[::1]"].includes(target.hostname)
-    )
+    ) {
       throw new Error(
         "Non-loopback Beads endpoints require HTTPS; use a loopback tunnel for private HTTP services",
       );
+    }
+
     z.uuid().parse(authority);
     this.client = createClient<paths>({
       baseUrl: target.origin,
@@ -68,6 +72,7 @@ export class BeadsHttp {
         response.error,
       );
     }
+
     return response.data;
   }
   async verifyAuthority() {
@@ -76,19 +81,23 @@ export class BeadsHttp {
       context.project_id !== this.authority ||
       context.backend !== "dolt" ||
       context.dolt_mode !== "server"
-    )
+    ) {
       throw new Error(
         "Beads authority differs from configured service project; refusing foreign or embedded storage",
       );
+    }
+
     for (const capability of [
       "project.enforce",
       "issues.get",
       "issues.create",
       "issues.update",
-    ])
-      if (!context.capabilities.includes(capability))
+    ]) {
+      if (!context.capabilities.includes(capability)) {
         throw new Error(
           `Beads service lacks required capability: ${capability}`,
         );
+      }
+    }
   }
 }

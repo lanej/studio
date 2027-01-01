@@ -6,7 +6,11 @@ import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { findMermaidBrowser, mermaidBrowserCandidates, missingMermaidBrowser } from "../diagram/mermaid-browser.ts";
+import {
+  findMermaidBrowser,
+  mermaidBrowserCandidates,
+  missingMermaidBrowser,
+} from "../diagram/mermaid-browser.ts";
 
 async function workspace(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "studio-mermaid-browser-"));
@@ -23,13 +27,20 @@ await test("browser candidates follow absolute PATH entries and include macOS ap
   assert.equal(candidates[0], "/custom/bin/google-chrome-stable");
   assert.equal(new Set(candidates).size, candidates.length);
   assert.ok(candidates.includes("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"));
-  assert.ok(candidates.includes("/Users/fixture/Applications/Chromium.app/Contents/MacOS/Chromium"));
+  assert.ok(
+    candidates.includes("/Users/fixture/Applications/Chromium.app/Contents/MacOS/Chromium"),
+  );
   assert.ok(candidates.every((candidate) => candidate.startsWith("/")));
   assert.ok(!candidates.some((candidate) => candidate.includes("relative/bin")));
   assert.ok(
-    mermaidBrowserCandidates({ platform: "linux", home: "/home/fixture", path: "" }).includes("/usr/bin/chromium"),
+    mermaidBrowserCandidates({ platform: "linux", home: "/home/fixture", path: "" }).includes(
+      "/usr/bin/chromium",
+    ),
   );
-  assert.deepEqual(mermaidBrowserCandidates({ platform: "win32", home: "C:\\Users\\fixture", path: "" }), []);
+  assert.deepEqual(
+    mermaidBrowserCandidates({ platform: "win32", home: "C:\\Users\\fixture", path: "" }),
+    [],
+  );
 });
 
 await test("discovery skips missing, non-executable, and directory paths and follows executable symlinks", async (t) => {
@@ -52,9 +63,15 @@ await test("only a missing bundled Chrome permits discovery", () => {
   assert.equal(missingMermaidBrowser(missing, undefined), true);
   assert.equal(missingMermaidBrowser(missing, "/explicit/chrome"), false);
   assert.equal(missingMermaidBrowser(missing, " "), false);
-  assert.equal(missingMermaidBrowser("Failed to launch the browser process: No usable sandbox", undefined), false);
+  assert.equal(
+    missingMermaidBrowser("Failed to launch the browser process: No usable sandbox", undefined),
+    false,
+  );
   assert.equal(missingMermaidBrowser("Parse error on line 3", undefined), false);
-  assert.equal(missingMermaidBrowser("Browser was not found at the configured executablePath", undefined), false);
+  assert.equal(
+    missingMermaidBrowser("Browser was not found at the configured executablePath", undefined),
+    false,
+  );
 });
 
 const invocation = z.object({
@@ -63,7 +80,12 @@ const invocation = z.object({
   browser: z.object({ executablePath: z.string() }).optional(),
 });
 const result = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("rendered"), sourcePath: z.string(), svgPath: z.string(), pngPath: z.string() }),
+  z.object({
+    status: z.literal("rendered"),
+    sourcePath: z.string(),
+    svgPath: z.string(),
+    pngPath: z.string(),
+  }),
   z.object({ status: z.literal("source-only"), sourcePath: z.string(), reason: z.string() }),
 ]);
 
@@ -105,8 +127,13 @@ process.stdout.write(JSON.stringify(await renderMermaidArtifact(${JSON.stringify
   );
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: bin };
   delete env["PUPPETEER_EXECUTABLE_PATH"];
-  if (explicit !== undefined) env["PUPPETEER_EXECUTABLE_PATH"] = explicit;
-  const rendered = result.parse(JSON.parse(execFileSync(process.execPath, [driver], { env, encoding: "utf8" })));
+  if (explicit !== undefined) {
+    env["PUPPETEER_EXECUTABLE_PATH"] = explicit;
+  }
+
+  const rendered = result.parse(
+    JSON.parse(execFileSync(process.execPath, [driver], { env, encoding: "utf8" })),
+  );
   const calls = (await readFile(log, "utf8"))
     .trim()
     .split("\n")
@@ -116,7 +143,10 @@ process.stdout.write(JSON.stringify(await renderMermaidArtifact(${JSON.stringify
 
 await test("missing cached browser recovers SVG and PNG through the same renderer settings", async (t) => {
   for (const name of ["Chrome", "chrome", "chrome-headless-shell"]) {
-    const { rendered, calls, browser, source } = await render(t, `Error: Could not find ${name} (ver. 158.0.8127.88)`);
+    const { rendered, calls, browser, source } = await render(
+      t,
+      `Error: Could not find ${name} (ver. 158.0.8127.88)`,
+    );
     assert.equal(rendered.status, "rendered");
     assert.equal(await readFile(rendered.sourcePath, "utf8"), source);
     assert.equal(calls.length, 3);

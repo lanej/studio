@@ -16,7 +16,8 @@ import {
 
 import { stagingLog as log } from "./tool-result-workload.ts";
 
-const verify = "Inspect the staging test shards, confirm the receipt check, and identify the failing retry.";
+const verify =
+  "Inspect the staging test shards, confirm the receipt check, and identify the failing retry.";
 const recall = "Recover the exact receipt log from the previous run after my edit.";
 const probe = "Check the native truncation notice from the oversized archive.";
 const done = "Receipt check accepted. Retry failure retained.";
@@ -25,8 +26,16 @@ const verifiedTruncation = "Native truncation notice retained.";
 const recover = "studio_recover_tool_output";
 const calls = [
   { tool: "read", args: { path: "acceptance.md" }, expected: /Require one receipt/u },
-  { tool: "bash", args: { command: "cat shard-1.log", output_mode: "pipe" }, expected: /Receipt shard 1 passed/u },
-  { tool: "bash", args: { command: "cat shard-2.log", output_mode: "pipe" }, expected: /Receipt shard 2 passed/u },
+  {
+    tool: "bash",
+    args: { command: "cat shard-1.log", output_mode: "pipe" },
+    expected: /Receipt shard 1 passed/u,
+  },
+  {
+    tool: "bash",
+    args: { command: "cat shard-2.log", output_mode: "pipe" },
+    expected: /Receipt shard 2 passed/u,
+  },
   {
     tool: "codemode",
     args: {
@@ -34,7 +43,11 @@ const calls = [
     },
     expected: /Receipt count: 1[\s\S]*Full log received: true/u,
   },
-  { tool: "bash", args: { command: "cat shard-3.log", output_mode: "pipe" }, expected: /Receipt shard 3 passed/u },
+  {
+    tool: "bash",
+    args: { command: "cat shard-3.log", output_mode: "pipe" },
+    expected: /Receipt shard 3 passed/u,
+  },
   {
     tool: "bash",
     args: { command: "cat shard-3.log; echo 'Duplicate event'; exit 7", output_mode: "pipe" },
@@ -80,11 +93,16 @@ async function run(compact: boolean | undefined) {
           ),
         );
         for (const message of request.messages) {
-          if (message.role !== "tool" || message.tool_call_id === undefined) continue;
+          if (message.role !== "tool" || message.tool_call_id === undefined) {
+            continue;
+          }
+
           const name = observedCalls.get(message.tool_call_id);
           assert(name !== undefined, "Tool result must retain its call");
           const metric = metrics.get(name) ?? { introduced: 0, replayed: 0 };
-          metric[seen.has(message.tool_call_id) ? "replayed" : "introduced"] += bytes(messageText(message));
+          metric[seen.has(message.tool_call_id) ? "replayed" : "introduced"] += bytes(
+            messageText(message),
+          );
           seen.add(message.tool_call_id);
           metrics.set(name, metric);
         }
@@ -101,13 +119,16 @@ async function run(compact: boolean | undefined) {
           return complete(tool(name, args, callId), request.model, "tool_calls");
         };
         if (user !== undefined && messageText(user) === probe) {
-          if (last.role !== "tool")
+          if (last.role !== "tool") {
             return call("bash", { command: "cat archive.log", output_mode: "pipe" }, "oversized");
+          }
+
           const text = messageText(last);
           assert.match(text, /Full output:/u);
           assert.doesNotMatch(text, /Shell output shortened/u);
           return say(verifiedTruncation);
         }
+
         if (user !== undefined && messageText(user) === recall) {
           if (last.role === "tool" && last.tool_call_id?.startsWith("recovery-") === true) {
             const [page, cursor] = messageText(last).split(/\n(?=Continue with cursor \d+\.$)/u);
@@ -117,31 +138,43 @@ async function run(compact: boolean | undefined) {
               assert(recoveryId !== undefined);
               const match = /\d+/u.exec(cursor);
               assert(match);
+
               return call(
                 recover,
                 { entryId: recoveryId, cursor: Number(match[0]) },
                 `recovery-${String(++recoveryCalls)}`,
               );
             }
+
             assert.equal(pages, original);
             return say(recovered);
           }
+
           const historical = request.messages.find(({ tool_call_id }) => tool_call_id === id(1));
           assert(historical);
           const text = messageText(historical);
-          if (text === original) return say(recovered);
+          if (text === original) {
+            return say(recovered);
+          }
+
           recoveryId = /entryId ([\w-]+)/u.exec(text)?.[1];
           assert(recoveryId !== undefined, "Shortened output must offer exact recovery");
           return call(recover, { entryId: recoveryId }, `recovery-${String(++recoveryCalls)}`);
         }
-        const index = last.role === "tool" ? calls.findIndex((_, index) => id(index) === last.tool_call_id) + 1 : 0;
+
+        const index =
+          last.role === "tool"
+            ? calls.findIndex((_, index) => id(index) === last.tool_call_id) + 1
+            : 0;
         if (index > 0) {
           const previous = calls[index - 1];
           assert(previous);
           assert.match(messageText(last), previous.expected);
-          if (index === calls.length)
+          if (index === calls.length) {
             assert(bytes(messageText(last)) > 20_000, "The failed shell result must stay intact");
+          }
         }
+
         const step = calls[index];
         return step === undefined ? say(done) : call(step.tool, step.args, id(index));
       } catch (error) {
@@ -156,13 +189,23 @@ async function run(compact: boolean | undefined) {
       port: server.port,
       config: {
         idleTrim: { enabled: false },
-        lead: { tools: { web_access: false, ...(compact === undefined ? {} : { compact_shell_results: compact }) } },
+        lead: {
+          tools: {
+            web_access: false,
+            ...(compact === undefined ? {} : { compact_shell_results: compact }),
+          },
+        },
       },
     });
     env["TMPDIR"] = home;
-    await writeJson(join(agent, "settings.json"), { compaction: { enabled: false }, cacheWarming: "off" });
+    await writeJson(join(agent, "settings.json"), {
+      compaction: { enabled: false },
+      cacheWarming: "off",
+    });
     await Promise.all([
-      ...[1, 2, 3].map((number) => writeFile(join(project, `shard-${String(number)}.log`), log(number))),
+      ...[1, 2, 3].map((number) =>
+        writeFile(join(project, `shard-${String(number)}.log`), log(number)),
+      ),
       writeFile(
         join(project, "acceptance.md"),
         "Require one receipt in staging.\n" + "Keep the existing receipt boundaries.\n".repeat(175),
@@ -181,11 +224,18 @@ console.log(session.getSessionFile());`,
     const turn = async (prompt: string, marker: string) => {
       const terminal = new PiTerminal({ project, env, session });
       try {
-        if (prompt === verify) await terminal.contains("Prepare the staging checks.");
-        else await terminal.contains(prompt === recall ? done : recovered);
+        if (prompt === verify) {
+          await terminal.contains("Prepare the staging checks.");
+        } else {
+          await terminal.contains(prompt === recall ? done : recovered);
+        }
+
         await terminal.send(`${prompt}\r`);
         await terminal.wait(async () => {
-          if (errors.length > 0) throw new Error("Fixture provider rejected a request", { cause: errors[0] });
+          if (errors.length > 0) {
+            throw new Error("Fixture provider rejected a request", { cause: errors[0] });
+          }
+
           return (await readFile(session, "utf8")).includes(marker);
         }, marker);
       } finally {
@@ -198,14 +248,21 @@ console.log(session.getSessionFile());`,
       const entry = savedResult.safeParse(JSON.parse(line));
       return entry.success && entry.data.message.toolCallId === id(1) ? [entry.data.message] : [];
     });
-    assert.equal(retained.length, 1, "The saved branch must retain exactly one original shell result");
+    assert.equal(
+      retained.length,
+      1,
+      "The saved branch must retain exactly one original shell result",
+    );
     const snapshot = retained[0];
     assert(snapshot);
     original = snapshot.content.map(({ text }) => text).join("");
     assert.equal(original, log(1));
     await writeFile(join(project, "shard-1.log"), "Replaced after the original run.\n");
     await turn(recall, recovered);
-    if (compact === false) assert.equal(recoveryCalls, 0);
+    if (compact === false) {
+      assert.equal(recoveryCalls, 0);
+    }
+
     const measurement = {
       requestCount,
       inputBytes,
@@ -217,6 +274,7 @@ console.log(session.getSessionFile());`,
       await writeFile(join(project, "archive.log"), log(2).repeat(4));
       await turn(probe, verifiedTruncation);
     }
+
     return measurement;
   } finally {
     await server.stop(true);

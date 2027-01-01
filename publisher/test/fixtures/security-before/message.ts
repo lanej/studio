@@ -10,14 +10,22 @@ export function compact(value: string, limit: number): string {
   const clean = Array.from(stripVTControlCharacters(value))
     .filter(
       (character) =>
-        character === "\n" || character === "\t" || (character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127),
+        character === "\n" ||
+        character === "\t" ||
+        (character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127),
     )
     .join("")
     .trim();
-  if (Buffer.byteLength(clean) <= limit) return clean;
+  if (Buffer.byteLength(clean) <= limit) {
+    return clean;
+  }
+
   let text = "";
   for (const point of clean) {
-    if (Buffer.byteLength(text + point) > limit - 3) break;
+    if (Buffer.byteLength(text + point) > limit - 3) {
+      break;
+    }
+
     text += point;
   }
   return text + "…";
@@ -26,8 +34,15 @@ export function compact(value: string, limit: number): string {
 function link(label: string, url: string): string {
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.href.length > 512)
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username !== "" ||
+      parsed.password !== "" ||
+      parsed.href.length > 512
+    ) {
       return label;
+    }
+
     return `[${label}](${parsed.href.replaceAll("(", "%28").replaceAll(")", "%29")})`;
   } catch {
     return label;
@@ -51,7 +66,10 @@ export function agentMessage(
       : blocker.kind === "review_feedback"
         ? blocker.feedback.headSha
         : blocker.headSha;
-  const failed = blocker.kind === "check_results" ? blocker.checks.find((check) => !successfulCheck(check)) : undefined;
+  const failed =
+    blocker.kind === "check_results"
+      ? blocker.checks.find((check) => !successfulCheck(check))
+      : undefined;
   const body = blocker.kind === "review_feedback" ? feedbackExcerpt(blocker.feedback) : excerpt;
   const detail =
     body === undefined

@@ -27,7 +27,10 @@ async function running(pid: number): Promise<boolean> {
     });
     return result.stdout.trim().length > 0 && !result.stdout.trim().startsWith("Z");
   } catch (cause) {
-    if (processFailure(cause).code === 1) return false;
+    if (processFailure(cause).code === 1) {
+      return false;
+    }
+
     throw cause;
   }
 }
@@ -136,14 +139,22 @@ setInterval(()=>{},1000);
   );
   try {
     const cancelled = await admitted([process.execPath, verifier]);
-    pending = submitResult(db, cancelled.id, "Cancel the real blocking verifier", controller.signal);
+    pending = submitResult(
+      db,
+      cancelled.id,
+      "Cancel the real blocking verifier",
+      controller.signal,
+    );
     const deadline = Date.now() + 5000;
     while (!processes && Date.now() < deadline) {
       try {
         processes = pidsSchema.parse(JSON.parse(await readFile(marker, "utf8")));
       } catch (cause) {
         const missing = z.object({ code: z.literal("ENOENT") }).safeParse(cause);
-        if (!missing.success) throw cause;
+        if (!missing.success) {
+          throw cause;
+        }
+
         await delay(20);
       }
     }
@@ -153,7 +164,10 @@ setInterval(()=>{},1000);
     const started = Date.now();
     controller.abort(new Error("Fixture operator cancelled verification"));
     assert.match(await pending, /cancel/i);
-    assert(Date.now() - started < 5000, "Cancellation did not promptly finish the verifier process tree");
+    assert(
+      Date.now() - started < 5000,
+      "Cancellation did not promptly finish the verifier process tree",
+    );
     assert.equal(await running(processes.parent), false);
     assert.equal(await running(processes.child), false);
     const stored = db.get(cancelled.id);
@@ -162,7 +176,9 @@ setInterval(()=>{},1000);
     assert.match(stored.message, /cancel/i);
     assert.notEqual((await service.get(cancelled.bead.id)).status, "closed");
     assert.equal((await service.get(cancelled.bead.id)).metadata["pi.result"], undefined);
-    await submitResult(db, cancelled.id, "Same cancelled submission", controller.signal).catch(() => undefined);
+    await submitResult(db, cancelled.id, "Same cancelled submission", controller.signal).catch(
+      () => undefined,
+    );
     assert.equal(
       await readFile(effects, "utf8"),
       "started\n",
@@ -171,17 +187,28 @@ setInterval(()=>{},1000);
 
     const reviewEffects = join(directory, "review-effects.txt");
     const review = await admitted(
-      [process.execPath, "-e", `require('node:fs').appendFileSync(${JSON.stringify(reviewEffects)},'checked\\n')`],
+      [
+        process.execPath,
+        "-e",
+        `require('node:fs').appendFileSync(${JSON.stringify(reviewEffects)},'checked\\n')`,
+      ],
       true,
     );
-    assert.match(await submitResult(db, review.id, "Passing check requires review"), /human review/);
+    assert.match(
+      await submitResult(db, review.id, "Passing check requires review"),
+      /human review/,
+    );
     assert.equal(db.get(review.id).phase, Phase.NeedsReview);
     assert.equal(db.get(review.id).verification?.exitCode, 0);
     const reviewTask = await service.get(review.bead.id);
     assert.notEqual(reviewTask.status, "closed");
     assert.equal(reviewTask.metadata["pi.result"], undefined);
-    await assert.rejects(() => submitResult(db, review.id, "Repeat review-only result"), /requires a running worker/);
+    await assert.rejects(
+      () => submitResult(db, review.id, "Repeat review-only result"),
+      /requires a running worker/,
+    );
     assert.equal(await readFile(reviewEffects, "utf8"), "checked\n");
+
     return {
       cancellationStopsTree: true,
       cancelledSubmissionNotRepeated: true,
@@ -189,8 +216,14 @@ setInterval(()=>{},1000);
     };
   } finally {
     controller.abort();
-    if (processes) signalProcessGroup(processes.parent, "SIGKILL");
-    if (pending) await pending.catch(() => undefined);
+    if (processes) {
+      signalProcessGroup(processes.parent, "SIGKILL");
+    }
+
+    if (pending) {
+      await pending.catch(() => undefined);
+    }
+
     db.close();
   }
 }

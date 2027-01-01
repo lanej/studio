@@ -14,10 +14,13 @@ When OneSheet is unavailable, use the local Git diff and observed verification. 
 async function runOneSheet(args: string[]): Promise<void> {
   const status = await integrationStatus(await loadConfig(), "oneSheet");
   if (!status.available) {
-    console.error(JSON.stringify({ error: { code: "one_sheet_unavailable", message: status.reason } }));
+    console.error(
+      JSON.stringify({ error: { code: "one_sheet_unavailable", message: status.reason } }),
+    );
     process.exitCode = 1;
     return;
   }
+
   try {
     const child = Bun.spawn([status.executable, ...args], {
       stdin: "inherit",
@@ -41,9 +44,13 @@ export function registerOneSheetCommand(program: Command): () => Promise<void> {
     .action(async (_args: string[], _options: unknown, command: Command) => {
       await runOneSheet(command.args);
     });
+
   return async () => {
     // The native CLI owns its flags, including --help, --version and the -- delimiter.
-    if (process.argv[2] === "one-sheet") await runOneSheet(process.argv.slice(3));
-    else await program.parseAsync();
+    if (process.argv[2] === "one-sheet") {
+      await runOneSheet(process.argv.slice(3));
+    } else {
+      await program.parseAsync();
+    }
   };
 }

@@ -1,7 +1,10 @@
 import { estimateTokens, type AgentToolResult } from "@earendil-works/pi-coding-agent";
 
 function serializeArguments(modelArgs: unknown): string | undefined {
-  if (typeof modelArgs !== "object" || modelArgs === null || Array.isArray(modelArgs)) return undefined;
+  if (typeof modelArgs !== "object" || modelArgs === null || Array.isArray(modelArgs)) {
+    return undefined;
+  }
+
   try {
     return JSON.stringify(modelArgs);
   } catch {
@@ -19,7 +22,9 @@ export function estimateShellUsage(
   result: Pick<AgentToolResult, "content">,
 ): { call: number; result: number } | undefined {
   const args = serializeArguments(modelArgs);
-  if (args === undefined) return undefined;
+  if (args === undefined) {
+    return undefined;
+  }
 
   // These are the two text inputs Pi counts for an assistant tool-call block.
   // Passing only that text avoids charging other blocks from the same response.
@@ -28,6 +33,7 @@ export function estimateShellUsage(
     content: toolName + args,
     timestamp: 0,
   });
+
   return {
     call,
     result: estimateTokens({

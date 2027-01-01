@@ -30,14 +30,19 @@ await test("a lost pane launch is sent once and a replaced server is never focus
   Object.assign(process.env, environment);
   t.after(() => {
     for (const [key, value] of previous) {
-      if (value === undefined) Reflect.deleteProperty(process.env, key);
-      else process.env[key] = value;
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, key);
+      } else {
+        process.env[key] = value;
+      }
     }
   });
 
   const suffix = createHash("sha256").update(sockets).digest("hex").slice(0, 12);
   const index = new Database(join(cache, `session_index-${suffix}.sqlite`));
-  index.run("CREATE TABLE sessions (id TEXT, name TEXT); INSERT INTO sessions VALUES ('one', 'test');");
+  index.run(
+    "CREATE TABLE sessions (id TEXT, name TEXT); INSERT INTO sessions VALUES ('one', 'test');",
+  );
   index.close();
   const path = join(sockets, "one");
   let launches = 0;
@@ -45,7 +50,10 @@ await test("a lost pane launch is sent once and a replaced server is never focus
     let pending = Buffer.alloc(0);
     socket.on("data", (chunk: Buffer) => {
       pending = Buffer.concat([pending, chunk]);
-      if (pending.length < 4 || pending.length < 4 + pending.readUInt32LE()) return;
+      if (pending.length < 4 || pending.length < 4 + pending.readUInt32LE()) {
+        return;
+      }
+
       const { message } = fromBinary(ClientToServerMsgSchema, pending.subarray(4));
       assert.equal(message.case, "action");
       assert.equal(message.value.terminalId, 0);

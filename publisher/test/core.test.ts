@@ -38,7 +38,10 @@ test("jobs follow explicit conflict, completion and cancellation contracts", () 
   const job = jobFixture();
   const running = transition(job, "running", 10);
   const conflict = transition(running, "conflicted", 11);
-  assert.equal(transition(transition(conflict, "resolving", 12), "succeeded", 13).status, "succeeded");
+  assert.equal(
+    transition(transition(conflict, "resolving", 12), "succeeded", 13).status,
+    "succeeded",
+  );
   const cancelled = transition(transition(running, "cancelling", 12), "cancelled", 13);
   assert.throws(() => transition(cancelled, "succeeded", 14));
   assert.throws(() => transition(job, "succeeded", 14));
@@ -73,8 +76,12 @@ test("FIFO selects due queued work and retry budget is bounded", () => {
   );
 });
 test("private or indeterminate repository data is withheld from model tools", () => {
-  for (const repo of [{ private: true }, {}, undefined])
-    assert.throws(() => publicPullRequest({ base: { repo }, body: "private secret" }), /confirmed public/);
+  for (const repo of [{ private: true }, {}, undefined]) {
+    assert.throws(
+      () => publicPullRequest({ base: { repo }, body: "private secret" }),
+      /confirmed public/,
+    );
+  }
   const result = publicPullRequest({
     base: { repo: { private: false }, ref: "main" },
     title: "public",
@@ -89,10 +96,14 @@ test("task input rejects alternate hosts, arbitrary fields and shell fragments",
     "https://github.com/a/b/pull/1;whoami",
     "https://github.com/a/../pull/1",
     "https://github.com/a/b/issues/1",
-  ])
+  ]) {
     assert.throws(() => parseTask({ kind: "summarize_pr", url }));
+  }
   assert.throws(() => parseTask({ kind: "resolve_conflict", path: "/tmp" }));
-  assert.equal(parseTask({ kind: "summarize_pr", url: "https://github.com/a/b/pull/1/" }).kind, "summarize_pr");
+  assert.equal(
+    parseTask({ kind: "summarize_pr", url: "https://github.com/a/b/pull/1/" }).kind,
+    "summarize_pr",
+  );
   assert.equal(cleanText("\x1b[31mhello\x1b[0m\x00"), "hello");
 });
 test("store deduplicates requests, rejects changed payload and excludes another owner", async () => {
@@ -102,7 +113,9 @@ test("store deduplicates requests, rejects changed payload and excludes another 
     store = new Store(path, () => 123);
     const first = store.submit({ kind: "resolve_conflict" }, "same");
     assert.equal(store.submit({ kind: "resolve_conflict" }, "same").id, first.id);
-    assert.throws(() => present(store).submit({ kind: "summarize_pr", url: "https://github.com/a/b/pull/1" }, "same"));
+    assert.throws(() =>
+      present(store).submit({ kind: "summarize_pr", url: "https://github.com/a/b/pull/1" }, "same"),
+    );
     assert.throws(() => new Store(path), /Another coordinator/);
     assert.equal(store.events(0, first.id).length, 1);
     store.setPaused(true);
@@ -121,11 +134,23 @@ test("real merge conflict rejects either side and completes a verified combined 
     const fixture = await createFixture(directory);
     assert.match(fixture.conflict, /<<<<<<< HEAD/);
     assert.equal((await validateResolution(fixture.path)).valid, false);
-    await writeResolution(fixture.path, { maxAttempts: 3, timeoutSeconds: 30, retryDelaySeconds: 1 });
+    await writeResolution(fixture.path, {
+      maxAttempts: 3,
+      timeoutSeconds: 30,
+      retryDelaySeconds: 1,
+    });
     assert.equal((await validateResolution(fixture.path)).valid, false);
-    await writeResolution(fixture.path, { maxAttempts: 5, timeoutSeconds: 60, retryDelaySeconds: 1 });
+    await writeResolution(fixture.path, {
+      maxAttempts: 5,
+      timeoutSeconds: 60,
+      retryDelaySeconds: 1,
+    });
     await assert.rejects(finishFixture(fixture.path));
-    await writeResolution(fixture.path, { maxAttempts: 3, timeoutSeconds: 60, retryDelaySeconds: 1 });
+    await writeResolution(fixture.path, {
+      maxAttempts: 3,
+      timeoutSeconds: 60,
+      retryDelaySeconds: 1,
+    });
     assert.equal((await validateResolution(fixture.path)).valid, true);
     await writeFile(join(fixture.path, "unexpected.txt"), "unexpected");
     assert.equal((await validateResolution(fixture.path)).valid, false);

@@ -25,7 +25,8 @@ const input = {
   },
   detail: "Merged PR after checking the exact head",
   prUrl: "https://github.com/lanej/octo-manager/pull/2",
-  evidenceUrl: "https://github.com/lanej/octo-manager/commit/197e1b61054babefa12daa7eb017ab2dd4db06dd",
+  evidenceUrl:
+    "https://github.com/lanej/octo-manager/commit/197e1b61054babefa12daa7eb017ab2dd4db06dd",
 };
 
 function hasCode(code: Code): (error: unknown) => boolean {
@@ -117,7 +118,10 @@ test("agent CLI reports survive restart without a worker or tracked PR and repla
     const events = await client.listEvents({});
     assert.equal(events.events.length, 1);
     assert.equal(events.events[0]?.kind, "agent_activity");
-    assert.equal((await client.listActivity({ afterSequence: entry.sequence })).activities.length, 0);
+    assert.equal(
+      (await client.listActivity({ afterSequence: entry.sequence })).activities.length,
+      0,
+    );
     await assert.rejects(
       client.recordActivity({
         report: { ...input, detail: "different report" },
@@ -136,7 +140,9 @@ test("agent CLI reports survive restart without a worker or tracked PR and repla
     );
     await assert.rejects(client.listActivity({ afterSequence: 2n }), hasCode(Code.OutOfRange));
     coordinator.store.event("", "delivery_delivered", "notification accepted");
-    for (let i = 0; i < 200; i++) coordinator.store.event("", "progress", "streamed text");
+    for (let i = 0; i < 200; i++) {
+      coordinator.store.event("", "progress", "streamed text");
+    }
     await client.recordActivity({
       report: {
         ...input,
@@ -165,7 +171,10 @@ test("agent CLI reports survive restart without a worker or tracked PR and repla
     assert.equal(recent.events.length, 1);
     assert.equal(recent.activities.length, 2);
     assert.equal(recent.activities[0]?.sequence, 203n);
-    await assert.rejects(client.listActivity({ afterSequence: 1n, beforeSequence: 0n }), hasCode(Code.InvalidArgument));
+    await assert.rejects(
+      client.listActivity({ afterSequence: 1n, beforeSequence: 0n }),
+      hasCode(Code.InvalidArgument),
+    );
     await coordinator.close();
     const reopened = new Store(directory);
     try {
@@ -187,8 +196,9 @@ test("recent activity pages bound a large history and retain forward replay and 
   const directory = await mkdtemp(join(tmpdir(), "octo-activity-recent-"));
   const coordinator = await createApplicationFixture(directory);
   try {
-    for (let i = 1; i <= 12000; i++)
+    for (let i = 1; i <= 12000; i++) {
       coordinator.store.event("", "queue_inspection_unavailable", `failure ${String(i)}`);
+    }
     await coordinator.start();
     const client = schedulerClient(directory);
     const recent = await client.listActivity({ beforeSequence: 12001n });
@@ -215,8 +225,14 @@ test("recent activity pages bound a large history and retain forward replay and 
     });
     assert.equal(smallOlder.events[0]?.detail, "failure 11950");
     assert.equal(smallOlder.events.at(-1)?.detail, "failure 11901");
-    await assert.rejects(client.listActivity({ beforeSequence: 0n, limit: 201 }), hasCode(Code.InvalidArgument));
-    await assert.rejects(client.listActivity({ afterSequence: 0n, limit: 50 }), hasCode(Code.InvalidArgument));
+    await assert.rejects(
+      client.listActivity({ beforeSequence: 0n, limit: 201 }),
+      hasCode(Code.InvalidArgument),
+    );
+    await assert.rejects(
+      client.listActivity({ afterSequence: 0n, limit: 50 }),
+      hasCode(Code.InvalidArgument),
+    );
     const replay = await client.listActivity({ afterSequence: 0n });
     assert.equal(replay.events[0]?.detail, "failure 1");
     assert.equal(replay.nextSequence, 200n);
@@ -243,7 +259,9 @@ test("activity preserves legacy events and identity, enforces named data, and pa
     assert.equal(store.instanceId(), identity);
     assert.equal(store.sequence(), 1);
     const report = { ...input, name: "run_checks", outcome: "attempted" };
-    for (let i = 0; i < 201; i++) store.activity.record({ ...report, requestId: `check-${String(i)}` });
+    for (let i = 0; i < 201; i++) {
+      store.activity.record({ ...report, requestId: `check-${String(i)}` });
+    }
     const page = store.activity.list(0);
     assert.equal(page.length, 200);
     assert.equal(page[0]?.sequence, 2);

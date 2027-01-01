@@ -25,7 +25,10 @@ async function fixture(
   let reads = 0,
     passes = 0;
   const work = new WorkScheduler(Date.now, undefined, (key, callback) => {
-    if (key === "github-dispatch") passes++;
+    if (key === "github-dispatch") {
+      passes++;
+    }
+
     return callback();
   });
   const scheduler = new GitHubScheduler(
@@ -34,6 +37,7 @@ async function fixture(
     Date.now,
     () => {
       reads++;
+
       return Promise.resolve({
         url,
         title: "Reviews",
@@ -104,7 +108,9 @@ test("a shared schedule snapshot retains the next review deadline and completion
       expect(reads()).toBe(0);
       jest.advanceTimersByTime(1);
       expect(reads()).toBe(1);
-      for (let step = 0; step < 8; step++) await Promise.resolve();
+      for (let step = 0; step < 8; step++) {
+        await Promise.resolve();
+      }
       jest.advanceTimersByTime(0);
       await Promise.resolve();
       expect(passes()).toBeGreaterThanOrEqual(3);

@@ -8,6 +8,7 @@ export enum HandoffPhase {
   Complete = "complete",
   Uncertain = "uncertain",
 }
+
 export enum LocalTaskStatus {
   Pending = "pending",
   InProgress = "in_progress",
@@ -70,6 +71,7 @@ export const discoverySchema = z.object({
     )
     .optional(),
 });
+
 export type Discovery = z.infer<typeof discoverySchema>;
 
 export type DiscoveryHandoff = NonNullable<Discovery["handoff"]>;

@@ -64,10 +64,12 @@ function snapshot(conditions: readonly Condition[]): Condition[] {
       condition.label.trim().length === 0 ||
       ids.has(condition.id) ||
       !Object.values(ConditionState).includes(condition.state)
-    )
+    ) {
       throw new RangeError(
         "Conditions need distinct nonempty IDs, labels and known states",
       );
+    }
+
     ids.add(condition.id);
   }
   return conditions.map((condition) => ({ ...condition }));
@@ -78,7 +80,10 @@ function allocation(value: number): number {
 }
 
 function fit(value: string, width: number): string {
-  if (width <= 0) return "";
+  if (width <= 0) {
+    return "";
+  }
+
   const clipped = truncateToWidth(value, width);
   return clipped + " ".repeat(Math.max(0, width - visibleWidth(clipped)));
 }
@@ -125,7 +130,10 @@ export function createConditionsPanel(
   let closed = false;
   const selection = () => conditions[selected];
   const close = () => {
-    if (closed || options.onClose === undefined) return;
+    if (closed || options.onClose === undefined) {
+      return;
+    }
+
     closed = true;
     options.onClose();
   };
@@ -152,9 +160,14 @@ export function createConditionsPanel(
         current?.id !== old?.id ||
         current?.details !== old?.details ||
         current?.summary !== old?.summary
-      )
+      ) {
         offset = 0;
-      if (current === undefined) inspecting = false;
+      }
+
+      if (current === undefined) {
+        inspecting = false;
+      }
+
       requestRender();
     },
     setActivity(next) {
@@ -166,13 +179,17 @@ export function createConditionsPanel(
       if (
         activity?.state === ActivityState.Working &&
         options.presentation?.reducedMotion !== true
-      )
+      ) {
         requestRender();
+      }
     },
     render(requestedWidth) {
       const width = allocation(requestedWidth);
       const height = allocation(options.height());
-      if (width === 0 || height === 0) return [];
+      if (width === 0 || height === 0) {
+        return [];
+      }
+
       const presentation = { ...options.presentation, frame };
       const heading = [
         theme.bold(statusText(options.title)),
@@ -187,7 +204,10 @@ export function createConditionsPanel(
           width,
         ),
       ].map((line) => truncateToWidth(line, width));
-      if (height <= heading.length) return heading.slice(0, height);
+      if (height <= heading.length) {
+        return heading.slice(0, height);
+      }
+
       const separator = presentation.ascii === true ? " - " : " · ";
       const position =
         conditions.length === 0
@@ -217,8 +237,14 @@ export function createConditionsPanel(
           : width;
         const shown = Math.max(1, bodyHeight);
         first = Math.min(first, Math.max(0, conditions.length - shown));
-        if (selected < first) first = selected;
-        if (selected >= first + shown) first = selected - shown + 1;
+        if (selected < first) {
+          first = selected;
+        }
+
+        if (selected >= first + shown) {
+          first = selected - shown + 1;
+        }
+
         const labels = conditions
           .slice(first, first + shown)
           .map((condition, index) => {
@@ -259,9 +285,13 @@ export function createConditionsPanel(
             (_, index) =>
               `${fit(labels[index] ?? "", listWidth)}${theme.muted(presentation.ascii === true ? " | " : " │ ")}${details[index] ?? ""}`,
           );
-        } else body = labels.slice(0, bodyHeight);
+        } else {
+          body = labels.slice(0, bodyHeight);
+        }
       }
+
       const remaining = Math.max(0, bodyHeight - body.length);
+
       return [
         ...heading,
         ...body,
@@ -270,14 +300,21 @@ export function createConditionsPanel(
       ].map((line) => truncateToWidth(line, width));
     },
     handleInput(input) {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
+
       if (matchesKey(input, NavigationKey.Cancel)) {
         close();
         return;
       }
+
       if (matchesKey(input, NavigationKey.Escape)) {
-        if (inspecting) inspecting = false;
-        else close();
+        if (inspecting) {
+          inspecting = false;
+        } else {
+          close();
+        }
       } else if (
         matchesKey(input, NavigationKey.Back) ||
         matchesKey(input, NavigationKey.Left)
@@ -288,32 +325,53 @@ export function createConditionsPanel(
         matchesKey(input, NavigationKey.Right) ||
         matchesKey(input, NavigationKey.Enter)
       ) {
-        if (selection() !== undefined) inspecting = true;
+        if (selection() !== undefined) {
+          inspecting = true;
+        }
       } else if (
         matchesKey(input, NavigationKey.Down) ||
         matchesKey(input, NavigationKey.VimDown)
       ) {
-        if (inspecting) offset = Math.min(maximumOffset, offset + 1);
-        else move(1);
+        if (inspecting) {
+          offset = Math.min(maximumOffset, offset + 1);
+        } else {
+          move(1);
+        }
       } else if (
         matchesKey(input, NavigationKey.Up) ||
         matchesKey(input, NavigationKey.VimUp)
       ) {
-        if (inspecting) offset = Math.max(0, offset - 1);
-        else move(-1);
+        if (inspecting) {
+          offset = Math.max(0, offset - 1);
+        } else {
+          move(-1);
+        }
       } else if (matchesKey(input, NavigationKey.PageDown)) {
-        if (inspecting) offset = Math.min(maximumOffset, offset + page);
-        else move(page);
+        if (inspecting) {
+          offset = Math.min(maximumOffset, offset + page);
+        } else {
+          move(page);
+        }
       } else if (matchesKey(input, NavigationKey.PageUp)) {
-        if (inspecting) offset = Math.max(0, offset - page);
-        else move(-page);
+        if (inspecting) {
+          offset = Math.max(0, offset - page);
+        } else {
+          move(-page);
+        }
       } else if (matchesKey(input, NavigationKey.Home)) {
-        if (inspecting) offset = 0;
-        else move(-conditions.length);
+        if (inspecting) {
+          offset = 0;
+        } else {
+          move(-conditions.length);
+        }
       } else if (matchesKey(input, NavigationKey.End)) {
-        if (inspecting) offset = maximumOffset;
-        else move(conditions.length);
+        if (inspecting) {
+          offset = maximumOffset;
+        } else {
+          move(conditions.length);
+        }
       }
+
       requestRender();
     },
   };

@@ -55,12 +55,17 @@ async function retain(path: string, bytes: Buffer): Promise<string> {
   try {
     await link(candidate, path);
   } catch (error) {
-    if (processFailure(error).code !== "EEXIST") throw error;
+    if (processFailure(error).code !== "EEXIST") {
+      throw error;
+    }
   } finally {
     await unlink(candidate);
   }
   const digest = hash(await readFile(path));
-  if (digest !== hash(bytes)) throw new Error(`Archive content differs at ${path}`);
+  if (digest !== hash(bytes)) {
+    throw new Error(`Archive content differs at ${path}`);
+  }
+
   return digest;
 }
 
@@ -68,12 +73,17 @@ async function removed(primary: string, checkout: string): Promise<boolean> {
   const list = await run("git", ["worktree", "list", "--porcelain", "-z"], {
     cwd: primary,
   });
-  if (list.split("\0").includes(`worktree ${checkout}`)) return false;
+  if (list.split("\0").includes(`worktree ${checkout}`)) {
+    return false;
+  }
+
   try {
     await lstat(checkout);
     throw new Error("The checkout path exists without its Git registration");
   } catch (error) {
-    if (processFailure(error).code !== "ENOENT") throw error;
+    if (processFailure(error).code !== "ENOENT") {
+      throw error;
+    }
   }
   return true;
 }
@@ -81,16 +91,27 @@ async function removed(primary: string, checkout: string): Promise<boolean> {
 export async function archiveLead(bead: string): Promise<Attempt> {
   const config = await loadConfig();
   const managerExecutable = await requireIntegration(config, "worktrees");
-  const version = /^stagehand (\d+)\.(\d+)\.(\d+)$/.exec((await run(managerExecutable, ["--version"])).trim());
+  const version = /^stagehand (\d+)\.(\d+)\.(\d+)$/.exec(
+    (await run(managerExecutable, ["--version"])).trim(),
+  );
   if (version === null || (Number(version[1]) === 0 && Number(version[2]) < 3)) {
-    throw new Error("Archiving requires Stagehand 0.3.0 or newer. Update the Studio collection before retrying");
+    throw new Error(
+      "Archiving requires Stagehand 0.3.0 or newer. Update the Studio collection before retrying",
+    );
   }
+
   await requireIntegration(config, "publisher");
-  if (!config.beadsService) throw new Error("Configure the Beads service");
+  if (!config.beadsService) {
+    throw new Error("Configure the Beads service");
+  }
+
   const db = new Attempts(stateDirectory());
   try {
     const record = db.latest(config.beadsService.projectId, bead);
-    if (record?.phase === Phase.Archived) return record;
+    if (record?.phase === Phase.Archived) {
+      return record;
+    }
+
     if (
       record === null ||
       record.leadPlan?.mode !== LeadMode.Implementing ||
@@ -103,14 +124,24 @@ export async function archiveLead(bead: string): Promise<Attempt> {
       record.delivery.pr === undefined ||
       record.delivery.agent === undefined ||
       (record.phase !== Phase.Verified && record.phase !== Phase.Archiving)
-    )
+    ) {
       throw new Error("A verified lead with a recorded Publisher merge request is required");
-    if (record.pid === null || !processIsGone(record.pid)) throw new Error("Exit the lead Pi session before archiving");
+    }
+
+    if (record.pid === null || !processIsGone(record.pid)) {
+      throw new Error("Exit the lead Pi session before archiving");
+    }
+
     const service = new TaskBeads(record.source);
-    const children = await Promise.all(Object.values(record.leadPlan.children).map((id) => service.get(id)));
+    const children = await Promise.all(
+      Object.values(record.leadPlan.children).map((id) => service.get(id)),
+    );
     const open = children.filter((child) => child.status !== "closed");
-    if (open.length > 0)
-      throw new Error(`Settle child beads before archiving: ${open.map((child) => child.id).join(", ")}`);
+    if (open.length > 0) {
+      throw new Error(
+        `Settle child beads before archiving: ${open.map((child) => child.id).join(", ")}`,
+      );
+    }
 
     const { checkout, delivery, verification } = record;
     const merge = record.delivery.merge;
@@ -131,25 +162,34 @@ export async function archiveLead(bead: string): Promise<Attempt> {
       pr.ownerAgentId !== delivery.agent ||
       pr.observation.lifecycle !== "merged" ||
       pr.observation.headSha !== merge.head
-    )
+    ) {
       throw new Error("Publisher has not confirmed this exact lead revision as merged");
+    }
 
     const delegates = settledDelegates(record.id);
     const archive = join(db.directory, "archives", record.id);
     await mkdir(archive, { recursive: true, mode: 0o700 });
     const transcripts = await Promise.all(
-      [{ id: record.id, path: record.transcript }, ...delegates].map(async ({ id, path: transcript }) => {
-        if (!isAbsolute(transcript) || !(await lstat(transcript)).isFile())
-          throw new Error("A native transcript is missing or is not a regular file");
-        const bytes = await readFile(transcript);
-        if (bytes.length === 0) throw new Error("An archived native transcript is empty");
-        const name = `${id}.jsonl`;
-        const digest = await retain(join(archive, name), bytes);
-        return { id, transcript, name, digest };
-      }),
+      [{ id: record.id, path: record.transcript }, ...delegates].map(
+        async ({ id, path: transcript }) => {
+          if (!isAbsolute(transcript) || !(await lstat(transcript)).isFile()) {
+            throw new Error("A native transcript is missing or is not a regular file");
+          }
+
+          const bytes = await readFile(transcript);
+          if (bytes.length === 0) {
+            throw new Error("An archived native transcript is empty");
+          }
+
+          const name = `${id}.jsonl`;
+          const digest = await retain(join(archive, name), bytes);
+          return { id, transcript, name, digest };
+        },
+      ),
     );
 
-    const git = async (...args: string[]) => (await run("git", args, { cwd: primary, timeout: 90_000 })).trim();
+    const git = async (...args: string[]) =>
+      (await run("git", args, { cwd: primary, timeout: 90_000 })).trim();
     const base = `refs/heads/${pr.observation.targetBase.ref}`;
     await git("check-ref-format", base);
     const observed = `refs/studio/archive-bases/${record.id}`;
@@ -157,8 +197,11 @@ export async function archiveLead(bead: string): Promise<Attempt> {
     await git("merge-base", "--is-ancestor", entry.mergeCommit, observed);
     const retained = `refs/studio/archives/${record.id}`;
     await git("update-ref", retained, entry.mergeCommit);
-    if ((await git("rev-parse", "--verify", `refs/heads/${checkout.branch}^{commit}`)) !== merge.head)
+    if (
+      (await git("rev-parse", "--verify", `refs/heads/${checkout.branch}^{commit}`)) !== merge.head
+    ) {
       throw new Error("The verified source branch moved before cleanup");
+    }
 
     const manifest = join(archive, "manifest.json");
     const metadata = {
@@ -180,7 +223,10 @@ export async function archiveLead(bead: string): Promise<Attempt> {
     };
     await retain(manifest, Buffer.from(`${JSON.stringify(metadata, null, 2)}\n`));
     const claim = db.change(record.id, (row) => {
-      if (row.phase === Phase.Archived) return;
+      if (row.phase === Phase.Archived) {
+        return;
+      }
+
       if (
         (row.phase !== Phase.Verified && row.phase !== Phase.Archiving) ||
         row.pid !== record.pid ||
@@ -188,14 +234,20 @@ export async function archiveLead(bead: string): Promise<Attempt> {
         row.verification?.gitHead !== merge.head ||
         row.delivery?.merge?.notice !== merge.notice ||
         !processIsGone(record.pid ?? -1)
-      )
+      ) {
         throw new Error("The lead attempt changed before finalization");
+      }
+
       row.phase = Phase.Archiving;
       row.message = "Transcript retained. Confirming Beads closure and checkout removal";
     });
-    if (claim.phase === Phase.Archived) return claim;
-    if (!(await service.closedWith(record.bead.id, record.id, verification)))
+    if (claim.phase === Phase.Archived) {
+      return claim;
+    }
+
+    if (!(await service.closedWith(record.bead.id, record.id, verification))) {
       await service.complete(record.bead, record.revision, record.id, verification);
+    }
 
     if (!(await removed(primary, path))) {
       const finished = manager.parse(
@@ -207,10 +259,19 @@ export async function archiveLead(bead: string): Promise<Attempt> {
           }),
         ),
       ).result;
-      if (finished.owner_id !== checkout.owner_id || finished.path !== path || finished.branch !== checkout.branch)
+      if (
+        finished.owner_id !== checkout.owner_id ||
+        finished.path !== path ||
+        finished.branch !== checkout.branch
+      ) {
         throw new Error("The worktree manager returned a different allocation");
+      }
     }
-    if (!(await removed(primary, path))) throw new Error("The worktree manager has not confirmed removal");
+
+    if (!(await removed(primary, path))) {
+      throw new Error("The worktree manager has not confirmed removal");
+    }
+
     return db.change(record.id, (row) => {
       row.phase = Phase.Archived;
       row.archiveManifest = manifest;

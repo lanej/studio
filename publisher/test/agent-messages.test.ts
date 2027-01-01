@@ -2,7 +2,12 @@ import { failedStepLogs } from "../src/tracking/job-logs.js";
 import { shortId, resolveId } from "../src/tracking/identifiers.js";
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { agentMessage, logExcerpt, readFailureEvidence, readFailureExcerpt } from "../src/tracking/messages.js";
+import {
+  agentMessage,
+  logExcerpt,
+  readFailureEvidence,
+  readFailureExcerpt,
+} from "../src/tracking/messages.js";
 import { CheckWatchState } from "../src/tracking/checks.js";
 import { checkOutputExcerpt } from "../src/tracking/excerpts.js";
 import { ActionState, type Action } from "../src/tracking/types.js";
@@ -33,7 +38,12 @@ const action: Action = {
   updatedAt: 1,
 };
 test("agent notices contain fixed fields without external evidence, execution policy or receipt commands", () => {
-  const body = agentMessage(action, pr, "delivery", "ENOENT: handoff disappeared\n" + "😀".repeat(5000));
+  const body = agentMessage(
+    action,
+    pr,
+    "delivery",
+    "ENOENT: handoff disappeared\n" + "😀".repeat(5000),
+  );
   assert(Buffer.byteLength(body) < 4096);
   assert(body.includes("PR #13"));
   assert(body.includes("ad8968bf"));
@@ -49,15 +59,22 @@ test("agent notices contain fixed fields without external evidence, execution po
 test("failure excerpts use bounded job logs and preserve a run link when diagnostics are unavailable", async () => {
   const log = `setup\tcheck\t2026-11-11T00:00:00Z ENOENT: handoff disappeared\nsetup\tcheck\t2026-11-11T00:00:00Z at status (handoffs.ts:203)`;
   assert.equal(logExcerpt(log), "ENOENT: handoff disappeared\nat status (handoffs.ts:203)");
-  const excerpt = await readFailureExcerpt(action, pr, AbortSignal.timeout(1000), (repository, run, job) => {
-    assert.equal(repository, "owner/repo");
-    assert.equal(run, "20");
-    assert.equal(job, "10");
-    return Promise.resolve(log);
-  });
+  const excerpt = await readFailureExcerpt(
+    action,
+    pr,
+    AbortSignal.timeout(1000),
+    (repository, run, job) => {
+      assert.equal(repository, "owner/repo");
+      assert.equal(run, "20");
+      assert.equal(job, "10");
+      return Promise.resolve(log);
+    },
+  );
   assert(excerpt !== undefined && excerpt.includes("ENOENT"));
   assert.equal(
-    await readFailureExcerpt(action, pr, AbortSignal.timeout(1000), () => Promise.reject(new Error("unavailable"))),
+    await readFailureExcerpt(action, pr, AbortSignal.timeout(1000), () =>
+      Promise.reject(new Error("unavailable")),
+    ),
     undefined,
   );
   const headSha = "ad8968bf" + "1".repeat(32);
@@ -145,6 +162,7 @@ test("a check can report one annotated failure when its verified job log is inac
     read(path, requestSignal) {
       requests.push(path);
       assert.equal(requestSignal, signal);
+
       return Promise.resolve(
         path === jobPath
           ? {
@@ -222,7 +240,10 @@ test("specific errors take precedence over Actions exit-code wrappers", async ()
   assert.equal(logExcerpt(wrapper + "\n" + exception), exception);
   assert.equal(logExcerpt(wrapper + "\nFinishing cleanup"), wrapper);
   assert.equal(checkOutputExcerpt({ text: wrapper, summary: annotation }), annotation);
-  assert.equal(checkOutputExcerpt({ text: wrapper, title: "Missing installer" }), "Missing installer");
+  assert.equal(
+    checkOutputExcerpt({ text: wrapper, title: "Missing installer" }),
+    "Missing installer",
+  );
   assert.equal(action.blocker.kind, "check_failed");
   const blocker = action.blocker;
   const check = {
@@ -244,23 +265,42 @@ test("specific errors take precedence over Actions exit-code wrappers", async ()
     check_run_url: "https://api.github.com/repos/owner/repo/check-runs/10",
     steps: [{ name: "Install", conclusion: "failure", started_at: stamp, completed_at: stamp }],
   };
+
   async function capture(log: string, message?: string, errorOutput?: string) {
     let annotations = 0;
     const result = await readFailureEvidence(
-      { ...action, blocker: { ...blocker, check: errorOutput === undefined ? check : { ...check, errorOutput } } },
+      {
+        ...action,
+        blocker: {
+          ...blocker,
+          check: errorOutput === undefined ? check : { ...check, errorOutput },
+        },
+      },
       pr,
       new AbortController().signal,
       {
         read(path) {
-          if (!path.includes("/annotations?")) return Promise.resolve(metadata);
+          if (!path.includes("/annotations?")) {
+            return Promise.resolve(metadata);
+          }
+
           annotations++;
-          return Promise.resolve(message === undefined ? [] : [{ annotation_level: "failure", message }]);
+
+          return Promise.resolve(
+            message === undefined ? [] : [{ annotation_level: "failure", message }],
+          );
         },
-        raw: () => Promise.resolve({ status: 200, headers: new Map<string, string>(), body: stamp + " " + log }),
+        raw: () =>
+          Promise.resolve({
+            status: 200,
+            headers: new Map<string, string>(),
+            body: stamp + " " + log,
+          }),
       },
     );
     return { source: result?.source, excerpt: result?.excerpt, annotations };
   }
+
   assert.deepEqual(await capture(wrapper, annotation), {
     source: "check_annotation",
     excerpt: annotation,
@@ -272,7 +312,11 @@ test("specific errors take precedence over Actions exit-code wrappers", async ()
     excerpt: undefined,
     annotations: 1,
   });
-  assert.deepEqual(await capture(exception, annotation), { source: "job_log", excerpt: exception, annotations: 0 });
+  assert.deepEqual(await capture(exception, annotation), {
+    source: "job_log",
+    excerpt: exception,
+    annotations: 0,
+  });
 });
 
 test("success completion is a compact readiness signal rather than a failed-run report", () => {
@@ -407,7 +451,10 @@ test("adjacent cleanup cannot replace the failed-step diagnostic", () => {
   };
   const log =
     "2026-11-13T00:01:01.900Z Error: actual failed step\n2026-11-13T00:01:02.400Z FATAL ERROR: expected cleanup fixture";
-  assert.equal(logExcerpt(failedStepLogs(log, metadata, { job: "10", run: "20" })), "Error: actual failed step");
+  assert.equal(
+    logExcerpt(failedStepLogs(log, metadata, { job: "10", run: "20" })),
+    "Error: actual failed step",
+  );
   const sameSecond = {
     ...metadata,
     steps: metadata.steps.map((step) => ({

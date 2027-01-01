@@ -32,7 +32,9 @@ const options = new Command()
 const producer = await requireProducer();
 await mkdir(options.output, { recursive: true });
 await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
-  const state = await mkdtemp(join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "st-decision-"));
+  const state = await mkdtemp(
+    join(process.platform === "darwin" ? "/private/tmp" : tmpdir(), "st-decision-"),
+  );
   await writeFile(
     join(options.output, "setup.json"),
     JSON.stringify({ fixture: fixture.directory, state, pid: process.pid }),
@@ -40,8 +42,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const agent = join(fixture.directory, "agent"),
     configFile = join(fixture.directory, "config.json");
   await mkdir(join(agent, "themes"), { recursive: true });
-  await copyFile(join(root, "resources/sage-midnight.json"), join(agent, "themes/sage-midnight.json"));
-  await writeFile(join(agent, "settings.json"), JSON.stringify({ theme: "sage-midnight", quietStartup: true }));
+  await copyFile(
+    join(root, "resources/sage-midnight.json"),
+    join(agent, "themes/sage-midnight.json"),
+  );
+  await writeFile(
+    join(agent, "settings.json"),
+    JSON.stringify({ theme: "sage-midnight", quietStartup: true }),
+  );
   const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
@@ -90,7 +98,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const server = createServer((incoming, response) => {
     void (async () => {
       let body = "";
-      for await (const chunk of incoming) body += String(chunk);
+      for await (const chunk of incoming) {
+        body += String(chunk);
+      }
       const request = z
         .object({
           model: z.enum(AgentRole),
@@ -137,7 +147,8 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
               workerAfterAnswer++;
               await finalGate;
             }
-            if (tools.length === 0)
+
+            if (tools.length === 0) {
               call = {
                 name: "write",
                 arguments: JSON.stringify({
@@ -145,10 +156,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
                   content: `${answer}\n`,
                 }),
               };
-            else
+            } else {
               text = JSON.stringify({
                 summary: "Used the scoped operator answer in decision.txt",
               });
+            }
           }
         } else {
           assert.equal(
@@ -183,12 +195,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             repairableInScope: true,
             summary: "Confirm the scoped marker before accepting this revision",
           });
-        } else
+        } else {
           text = JSON.stringify({
             approved: true,
             summary: "Read the exact verified marker revision",
           });
+        }
       }
+
       const delta = !call
         ? { role: "assistant", content: text }
         : {
@@ -206,10 +220,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       for (const [part, finish] of [
         [delta, null],
         [{}, !call ? "stop" : "tool_calls"],
-      ])
+      ]) {
         response.write(
           `data: ${JSON.stringify({ id: randomUUID(), object: "chat.completion.chunk", created: 1, model: request.model, choices: [{ index: 0, delta: part, finish_reason: finish }] })}\n\n`,
         );
+      }
       response.end("data: [DONE]\n\n");
     })().catch((error: unknown) => {
       providerError = error;
@@ -233,7 +248,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     });
   };
   const stop = async () => {
-    if (supervisor?.pid !== undefined && supervisor.exitCode === null && supervisor.signalCode === null) {
+    if (
+      supervisor?.pid !== undefined &&
+      supervisor.exitCode === null &&
+      supervisor.signalCode === null
+    ) {
       supervisor.kill("SIGTERM");
       await once(supervisor, "close");
     }
@@ -241,17 +260,28 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
   const wait = async (label: string, predicate: () => boolean | Promise<boolean>) => {
     const deadline = Date.now() + (process.env["CI"] === "true" ? 120000 : 60000);
     while (Date.now() < deadline) {
-      if (providerError !== undefined)
+      if (providerError !== undefined) {
         throw providerError instanceof Error
           ? providerError
           : new Error("Native fixture provider returned a non-error failure");
+      }
+
       const failed = store
         .attempts()
         .find(
-          (row) => row.bead !== undefined && row.phase === ExecutionPhase.Parked && pendingDecision(row) === undefined,
+          (row) =>
+            row.bead !== undefined &&
+            row.phase === ExecutionPhase.Parked &&
+            pendingDecision(row) === undefined,
         );
-      if (failed) throw new Error(`${label}: ${failed.message}`);
-      if (await predicate()) return;
+      if (failed) {
+        throw new Error(`${label}: ${failed.message}`);
+      }
+
+      if (await predicate()) {
+        return;
+      }
+
       await delay(100);
     }
     throw new Error(`${label}\n${diagnostics}`);
@@ -379,7 +409,11 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
             description: "Retain marker",
             acceptance: "File exists",
             owns: key === "one" ? ["decision.txt"] : [],
-            check: [process.execPath, "-e", 'if(!(await Bun.file("decision.txt").exists()))process.exit(42)'],
+            check: [
+              process.execPath,
+              "-e",
+              'if(!(await Bun.file("decision.txt").exists()))process.exit(42)',
+            ],
           },
         ],
       });
@@ -391,12 +425,18 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
       assert.equal((await fixture.command(["update", beadId, "--priority", priority])).code, 0);
     }
     start();
-    await wait("No real worker decision", () => attempt()?.phase === ExecutionPhase.AwaitingDecision);
+    await wait(
+      "No real worker decision",
+      () => attempt()?.phase === ExecutionPhase.AwaitingDecision,
+    );
     const first = attempt();
     assert.ok(first !== undefined);
     const initialQuestion = pendingDecision(first);
     assert.ok(initialQuestion !== undefined);
-    await wait("Writer did not settle", async () => !(await retryWriterFence(store.attempt(first.id))));
+    await wait(
+      "Writer did not settle",
+      async () => !(await retryWriterFence(store.attempt(first.id))),
+    );
     assert.equal(first.verification, undefined);
     assert.equal(first.head, undefined);
     assert.equal(workerQuestions, 1);
@@ -474,8 +514,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
         timeout: 90000,
       },
     );
-    await wait("No second real decision", () => pendingDecision(store.attempt(first.id))?.question === secondQuestion);
-    await wait("Second question writer did not settle", async () => !(await retryWriterFence(store.attempt(first.id))));
+    await wait(
+      "No second real decision",
+      () => pendingDecision(store.attempt(first.id))?.question === secondQuestion,
+    );
+    await wait(
+      "Second question writer did not settle",
+      async () => !(await retryWriterFence(store.attempt(first.id))),
+    );
     const second = store.attempt(first.id);
     const secondRequest = pendingDecision(second);
     assert.ok(secondRequest !== undefined);
@@ -485,10 +531,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(second.verification?.exitCode, 0);
     assert.equal(second.review, undefined);
     await assert.rejects(
-      run(join(root, "scripts/indie"), ["runtime", "answer", first.id, initialQuestion.id, "--text", answer], {
-        cwd: fixture.workspace,
-        env,
-      }),
+      run(
+        join(root, "scripts/indie"),
+        ["runtime", "answer", first.id, initialQuestion.id, "--text", answer],
+        {
+          cwd: fixture.workspace,
+          env,
+        },
+      ),
       /stale or superseded/u,
     );
     const lost = spawn(
@@ -500,7 +550,9 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     lost.stderr.on("data", (chunk: Buffer) => {
       errors += chunk.toString();
     });
-    const [exit] = z.tuple([z.number().nullable(), z.string().nullable()]).parse(await once(lost, "exit"));
+    const [exit] = z
+      .tuple([z.number().nullable(), z.string().nullable()])
+      .parse(await once(lost, "exit"));
     assert.equal(exit, 0, errors);
     await wait("Answer was not consumed", () => workerAfterAnswer > 0);
     const answered = store.attempt(first.id);
@@ -514,10 +566,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     assert.equal(z.object({ request: z.string() }).parse(replay).request, secondRequest.id);
     assert.deepEqual(store.attempt(first.id), answered);
     await assert.rejects(
-      run(join(root, "scripts/indie"), ["runtime", "answer", first.id, secondRequest.id, "--text", "conflict"], {
-        cwd: fixture.workspace,
-        env,
-      }),
+      run(
+        join(root, "scripts/indie"),
+        ["runtime", "answer", first.id, secondRequest.id, "--text", "conflict"],
+        {
+          cwd: fixture.workspace,
+          env,
+        },
+      ),
       /different answer/u,
     );
     assert.equal(store.attempts().filter((row) => row.bead?.id === `${parent}.ask`).length, 1);
@@ -570,7 +626,10 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
     releaseFinal?.();
     await stop();
     await writeFile(join(options.output, "supervisor.log"), diagnostics);
-    await writeFile(join(options.output, "provider-requests.json"), JSON.stringify(requests, null, 2));
+    await writeFile(
+      join(options.output, "provider-requests.json"),
+      JSON.stringify(requests, null, 2),
+    );
     const hosts = [];
     for (const record of store.attempts()) {
       if (
@@ -584,9 +643,14 @@ await withBeadsHttp(options.bd, options.dolt, async (fixture, source) => {
           /* This owned host may have finished. */
         }
         const deadline = Date.now() + 5000;
-        while (Date.now() < deadline && (await processMatchesStart(record.pid, record.started))) await delay(20);
+        while (Date.now() < deadline && (await processMatchesStart(record.pid, record.started))) {
+          await delay(20);
+        }
         const exited = !(await processMatchesStart(record.pid, record.started));
-        if (!exited) process.kill(-record.pid, "SIGKILL");
+        if (!exited) {
+          process.kill(-record.pid, "SIGKILL");
+        }
+
         hosts.push({
           attempt: record.id,
           pid: record.pid,

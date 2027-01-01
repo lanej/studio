@@ -40,7 +40,14 @@ const outputs: Record<Capability, Readonly<Record<string, Projection>>> = {
   history: historyOutputs,
   review: {
     "review-request": fields(["reviewId", "pullRequestUrl"]),
-    "review-status": fields(["reviewId", "pullRequestUrl", "state", "reviewedHeadSha", "findings", "reason"]),
+    "review-status": fields([
+      "reviewId",
+      "pullRequestUrl",
+      "state",
+      "reviewedHeadSha",
+      "findings",
+      "reason",
+    ]),
     "review-publish": fields(["reviewId", "pullRequestUrl", "reviewedHeadSha", "reviewUrl"]),
   },
   publication: publicationOutputs,
@@ -59,12 +66,18 @@ export const agentOutputExceptions: Readonly<Record<string, string>> = {
   "pr instructions": "Repository-authored Markdown instructions",
   "pr validate": "Draft validation result and findings",
   "pr plan": "Pinned local review briefing or complete advisory plan",
+  "pr evidence-init": "Seed contributor or repository evidence policy",
   "pr evidence": "Versioned evidence manifest and rendered tables for a pinned review",
   "publication-request": "Binary publication request and receipt protocol",
 };
 
-export function agentProjection(parsed: Pick<ParsedCommand, "capability" | "positionals">): Projection | undefined {
+export function agentProjection(
+  parsed: Pick<ParsedCommand, "capability" | "positionals">,
+): Projection | undefined {
   const command = parsed.positionals[0] ?? "";
-  if (parsed.capability === "publication" && command === "pr") return undefined;
+  if (parsed.capability === "publication" && command === "pr") {
+    return undefined;
+  }
+
   return outputs[parsed.capability][command];
 }

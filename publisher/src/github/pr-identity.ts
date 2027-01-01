@@ -1,5 +1,8 @@
 export function parseGitHubPR(url: string) {
-  const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)\/?$/.exec(url);
+  const match =
+    /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)\/?$/.exec(
+      url,
+    );
   const [, owner, repository, pull] = match ?? [];
   if (
     owner === undefined ||
@@ -7,8 +10,10 @@ export function parseGitHubPR(url: string) {
     pull === undefined ||
     [".", ".."].includes(owner) ||
     [".", ".."].includes(repository)
-  )
+  ) {
     throw new Error("Invalid GitHub PR URL");
+  }
+
   return { owner, repository, pull };
 }
 

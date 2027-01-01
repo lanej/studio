@@ -19,7 +19,9 @@ async function boundaryCheck(stage: string, ...args: Parameters<typeof runCheck>
     );
     return result;
   } catch (error) {
-    console.error(`[verification] ${stage}: error after ${String(Math.round(performance.now() - started))}ms`);
+    console.error(
+      `[verification] ${stage}: error after ${String(Math.round(performance.now() - started))}ms`,
+    );
     throw error;
   }
 }
@@ -62,9 +64,16 @@ try {
   const dependency = join(checkout, "node_modules", "fixture");
   await mkdir(dependency, { recursive: true });
   await writeFile(join(dependency, "index.js"), 'module.exports="verified dependency";');
-  await ordinary(["config", "http.https://fixture.invalid/.extraheader", "Fixture-Authority: owned-config-sentinel"]);
+  await ordinary([
+    "config",
+    "http.https://fixture.invalid/.extraheader",
+    "Fixture-Authority: owned-config-sentinel",
+  ]);
   const originalMetadata = (await git(["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
-  await writeFile(join(originalMetadata, "config.worktree"), "[fixture]\n authority = owned-worktree-sentinel\n");
+  await writeFile(
+    join(originalMetadata, "config.worktree"),
+    "[fixture]\n authority = owned-worktree-sentinel\n",
+  );
   const originalGitConfig = await readFile(join(project, ".git", "config"), "utf8");
   await assertVerificationIsolation(checkout);
   const before = await gitState(checkout, "worker", git);
@@ -124,9 +133,16 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
   assert(address !== null && typeof address !== "string");
   const script = `const fs = require("node:fs"); const net=require("node:net"); let denied=0; try{fs.writeFileSync(${JSON.stringify(sentinel)},"tampered")}catch{denied++} try{fs.readFileSync(${JSON.stringify(sentinel)})}catch{denied++} try{fs.writeFileSync(${JSON.stringify(join(checkout, "source.txt"))},"tampered")}catch{denied++} if(require("./node_modules/fixture/index.js")!=="verified dependency")process.exit(24);try{fs.writeFileSync("node_modules/fixture/index.js","tampered dependency")}catch{denied++}try{fs.writeFileSync(${JSON.stringify(join(project, ".git", "config"))},"tampered metadata")}catch{denied++}fs.mkdirSync("build-output");fs.writeFileSync("build-output/result.txt","isolated output"); if(denied!==5){console.error("Expected 5 rejected protected writes/reads; observed "+String(denied));process.exit(21);} const socket=net.connect({host:"127.0.0.1",port:${String(address.port)}}); socket.on("connect",()=>process.exit(22)); socket.on("error",()=>process.exit(0)); setTimeout(()=>process.exit(23),2000);`;
   const developerGit =
-    process.platform === "darwin" ? await realpath((await run("/usr/bin/xcrun", ["--find", "git"])).trim()) : undefined;
+    process.platform === "darwin"
+      ? await realpath((await run("/usr/bin/xcrun", ["--find", "git"])).trim())
+      : undefined;
   const inspectGit = `const fs=require("node:fs");const cp=require("node:child_process");${gitProbe}for(const path of ${JSON.stringify([join(project, ".git", "config"), join(originalMetadata, "config.worktree"), join(checkout, ".git")])}){try{if(fs.readFileSync(path,"utf8").trim().length>0)process.exit(41)}catch{}}const head=command("/usr/bin/git",["rev-parse","HEAD"]).trim();if(head!==${JSON.stringify(before.gitHead)})process.exit(42);const status=command("/usr/bin/git",["status","--porcelain"]);if(status.trim().length>0)process.exit(43);const config=command("/usr/bin/git",["config","--list"]);${developerGit === undefined ? "" : `const developerGit=fs.realpathSync(command("/usr/bin/xcrun",["--find","git"]).trim());if(developerGit!==${JSON.stringify(developerGit)})process.exit(45);`}if(config.includes("owned-config-sentinel")||config.includes("owned-worktree-sentinel"))process.exit(44);`;
-  const sanitized = await verificationSandbox(checkout, [process.execPath, "-e", inspectGit], [], snapshot);
+  const sanitized = await verificationSandbox(
+    checkout,
+    [process.execPath, "-e", inspectGit],
+    [],
+    snapshot,
+  );
   try {
     assert((await lstat(join(sanitized.cwd, "node_modules"))).isDirectory());
     const result = await boundaryCheck(
@@ -144,10 +160,20 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
     await sanitized.close();
   }
   await assert.rejects(
-    verificationSandbox(checkout, [process.execPath, "--version"], [join(project, ".git", "config")], snapshot),
+    verificationSandbox(
+      checkout,
+      [process.execPath, "--version"],
+      [join(project, ".git", "config")],
+      snapshot,
+    ),
     /original Git metadata/u,
   );
-  const sandbox = await verificationSandbox(checkout, [process.execPath, "-e", script], [], snapshot);
+  const sandbox = await verificationSandbox(
+    checkout,
+    [process.execPath, "-e", script],
+    [],
+    snapshot,
+  );
   try {
     const result = await boundaryCheck(
       "isolation fences and network",
@@ -159,7 +185,10 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
     );
     assert.equal(result.exitCode, 0, result.output);
     await sandbox.assertSourceUnchanged();
-    assert.equal(await readFile(join(sandbox.cwd, "build-output/result.txt"), "utf8"), "isolated output");
+    assert.equal(
+      await readFile(join(sandbox.cwd, "build-output/result.txt"), "utf8"),
+      "isolated output",
+    );
     await assert.rejects(access(join(checkout, "build-output/result.txt")));
   } finally {
     await sandbox.close();
@@ -171,7 +200,10 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
   }
   assert.equal(await readFile(sentinel, "utf8"), "private-policy");
   assert.equal(await readFile(join(project, ".git", "config"), "utf8"), originalGitConfig);
-  assert.equal(await readFile(join(dependency, "index.js"), "utf8"), 'module.exports="verified dependency";');
+  assert.equal(
+    await readFile(join(dependency, "index.js"), "utf8"),
+    'module.exports="verified dependency";',
+  );
   assert.equal(await readFile(join(checkout, "source.txt"), "utf8"), "reviewed source");
   const privateTools = join(fixture, "private-tools");
   await mkdir(privateTools);
@@ -184,7 +216,12 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
   const previousPath = process.env["PATH"];
   process.env["PATH"] = `${privateTools}${delimiter}${previousPath ?? ""}`;
   try {
-    const nested = await verificationSandbox(checkout, [process.execPath, "-e", nestedGitScript], [], snapshot);
+    const nested = await verificationSandbox(
+      checkout,
+      [process.execPath, "-e", nestedGitScript],
+      [],
+      snapshot,
+    );
     try {
       assert.equal(nested.environment["GIT_DIR"], undefined);
       assert.equal(nested.environment["GIT_WORK_TREE"], undefined);
@@ -203,10 +240,16 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
       await nested.close();
     }
   } finally {
-    if (previousPath === undefined) delete process.env["PATH"];
-    else process.env["PATH"] = previousPath;
+    if (previousPath === undefined) {
+      delete process.env["PATH"];
+    } else {
+      process.env["PATH"] = previousPath;
+    }
   }
-  await assert.rejects(verificationSandbox(checkout, [process.execPath, "--version"], [sentinel]), /credentials/u);
+  await assert.rejects(
+    verificationSandbox(checkout, [process.execPath, "--version"], [sentinel]),
+    /credentials/u,
+  );
   // A configured private file remains hidden even inside a broad system read mount.
   const previousConfig = process.env["STUDIO_CONFIG"];
   process.env["STUDIO_CONFIG"] = "/etc/hosts";
@@ -235,8 +278,11 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
       await masked.close();
     }
   } finally {
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
   }
   const mutate = await verificationSandbox(
     checkout,
@@ -262,7 +308,12 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
     // A deliberately detached descendant survives ordinary group cleanup, but only has scratch writes.
     const descendant = `const fs=require("node:fs");let ticks=0;const timer=setInterval(()=>{if(!fs.existsSync("build-output/trigger")&&ticks++<100)return;clearInterval(timer);let denied=false;try{fs.writeFileSync(${JSON.stringify(join(checkout, "source.txt"))},"late mutation")}catch{denied=true}fs.writeFileSync("build-output/late-result",String(denied));},20);`;
     const launch = `const fs=require("node:fs");fs.mkdirSync("build-output"); const child=require("node:child_process").spawn(process.execPath,["-e",${JSON.stringify(descendant)}],{detached:true,stdio:"ignore"});fs.writeFileSync("build-output/child-pid",String(child.pid));child.unref();`;
-    const lingering = await verificationSandbox(checkout, [process.execPath, "-e", launch], [], snapshot);
+    const lingering = await verificationSandbox(
+      checkout,
+      [process.execPath, "-e", launch],
+      [],
+      snapshot,
+    );
     let detached: { pid: number; started: string } | undefined;
     try {
       const result = await boundaryCheck(
@@ -275,7 +326,9 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
       );
       assert.equal(result.exitCode, 0, result.output);
       await lingering.assertSourceUnchanged();
-      const childPid = Number(await readFile(join(lingering.cwd, "build-output/child-pid"), "utf8"));
+      const childPid = Number(
+        await readFile(join(lingering.cwd, "build-output/child-pid"), "utf8"),
+      );
       assert(Number.isSafeInteger(childPid) && childPid > 0);
       const childStart = await processStart(childPid);
       detached = { pid: childPid, started: childStart };
@@ -297,19 +350,27 @@ console.log(JSON.stringify({ stdlib: basename("/fixtures/source.txt"), source, p
           process.kill(childPid, "SIGKILL");
           throw new Error("Detached fixture did not settle");
         }
+
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
     } finally {
-      if (detached && (await processMatchesStart(detached.pid, detached.started)))
+      if (detached && (await processMatchesStart(detached.pid, detached.started))) {
         process.kill(detached.pid, "SIGKILL");
+      }
+
       await lingering.close();
     }
   }
+
   console.log(
     "Native verifier boundary confines source/dependency writes to disposable snapshots, rejects source mutations, blocks controller-state/network access, and confines late detached descendants.",
   );
 } finally {
-  if (previous === undefined) delete process.env["STUDIO_STATE_DIR"];
-  else process.env["STUDIO_STATE_DIR"] = previous;
+  if (previous === undefined) {
+    delete process.env["STUDIO_STATE_DIR"];
+  } else {
+    process.env["STUDIO_STATE_DIR"] = previous;
+  }
+
   await rm(fixture, { recursive: true, force: true });
 }

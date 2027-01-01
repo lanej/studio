@@ -19,8 +19,13 @@ export const nextStepDefaults: Record<NextStep, string> = {
   required_check_missing: "Check its status",
 };
 
-export function actionNextStep(notice: SafeNotice, checkRepairAllowed?: boolean): NextStep | undefined {
-  if (notice.role !== "owner") return undefined;
+export function actionNextStep(
+  notice: SafeNotice,
+  checkRepairAllowed?: boolean,
+): NextStep | undefined {
+  if (notice.role !== "owner") {
+    return undefined;
+  }
 
   switch (notice.kind) {
     case "conflict":
@@ -41,7 +46,10 @@ export function actionNextStep(notice: SafeNotice, checkRepairAllowed?: boolean)
   }
 }
 
-export function configuredNextStep(nextSteps: AutomationPolicy["nextSteps"], state: NextStep): string | undefined {
+export function configuredNextStep(
+  nextSteps: AutomationPolicy["nextSteps"],
+  state: NextStep,
+): string | undefined {
   const prompt = nextSteps?.[state];
   return state === "merge_blocked" && prompt === "Inspect the merge blocker" ? undefined : prompt;
 }

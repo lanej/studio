@@ -41,7 +41,11 @@ setInterval(()=>{},1000);
     { mode: 0o700 },
   );
   let sequence = 0;
-  const run = async <T>(mode: string, use: Parameters<typeof withBeadsServer<T>>[2], timeout = 2000) => {
+  const run = async <T>(
+    mode: string,
+    use: Parameters<typeof withBeadsServer<T>>[2],
+    timeout = 2000,
+  ) => {
     const record = join(directory, `process-${String(++sequence)}.jsonl`);
     try {
       return await withBeadsServer(
@@ -62,9 +66,12 @@ setInterval(()=>{},1000);
       assert.ok(started !== undefined);
       assert.deepEqual(started.args, ["serve", "--addr", "127.0.0.1:0"]);
       assert.throws(() => process.kill(started.pid, 0), { code: "ESRCH" });
-      if (mode !== "exit" && mode !== "exit-after-bind") assert.equal(receipts.at(-1)?.event, "stopped");
+      if (mode !== "exit" && mode !== "exit-after-bind") {
+        assert.equal(receipts.at(-1)?.event, "stopped");
+      }
     }
   };
+
   return {
     directory,
     run,
@@ -99,8 +106,11 @@ await test("owned HTTP service announces its atomic port-zero bind across stdout
   } finally {
     await new Promise<void>((resolve, reject) => {
       occupied.close((error) => {
-        if (error) reject(error);
-        else resolve();
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
       });
     });
     await owned.close();
@@ -121,8 +131,9 @@ await test("invalid address, oversized output, early exit, spawn error and start
       "http://192.0.2.1:1234",
       "http://127.0.0.1:1234/path",
       "http://user@127.0.0.1:1234",
-    ])
+    ]) {
       await assert.rejects(owned.run(url, never), /Invalid.*address announcement/u);
+    }
     await assert.rejects(owned.run("oversize", never), /exceeded 8000 bytes/u);
     await assert.rejects(owned.run("exit", never), /code 7.*fixture startup failed/u);
     await assert.rejects(owned.run("hang", never), /did not announce.*fixture waiting/u);
@@ -133,7 +144,11 @@ await test("invalid address, oversized output, early exit, spawn error and start
       }),
     );
     await assert.rejects(
-      withBeadsServer(join(owned.directory, "does-not-exist"), { cwd: owned.directory, env: process.env }, never),
+      withBeadsServer(
+        join(owned.directory, "does-not-exist"),
+        { cwd: owned.directory, env: process.env },
+        never,
+      ),
       /ENOENT/u,
     );
   } finally {

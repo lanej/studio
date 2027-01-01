@@ -7,13 +7,16 @@ export const askTool = "ask_user_question";
 const weightedTradeoff = Type.Object({
   text: Type.String({ minLength: 1, maxLength: 240, description: "One concrete consequence." }),
   weight: Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)], {
-    description: "Magnitude for this decision. 1 is minor, 2 is material, and 3 can determine the choice.",
+    description:
+      "Magnitude for this decision. 1 is minor, 2 is material, and 3 can determine the choice.",
   }),
 });
 
 const optionFields = {
   label: Type.String(),
-  description: Type.String({ description: "Describe the approach in Markdown. Lead with what the option changes." }),
+  description: Type.String({
+    description: "Describe the approach in Markdown. Lead with what the option changes.",
+  }),
   tradeoffs: Type.Optional(
     Type.Object({
       benefits: Type.Array(weightedTradeoff, {
@@ -25,16 +28,24 @@ const optionFields = {
         description: "Distinct downsides, most consequential first.",
       }),
       condition: Type.Optional(
-        Type.String({ minLength: 1, maxLength: 240, description: "A condition that favors this option." }),
+        Type.String({
+          minLength: 1,
+          maxLength: 240,
+          description: "A condition that favors this option.",
+        }),
       ),
     }),
   ),
-  details: Type.Optional(Type.String({ description: "Supporting Markdown detail for the expanded view." })),
+  details: Type.Optional(
+    Type.String({ description: "Supporting Markdown detail for the expanded view." }),
+  ),
 };
 
 export const questionToolFields = {
   question: Type.String(),
-  context: Type.Optional(Type.String({ description: "One short sentence with facts needed to decide." })),
+  context: Type.Optional(
+    Type.String({ description: "One short sentence with facts needed to decide." }),
+  ),
   recommendation: Type.Optional(
     Type.Object({
       option: Type.String({ description: "Copy the exact label of your recommended option." }),

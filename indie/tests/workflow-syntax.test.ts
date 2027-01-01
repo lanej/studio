@@ -94,11 +94,17 @@ ${extra}    steps:
   assert.equal(languageAt(matrix("[ubuntu-latest, macos-latest]"), "matrix-code"), "bash");
   assert.equal(languageAt(matrix("[ubuntu-latest, windows-latest]"), "matrix-code"), undefined);
   assert.equal(
-    languageAt(matrix("[ubuntu-latest]", "        include:\n          - os: windows-latest\n"), "matrix-code"),
+    languageAt(
+      matrix("[ubuntu-latest]", "        include:\n          - os: windows-latest\n"),
+      "matrix-code",
+    ),
     undefined,
   );
   assert.equal(
-    languageAt(matrix("[ubuntu-latest]", "        include:\n          - flavor: debug\n"), "matrix-code"),
+    languageAt(
+      matrix("[ubuntu-latest]", "        include:\n          - flavor: debug\n"),
+      "matrix-code",
+    ),
     "bash",
   );
 });
@@ -121,10 +127,18 @@ await test("only physical block-scalar content receives the embedded language", 
           echo folded
 
           echo final`;
-  for (const line of ["echo environment", "echo inline", "echo quoted", "run: |2-", "following-property"])
+  for (const line of [
+    "echo environment",
+    "echo inline",
+    "echo quoted",
+    "run: |2-",
+    "following-property",
+  ]) {
     assert.equal(languageAt(source, line), undefined, line);
-  for (const line of ["echo first", "echo second", "echo folded", "echo final"])
+  }
+  for (const line of ["echo first", "echo second", "echo folded", "echo final"]) {
     assert.equal(languageAt(source, line), "bash", line);
+  }
   assert.equal(languageAt(source.replaceAll("\n", "\r\n"), "echo second"), "bash");
 });
 

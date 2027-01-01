@@ -26,7 +26,9 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 function readJson(path: string): unknown {
-  return lstatSync(path, { throwIfNoEntry: false }) === undefined ? {} : JSON.parse(readFileSync(path, "utf8"));
+  return lstatSync(path, { throwIfNoEntry: false }) === undefined
+    ? {}
+    : JSON.parse(readFileSync(path, "utf8"));
 }
 
 function atomicJson(path: string, value: unknown): void {
@@ -34,7 +36,10 @@ function atomicJson(path: string, value: unknown): void {
   const fd = openSync(temporary, "wx", 0o600);
   try {
     const mode = statSync(path, { throwIfNoEntry: false })?.mode;
-    if (mode !== undefined) fchmodSync(fd, mode & 0o777);
+    if (mode !== undefined) {
+      fchmodSync(fd, mode & 0o777);
+    }
+
     writeFileSync(fd, `${JSON.stringify(value, null, 2)}\n`);
     renameSync(temporary, path);
   } finally {
@@ -56,8 +61,10 @@ function withConfigureLock(agent: string, operation: () => void): void {
     try {
       // Closing this descriptor releases the same flock used by older Studio releases.
       const lockExclusive = 2;
-      if (libc.symbols.flock(fd, lockExclusive) !== 0)
+      if (libc.symbols.flock(fd, lockExclusive) !== 0) {
         throw new Error("Could not lock the Pi settings for configuration");
+      }
+
       operation();
     } finally {
       closeSync(fd);
@@ -68,9 +75,14 @@ function withConfigureLock(agent: string, operation: () => void): void {
 }
 
 function installDefaultConfig(root: string): void {
-  if (process.env["STUDIO_CONFIG"] !== undefined) return;
+  if (process.env["STUDIO_CONFIG"] !== undefined) {
+    return;
+  }
+
   const { directory, toml, json } = defaultConfigPaths();
-  if ([toml, json].some((path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined)) return;
+  if ([toml, json].some((path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined)) {
+    return;
+  }
 
   const contents = readFileSync(join(root, "config.example.toml"));
   mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -78,10 +90,15 @@ function installDefaultConfig(root: string): void {
   const fd = openSync(temporary, "wx", 0o600);
   try {
     writeFileSync(fd, contents);
-    if (lstatSync(json, { throwIfNoEntry: false }) !== undefined) return;
+    if (lstatSync(json, { throwIfNoEntry: false }) !== undefined) {
+      return;
+    }
+
     linkSync(temporary, toml);
   } catch (error) {
-    if (!object(error) || error["code"] !== "EEXIST") throw error;
+    if (!object(error) || error["code"] !== "EEXIST") {
+      throw error;
+    }
   } finally {
     closeSync(fd);
     rmSync(temporary, { force: true });
@@ -94,18 +111,32 @@ function configure(packagePath: string, agent: string): void {
     statSync(join(root, "node_modules/@earendil-works/pi-coding-agent/package.json"), {
       throwIfNoEntry: false,
     })?.isFile() !== true
-  )
-    throw new Error("Install dependencies with bun install --frozen-lockfile --ignore-scripts first.");
+  ) {
+    throw new Error(
+      "Install dependencies with bun install --frozen-lockfile --ignore-scripts first.",
+    );
+  }
+
   const bun = Bun.which("bun");
-  if (bun === null)
-    throw new Error("Studio requires Bun on PATH. Install a version satisfying package.json engines.bun.");
+  if (bun === null) {
+    throw new Error(
+      "Studio requires Bun on PATH. Install a version satisfying package.json engines.bun.",
+    );
+  }
+
   const run = (script: string) => {
     const result = spawnSync(
       bun,
-      ["--no-env-file", `--config=${join(root, "resources/bunfig.toml")}`, join(root, "scripts", script)],
+      [
+        "--no-env-file",
+        `--config=${join(root, "resources/bunfig.toml")}`,
+        join(root, "scripts", script),
+      ],
       { stdio: "inherit" },
     );
-    if (result.status !== 0) throw new Error(`Studio ${script} failed`, { cause: result.error ?? result.signal });
+    if (result.status !== 0) {
+      throw new Error(`Studio ${script} failed`, { cause: result.error ?? result.signal });
+    }
   };
   run("runtime.mjs");
   mkdirSync(agent, { recursive: true });
@@ -113,17 +144,39 @@ function configure(packagePath: string, agent: string): void {
   withConfigureLock(agent, () => {
     const settings = join(agent, "settings.json");
     const registration = join(agent, "studio-package.json");
-    if ([settings, registration].some((path) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true))
-      throw new Error("Preserving linked Pi settings or registration. Configure its source explicitly.");
+    if (
+      [settings, registration].some(
+        (path) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true,
+      )
+    ) {
+      throw new Error(
+        "Preserving linked Pi settings or registration. Configure its source explicitly.",
+      );
+    }
+
     const value = readJson(settings);
-    if (!object(value)) throw new Error("Pi settings must be an object. Existing file preserved.");
+    if (!object(value)) {
+      throw new Error("Pi settings must be an object. Existing file preserved.");
+    }
+
     const packages = "packages" in value ? value["packages"] : [];
-    if (!Array.isArray(packages)) throw new Error("Pi packages must be an array. Existing file preserved.");
+    if (!Array.isArray(packages)) {
+      throw new Error("Pi packages must be an array. Existing file preserved.");
+    }
+
     const record = readJson(registration);
-    if (!object(record)) throw new Error("Invalid Studio registration. Existing settings preserved.");
-    const managed = "packages" in record ? record["packages"] : "package" in record ? [record["package"]] : [];
-    if (!Array.isArray(managed) || !managed.every((path): path is string => typeof path === "string"))
+    if (!object(record)) {
       throw new Error("Invalid Studio registration. Existing settings preserved.");
+    }
+
+    const managed =
+      "packages" in record ? record["packages"] : "package" in record ? [record["package"]] : [];
+    if (
+      !Array.isArray(managed) ||
+      !managed.every((path): path is string => typeof path === "string")
+    ) {
+      throw new Error("Invalid Studio registration. Existing settings preserved.");
+    }
 
     const legacyTheme = join(agent, "themes/dotfiles.json");
     const owned = new Set([...managed, root]);
@@ -138,20 +191,36 @@ function configure(packagePath: string, agent: string): void {
     const managedTheme =
       priorTarget !== undefined &&
       [...owned].some(
-        (path) => join(resolve(path), "resources/theme.json") === resolve(dirname(legacyTheme), priorTarget),
+        (path) =>
+          join(resolve(path), "resources/theme.json") ===
+          resolve(dirname(legacyTheme), priorTarget),
       );
 
     // Retain both sides until settings commit so a retry can remove only Studio registrations.
     atomicJson(registration, { packages: [...owned] });
     const retainedPackages: unknown[] = packages;
-    value["packages"] = [...retainedPackages.filter((item) => typeof item !== "string" || !owned.has(item)), root];
-    if (!("theme" in value) || (managedTheme && value["theme"] === "dotfiles")) value["theme"] = "sage-midnight";
-    if (!("quietStartup" in value)) value["quietStartup"] = true;
-    if (!("editorPaddingX" in value)) value["editorPaddingX"] = 1;
+    value["packages"] = [
+      ...retainedPackages.filter((item) => typeof item !== "string" || !owned.has(item)),
+      root,
+    ];
+    if (!("theme" in value) || (managedTheme && value["theme"] === "dotfiles")) {
+      value["theme"] = "sage-midnight";
+    }
+
+    if (!("quietStartup" in value)) {
+      value["quietStartup"] = true;
+    }
+
+    if (!("editorPaddingX" in value)) {
+      value["editorPaddingX"] = 1;
+    }
+
     atomicJson(settings, value);
     if (managedTheme) {
       try {
-        if (legacyTarget() === priorTarget) rmSync(legacyTheme, { force: true });
+        if (legacyTarget() === priorTarget) {
+          rmSync(legacyTheme, { force: true });
+        }
       } catch (error) {
         console.warn(`Indie registered Headland. Retry configuration to remove the old theme link: ${String(error)}`);
       }
@@ -162,8 +231,14 @@ function configure(packagePath: string, agent: string): void {
 
 try {
   const packagePath = process.argv[2];
-  if (packagePath === undefined) throw new Error("Usage: bun scripts/configure.ts PACKAGE [PI_AGENT_DIRECTORY]");
-  configure(packagePath, process.env["PI_CODING_AGENT_DIR"] ?? process.argv[3] ?? join(homedir(), ".pi/agent"));
+  if (packagePath === undefined) {
+    throw new Error("Usage: bun scripts/configure.ts PACKAGE [PI_AGENT_DIRECTORY]");
+  }
+
+  configure(
+    packagePath,
+    process.env["PI_CODING_AGENT_DIR"] ?? process.argv[3] ?? join(homedir(), ".pi/agent"),
+  );
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

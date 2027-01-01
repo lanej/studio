@@ -12,6 +12,7 @@ export type RunStage = (
   signal: AbortSignal,
   pid: (pid: number, active: boolean) => void,
 ) => Promise<StageResult>;
+
 export const createStageRunner =
   (workerPath: string): RunStage =>
   async (role, input, schema, instructions, model, signal, pid) => {
@@ -28,7 +29,10 @@ export const createStageRunner =
       env: { ...process.env, PI_SKIP_VERSION_CHECK: "1" },
       execArgv: [],
     });
-    if (child.pid !== undefined) pid(child.pid, true);
+    if (child.pid !== undefined) {
+      pid(child.pid, true);
+    }
+
     let raw: string | undefined, failure: Error | undefined;
     const stop = () => {
       child.kill("SIGKILL");
@@ -42,7 +46,7 @@ export const createStageRunner =
       await new Promise<void>((resolve, reject) => {
         child.once("error", reject);
         child.once("exit", (code, exitSignal) => {
-          if (failure || raw === undefined || signal.aborted || code !== 0)
+          if (failure || raw === undefined || signal.aborted || code !== 0) {
             reject(
               failure ??
                 new Error(
@@ -51,7 +55,9 @@ export const createStageRunner =
                     : `PR worker exited ${raw === undefined ? "without a result" : "before successful completion"} (${String(exitSignal ?? code)})`,
                 ),
             );
-          else resolve();
+          } else {
+            resolve();
+          }
         });
         child.on("message", (value: unknown) => {
           if (typeof value !== "object" || value === null) {
@@ -59,14 +65,30 @@ export const createStageRunner =
             stop();
             return;
           }
-          if ("type" in value && value.type === "done" && "text" in value && typeof value.text === "string") {
+
+          if (
+            "type" in value &&
+            value.type === "done" &&
+            "text" in value &&
+            typeof value.text === "string"
+          ) {
             raw = value.text;
-            if (child.connected) child.send({ type: "result_ack", attempt: 1 }, () => {});
+            if (child.connected) {
+              child.send({ type: "result_ack", attempt: 1 }, () => {});
+            }
           }
+
           if ("type" in value && value.type === "failure") {
-            failure = new Error("error" in value && typeof value.error === "string" ? value.error : "PR worker failed");
-            if (child.connected) child.send({ type: "result_ack", attempt: 1 }, () => {});
+            failure = new Error(
+              "error" in value && typeof value.error === "string"
+                ? value.error
+                : "PR worker failed",
+            );
+            if (child.connected) {
+              child.send({ type: "result_ack", attempt: 1 }, () => {});
+            }
           }
+
           if ("type" in value && value.type === "tool") {
             failure = new Error("PR drafting workers cannot use tools");
             stop();
@@ -76,11 +98,16 @@ export const createStageRunner =
           stop();
         } else {
           child.send({ type: "start", attempt: 1, task, model }, (error) => {
-            if (error && !signal.aborted) reject(failure ?? error);
+            if (error && !signal.aborted) {
+              reject(failure ?? error);
+            }
           });
         }
       });
-      if (raw === undefined || Buffer.byteLength(raw) > 65536) throw new Error("Invalid PR worker output size");
+      if (raw === undefined || Buffer.byteLength(raw) > 65536) {
+        throw new Error("Invalid PR worker output size");
+      }
+
       const json = raw.trim().replace(/^```(?:json)?\s*\n([\s\S]*)\n```$/u, "$1");
       let result: unknown;
       try {
@@ -88,6 +115,7 @@ export const createStageRunner =
       } catch {
         result = null;
       }
+
       return {
         role,
         model,
@@ -99,9 +127,16 @@ export const createStageRunner =
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", stop);
-      if (child.exitCode === null && child.signalCode === null) stop();
-      if (child.pid !== undefined) pid(child.pid, false);
+      if (child.exitCode === null && child.signalCode === null) {
+        stop();
+      }
+
+      if (child.pid !== undefined) {
+        pid(child.pid, false);
+      }
     }
   };
 
-export const runStage = createStageRunner(workerModule("job", new URL("../worker.js", import.meta.url).href));
+export const runStage = createStageRunner(
+  workerModule("job", new URL("../worker.js", import.meta.url).href),
+);

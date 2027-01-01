@@ -21,10 +21,13 @@ export async function withAllocation<T>(
     const previous = store.allocationOwner();
     if (
       (!previous ||
-        (!(await processMatchesStart(previous.pid, previous.started)) && !processGroupExists(previous.pid))) &&
+        (!(await processMatchesStart(previous.pid, previous.started)) &&
+          !processGroupExists(previous.pid))) &&
       store.reserveAllocation(owner, previous?.id)
-    )
+    ) {
       break;
+    }
+
     await delay(100);
   }
   try {

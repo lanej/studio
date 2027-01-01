@@ -24,7 +24,10 @@ export function compactModelLabel(id: string): string {
   const [, gpt, reasoning, variant] =
     /^(?:openai\.)?(?:gpt-(\d+(?:\.\d+)?o?)|(o\d+))(?:-([a-z0-9][a-z0-9-]*))?$/u.exec(id) ?? [];
   const version = gpt ?? reasoning;
-  if (version === undefined) return id;
+  if (version === undefined) {
+    return id;
+  }
+
   const name =
     variant === undefined
       ? ""

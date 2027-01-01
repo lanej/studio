@@ -170,8 +170,10 @@ export function activityIndicator(
     glyph =
       frames[Math.abs(Math.trunc(presentation.frame)) % frames.length] ?? glyph;
   }
+
   const label = statusText(activity.label);
   const separator = presentation.ascii === true ? " - " : " · ";
+
   return theme[appearance.tone](
     presentation.compact === true && label.length > 0
       ? `${glyph} ${label}`
@@ -215,6 +217,7 @@ export function renderStatusMark(
   const glyph = statusText(
     presentation.ascii === true ? (mark.ascii ?? "*") : mark.glyph,
   );
+
   return statusPaint(
     theme,
     mark.tone,
@@ -237,8 +240,10 @@ export function renderStatusCounts(
 ): string {
   return counts
     .map((count) => {
-      if (!Number.isSafeInteger(count.value) || count.value < 0)
+      if (!Number.isSafeInteger(count.value) || count.value < 0) {
         throw new RangeError("Status counts must be nonnegative safe integers");
+      }
+
       return statusPaint(
         theme,
         count.tone,
@@ -274,6 +279,7 @@ export function conditionCounts(
       counts.stale++;
       continue;
     }
+
     switch (condition.state) {
       case ConditionState.Satisfied:
         counts.satisfied++;
@@ -300,7 +306,10 @@ export function conditionSummary(
   presentation: StatusPresentation = {},
 ): string {
   const counts = conditionCounts(conditions);
-  if (counts.total === 0) return "No conditions supplied";
+  if (counts.total === 0) {
+    return "No conditions supplied";
+  }
+
   return [
     `${String(counts.satisfied)} satisfied`,
     counts.partial === 0 ? "" : `${String(counts.partial)} partial`,

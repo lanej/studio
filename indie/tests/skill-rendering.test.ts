@@ -19,7 +19,13 @@ import {
   ToolExecutionComponent,
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
-import { Text, stripTerminalSequences, visibleWidth, ProcessTerminal, TuiMainScreen } from "@earendil-works/pi-tui";
+import {
+  Text,
+  stripTerminalSequences,
+  visibleWidth,
+  ProcessTerminal,
+  TuiMainScreen,
+} from "@earendil-works/pi-tui";
 import { claudeTools } from "../model-tools/dialects/claude.ts";
 import { modelToolRenderers } from "../model-tools/rendering.ts";
 import { readRenderers, registerReadRendering } from "../model-tools/read-renderer.ts";
@@ -28,6 +34,7 @@ import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/mode
 
 const document =
   "# Skill heading\n\n- first item\n- **second item**\n\n[Documentation](https://example.com/skill)\n\n```ts\nconst answer = 42;\n```\n";
+
 type Resolver = Parameters<ExtensionAPI["registerToolRenderer"]>[0];
 
 await test("File read middleware composes without changing other tools or call renderers", () => {
@@ -49,11 +56,12 @@ await test("File read middleware composes without changing other tools or call r
   });
   assert.equal(nextCalls, 1);
   assert.equal(result?.renderCall, base.renderCall);
-  for (const name of ["skill", "bash", "grep", "write"])
+  for (const name of ["skill", "bash", "grep", "write"]) {
     assert.equal(
       resolver(name, () => base),
       base,
     );
+  }
   assert.equal(
     resolver("read", () => undefined),
     undefined,
@@ -72,7 +80,13 @@ await test("expanded Markdown reads render documents and ranges while retaining 
   await mkdir(join(cwd, "example"));
   await writeFile(join(cwd, "example/SKILL.md"), document);
   const referencePath = "example/verification.MD";
-  const section = ["## Verification", "", "| Layer | Status |", "| --- | --- |", "| Tile | Ready |"].join("\n");
+  const section = [
+    "## Verification",
+    "",
+    "| Layer | Status |",
+    "| --- | --- |",
+    "| Tile | Ready |",
+  ].join("\n");
   await writeFile(join(cwd, referencePath), ["Preface", section, "", "Closing notes"].join("\n"));
   const created = await createAgentSessionFromServices({
     services: await createAgentSessionServices({
@@ -106,7 +120,15 @@ await test("expanded Markdown reads render documents and ranges while retaining 
     const before = JSON.stringify(outcome.result);
     const ui = new TuiMainScreen(new ProcessTerminal());
     const component = (args: object, renderers = rendered) =>
-      new ToolExecutionComponent("read", "fixture", args, { showImages: false }, renderers, ui, cwd);
+      new ToolExecutionComponent(
+        "read",
+        "fixture",
+        args,
+        { showImages: false },
+        renderers,
+        ui,
+        cwd,
+      );
     for (const args of [{ path: "example/SKILL.md" }, { file_path: "example/SKILL.md" }]) {
       const actual = component(args);
       const original = component(args, native);
@@ -155,10 +177,14 @@ await test("expanded Markdown reads render documents and ranges while retaining 
         assert.match(plain, /\[2 more lines in file\. Use offset=7 to continue\.\]/u);
         assert.doesNotMatch(plain, /Preface|Closing notes/u);
       } else {
-        if (args.limit === 105) assert.match(plain, /verification\.MD:1-105/u);
+        if (args.limit === 105) {
+          assert.match(plain, /verification\.MD:1-105/u);
+        }
+
         assert.match(plain, /Preface/u);
         assert.match(plain, /Closing notes/u);
       }
+
       assert.deepEqual(response, beforeRender);
     }
     // The same text is Pi's continuation at limit 2, and literal code at EOF.
@@ -247,7 +273,15 @@ await test("Pi continuation notices are distinct from source across file types a
     result: Parameters<ToolExecutionComponent["updateResult"]>[0],
     renderers: ToolRenderers,
   ) => {
-    const card = new ToolExecutionComponent("read", "fixture", args, { showImages: false }, renderers, ui, cwd);
+    const card = new ToolExecutionComponent(
+      "read",
+      "fixture",
+      args,
+      { showImages: false },
+      renderers,
+      ui,
+      cwd,
+    );
     card.updateResult(result);
     card.setExpanded(true);
     return card.render(100);
@@ -271,7 +305,11 @@ await test("Pi continuation notices are distinct from source across file types a
     const rows = render(args, result, registered);
     const display = rows.join("\n");
     assert.ok(display.includes(theme.fg("muted", notice)), path);
-    const nativeRows = render(args, { ...result, content: [{ type: "text", text: source }] }, native);
+    const nativeRows = render(
+      args,
+      { ...result, content: [{ type: "text", text: source }] },
+      native,
+    );
     for (const line of source.split("\n")) {
       const original = nativeRows.find((row) => stripTerminalSequences(row).trim() === line);
       assert.ok(original !== undefined && rows.includes(original), `${path}: ${line}`);
@@ -280,6 +318,7 @@ await test("Pi continuation notices are distinct from source across file types a
       assert.ok(display.includes(theme.fg("syntaxString", description)), path);
       assert.ok(display.includes(theme.fg("syntaxNull", "NULL")), path);
     }
+
     assert.deepEqual(result, before);
     const full = { ...(await read.execute("read", { path })), isError: false };
     for (const args of [{ path }, { path, limit: 4 }]) {
@@ -304,20 +343,32 @@ await test("Pi continuation notices are distinct from source across file types a
       const rows = render(args, result, registered);
       const display = rows.join("\n");
       assert.ok(display.includes(theme.fg("muted", continuation)), cap);
-      const warning = render(args, result, native).find((row) => stripTerminalSequences(row).includes("[Truncated:"));
+      const warning = render(args, result, native).find((row) =>
+        stripTerminalSequences(row).includes("[Truncated:"),
+      );
       assert.ok(warning !== undefined && rows.includes(warning), cap);
       if (extension === "md") {
-        assert.ok(display.includes(theme.fg("mdHeading", theme.bold(theme.underline("Retained heading")))), cap);
+        assert.ok(
+          display.includes(theme.fg("mdHeading", theme.bold(theme.underline("Retained heading")))),
+          cap,
+        );
         assert.doesNotMatch(stripTerminalSequences(display), /# Retained heading/u);
-        const beforeWarning = rows.slice(0, rows.indexOf(warning)).map((row) => stripTerminalSequences(row).trim());
+        const beforeWarning = rows
+          .slice(0, rows.indexOf(warning))
+          .map((row) => stripTerminalSequences(row).trim());
         assert.equal(beforeWarning.at(-1), "");
         assert.notEqual(beforeWarning.at(-2), "");
         const inconsistent = {
           ...result,
           content: [{ type: "text" as const, text: block.text.replace("Retained", "Changed") }],
         };
-        assert.deepEqual(render(args, inconsistent, registered), render(args, inconsistent, native), cap);
+        assert.deepEqual(
+          render(args, inconsistent, registered),
+          render(args, inconsistent, native),
+          cap,
+        );
       }
+
       assert.deepEqual(result, before);
     }
   }

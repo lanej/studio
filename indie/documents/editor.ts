@@ -31,7 +31,10 @@ const retainedPanes = globalThis.studioRetainedDocumentPanes;
 export async function preserveDocumentPanesOnQuit(): Promise<void> {
   for (const [pane, retained] of retainedPanes) {
     const started = await processStart(retained.pid).catch(() => "");
-    if (started !== retained.started) continue;
+    if (started !== retained.started) {
+      continue;
+    }
+
     await retained.zellij.keepFloatingPaneOnExit(pane, retained.manifestPath);
   }
 }
@@ -58,7 +61,10 @@ export class StudioEditorLauncher implements EditorLauncher {
   private async observe(): Promise<AttachmentState> {
     const zellij = this.zellij;
     const request = this.request;
-    if (!zellij || !request) return { state: "closed" };
+    if (!zellij || !request) {
+      return { state: "closed" };
+    }
+
     let panes: Awaited<ReturnType<Zellij["panes"]>>;
     try {
       panes = await zellij.panes();
@@ -70,19 +76,26 @@ export class StudioEditorLauncher implements EditorLauncher {
     }
     if (this.pane === undefined) {
       const candidates = panes.filter(
-        (pane) => !pane.exited && !pane.is_plugin && pane.terminal_command?.includes(request.manifestPath) === true,
+        (pane) =>
+          !pane.exited &&
+          !pane.is_plugin &&
+          pane.terminal_command?.includes(request.manifestPath) === true,
       );
-      if (candidates.length !== 1)
+      if (candidates.length !== 1) {
         return {
           state: "uncertain",
           reason: "Editor launch is unconfirmed; inspect the existing pane before retrying",
         };
+      }
+
       this.pane = candidates[0]?.id;
     }
+
     const pane = panes.find((pane) => pane.id === this.pane && !pane.exited && !pane.is_plugin);
     if (!pane) {
       return { state: "closed" };
     }
+
     if (this.registered) {
       try {
         if ((await processStart(this.registered.pid)) !== this.registered.started) {
@@ -97,6 +110,7 @@ export class StudioEditorLauncher implements EditorLauncher {
         reason: "The editor pane no longer identifies the issued launch",
       };
     }
+
     this.attachmentId ??= JSON.stringify({
       server: zellij.identity,
       pane: this.pane,
@@ -105,35 +119,50 @@ export class StudioEditorLauncher implements EditorLauncher {
     return { state: "open", attachmentId: this.attachmentId };
   }
   async inspect(attachmentId: string): Promise<AttachmentState> {
-    if (this.isDisposed())
+    if (this.isDisposed()) {
       return {
         state: "uncertain",
         reason: "The Studio editor activation ended",
       };
-    if (attachmentId !== this.attachmentId) return { state: "uncertain", reason: "The editor attachment changed" };
+    }
+
+    if (attachmentId !== this.attachmentId) {
+      return { state: "uncertain", reason: "The editor attachment changed" };
+    }
+
     return await this.observe();
   }
   async ensure(request: LaunchRequest): Promise<AttachmentState> {
-    if (this.isDisposed())
+    if (this.isDisposed()) {
       return {
         state: "uncertain",
         reason: "The Studio editor activation ended",
       };
+    }
+
     if (this.attempted) {
       const existing = await this.observe();
-      if (existing.state !== "closed") return existing;
-      if (!request.explicit) return existing;
+      if (existing.state !== "closed") {
+        return existing;
+      }
+
+      if (!request.explicit) {
+        return existing;
+      }
     }
+
     const executable = await requireIntegration(this.config, "neovim");
     await requireIntegration(this.config, "zellij");
     const zellij = new Zellij(this.session);
     const tab = await zellij.launchTab();
     await zellij.requireUnsharedTab(tab);
-    if (this.isDisposed())
+    if (this.isDisposed()) {
       return {
         state: "uncertain",
         reason: "The Studio editor activation ended during launch validation",
       };
+    }
+
     this.request = { ...request };
     this.zellij = zellij;
     this.executable = executable;
@@ -157,6 +186,7 @@ export class StudioEditorLauncher implements EditorLauncher {
       );
     } catch (cause) {
       const recovered = await this.observe();
+
       return recovered.state === "open"
         ? recovered
         : {
@@ -176,8 +206,10 @@ export class StudioEditorLauncher implements EditorLauncher {
       registration.launchId !== request.launchId ||
       this.executable === undefined ||
       !this.zellij
-    )
+    ) {
       throw new Error("No matching Studio editor launch is pending");
+    }
+
     const binding = processBinding.parse(
       JSON.parse(
         await run(
@@ -200,21 +232,34 @@ export class StudioEditorLauncher implements EditorLauncher {
       binding.session !== this.session ||
       binding.connection !== request.manifestPath ||
       (this.pane !== undefined && pane !== this.pane)
-    )
+    ) {
       throw new Error("The Neovim process does not belong to the issued Studio pane");
-    const livePanes = (await this.zellij.panes()).filter((entry) => !entry.exited && !entry.is_plugin);
+    }
+
+    const livePanes = (await this.zellij.panes()).filter(
+      (entry) => !entry.exited && !entry.is_plugin,
+    );
     const live = livePanes.find((entry) => entry.id === pane);
-    if (!live || (this.pane === undefined && live.terminal_command?.includes(request.manifestPath) !== true))
+    if (
+      !live ||
+      (this.pane === undefined && live.terminal_command?.includes(request.manifestPath) !== true)
+    ) {
       throw new Error("The pending Studio pane could not be verified");
+    }
+
     const started = await processStart(registration.processId);
-    if (started.length === 0 || this.isDisposed() || this.request.launchId !== request.launchId)
+    if (started.length === 0 || this.isDisposed() || this.request.launchId !== request.launchId) {
       throw new Error("The editor activation changed during registration");
+    }
+
     this.pane = pane;
     this.registered = { pid: registration.processId, started };
     // A closed workspace can leave a dirty editor alive across a Studio reload.
     const liveIds = new Set(livePanes.map((entry) => entry.id));
     for (const id of retainedPanes.keys()) {
-      if (!liveIds.has(id)) retainedPanes.delete(id);
+      if (!liveIds.has(id)) {
+        retainedPanes.delete(id);
+      }
     }
     retainedPanes.set(pane, {
       zellij: this.zellij,
@@ -226,6 +271,7 @@ export class StudioEditorLauncher implements EditorLauncher {
       pane,
       launchId: request.launchId,
     });
+
     return {
       attachmentId: this.attachmentId,
       processIdentity: JSON.stringify(this.registered),

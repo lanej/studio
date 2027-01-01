@@ -11,11 +11,15 @@ export type Capability =
   | "history"
   | "issues"
   | "review";
+
 export interface Options extends Record<string, string | boolean | undefined> {
   "intent-file"?: string;
   purpose?: string;
   assessment?: string;
   manifest?: string;
+  scope?: string;
+  personal?: boolean;
+  "require-complete"?: boolean;
   producer?: string;
   "producer-input"?: string;
   instructions?: string;
@@ -75,6 +79,7 @@ export interface Options extends Record<string, string | boolean | undefined> {
   watch?: boolean;
   help?: boolean;
 }
+
 export interface ParsedCommand {
   capability: Capability;
   positionals: string[];
@@ -82,6 +87,7 @@ export interface ParsedCommand {
   checkNames?: string[];
   output: { agent: boolean; json: boolean; full: boolean };
 }
+
 export interface CommandSpec {
   path: string;
   route: string;

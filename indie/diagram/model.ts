@@ -24,7 +24,11 @@ export const diagramParameters = Type.Object(
       Type.Object(
         {
           id,
-          kind: Type.Union([Type.Literal("person"), Type.Literal("system"), Type.Literal("container")]),
+          kind: Type.Union([
+            Type.Literal("person"),
+            Type.Literal("system"),
+            Type.Literal("container"),
+          ]),
           label: text(100),
           detail: text(1000, "Person’s role or component responsibility."),
           technology: Type.Optional(text(100, "Known container technology.")),
@@ -51,8 +55,11 @@ export const diagramParameters = Type.Object(
 );
 
 export type Diagram = Static<typeof diagramParameters>;
+
 export type DiagramView = Static<typeof viewParameter>;
+
 type Node = Diagram["nodes"][number];
+
 type Edge = Diagram["edges"][number];
 
 export function diagramNodeLabel(diagram: Diagram, node: Node): string {
@@ -66,7 +73,10 @@ function plain(value: string): string {
     .replace(/\p{Bidi_Control}/gu, "")
     .replace(/\s+/gu, " ")
     .trim();
-  if (cleaned.length === 0) throw new Error("Diagram text must contain visible characters");
+  if (cleaned.length === 0) {
+    throw new Error("Diagram text must contain visible characters");
+  }
+
   return cleaned;
 }
 
@@ -76,7 +86,10 @@ function technology(item: { technology?: string }) {
 
 function focalSystem(diagram: Diagram): Node {
   const system = diagram.nodes.find((node) => node.id === diagram.systemId);
-  if (system?.kind !== "system") throw new Error("systemId must identify the software system in scope");
+  if (system?.kind !== "system") {
+    throw new Error("systemId must identify the software system in scope");
+  }
+
   return system;
 }
 
@@ -85,15 +98,21 @@ export function initialView(diagram: Diagram): DiagramView {
 }
 
 export function parseDiagram(input: unknown): Diagram {
-  if (!Check(diagramParameters, input))
+  if (!Check(diagramParameters, input)) {
     throw new Error(
       "Expected a C4 architecture with systemId, typed elements with responsibilities, and labeled relationships",
     );
+  }
+
   focalSystem(input);
   const ids = new Set<string>();
   const nodes = input.nodes.map((node) => {
-    if (ids.has(node.id)) throw new Error(`Duplicate diagram node ID: ${node.id}`);
+    if (ids.has(node.id)) {
+      throw new Error(`Duplicate diagram node ID: ${node.id}`);
+    }
+
     ids.add(node.id);
+
     return {
       id: node.id,
       kind: node.kind,
@@ -103,18 +122,27 @@ export function parseDiagram(input: unknown): Diagram {
     };
   });
   const containers = new Set(nodes.filter((n) => n.kind === "container").map((n) => n.id));
-  if (input.view === "container" && containers.size === 0)
-    throw new Error("A container view needs at least one application or data store inside the system");
+  if (input.view === "container" && containers.size === 0) {
+    throw new Error(
+      "A container view needs at least one application or data store inside the system",
+    );
+  }
+
   const edges = input.edges.map((edge) => {
-    for (const endpoint of [edge.from, edge.to])
-      if (!ids.has(endpoint)) throw new Error(`Unknown diagram node ID: ${endpoint}`);
+    for (const endpoint of [edge.from, edge.to]) {
+      if (!ids.has(endpoint)) {
+        throw new Error(`Unknown diagram node ID: ${endpoint}`);
+      }
+    }
     if (
       (edge.from === input.systemId && containers.has(edge.to)) ||
       (edge.to === input.systemId && containers.has(edge.from))
-    )
+    ) {
       throw new Error(
         "Describe interactions between containers or with external elements. Containment is already expressed by systemId.",
       );
+    }
+
     return {
       from: edge.from,
       to: edge.to,
@@ -122,6 +150,7 @@ export function parseDiagram(input: unknown): Diagram {
       ...technology(edge),
     };
   });
+
   return {
     ...input,
     title: plain(input.title),
@@ -144,12 +173,21 @@ function contextEdges(diagram: Diagram, containers: Set<string>): Edge[] {
     label,
   }));
   for (const edge of diagram.edges) {
-    if (isContext(edge)) continue;
+    if (isContext(edge)) {
+      continue;
+    }
+
     const from = containers.has(edge.from) ? diagram.systemId : edge.from;
     const to = containers.has(edge.to) ? diagram.systemId : edge.to;
-    if (from === to || summarized.has(`${from}/${to}`)) continue;
-    if (!result.some((other) => other.from === from && other.to === to && other.label === edge.label))
+    if (from === to || summarized.has(`${from}/${to}`)) {
+      continue;
+    }
+
+    if (
+      !result.some((other) => other.from === from && other.to === to && other.label === edge.label)
+    ) {
       result.push({ from, to, label: edge.label });
+    }
   }
   return result;
 }
@@ -157,22 +195,29 @@ function contextEdges(diagram: Diagram, containers: Set<string>): Edge[] {
 export function diagramProjection(diagram: Diagram, view: DiagramView) {
   const system = focalSystem(diagram);
   const containers = new Set(diagram.nodes.filter((n) => n.kind === "container").map((n) => n.id));
-  if (view === "context")
+  if (view === "context") {
     return {
       system,
       nodes: diagram.nodes.filter((n) => n.kind !== "container"),
       edges: contextEdges(diagram, containers),
     };
+  }
 
   // A context-only dependency has no known container endpoint. Zooming in
   // must not assign it to an arbitrary application.
   const neighbors = new Set<string>();
   for (const edge of diagram.edges) {
-    if (containers.has(edge.from)) neighbors.add(edge.to);
-    if (containers.has(edge.to)) neighbors.add(edge.from);
+    if (containers.has(edge.from)) {
+      neighbors.add(edge.to);
+    }
+
+    if (containers.has(edge.to)) {
+      neighbors.add(edge.from);
+    }
   }
   const nodes = diagram.nodes.filter((n) => n.kind === "container" || neighbors.has(n.id));
   const visible = new Set(nodes.map((n) => n.id));
+
   return {
     system,
     nodes,

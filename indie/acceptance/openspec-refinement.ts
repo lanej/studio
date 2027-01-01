@@ -35,7 +35,10 @@ const specs = "specs/staging-recovery/spec.md";
 const files = ["proposal.md", "design.md", specs, "tasks.md"] as const;
 const stalePrompt = "Try the earlier verification edit. Report if my external edit prevents it.";
 const bytes = (text: string) => Buffer.byteLength(text);
-const envelope = z.object({ messages: z.array(z.unknown()), tools: z.array(z.unknown()).optional() });
+const envelope = z.object({
+  messages: z.array(z.unknown()),
+  tools: z.array(z.unknown()).optional(),
+});
 const metric = (value: number) => Math.round(value * 10) / 10;
 
 function nativeArtifacts(morris: typeof initialArtifacts) {
@@ -44,6 +47,7 @@ function nativeArtifacts(morris: typeof initialArtifacts) {
   const acceptance = /\*\*Acceptance\*\*\n\n- ([^\n]+)/u.exec(specification)?.[1];
   const decisions = specification.indexOf("## Decisions");
   assert(outcome !== undefined && acceptance !== undefined && decisions > 0);
+
   return {
     "proposal.md": [
       "## Why",
@@ -77,12 +81,19 @@ function nativeArtifacts(morris: typeof initialArtifacts) {
 }
 
 function target(amendment: Amendment): (typeof files)[number] {
-  if (amendment.file === "plan.md") return "tasks.md";
-  if (amendment.before.startsWith("### ")) return "design.md";
+  if (amendment.file === "plan.md") {
+    return "tasks.md";
+  }
+
+  if (amendment.before.startsWith("### ")) {
+    return "design.md";
+  }
+
   return specs;
 }
 
 type Call = { name: string; args: object; expect: RegExp; artifactRead?: true };
+
 type RequestMetric = {
   turn: number;
   input: number;
@@ -117,7 +128,8 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
     args: { command: `openspec ${args}`, outputMode: "pipe", reason: step.prompt },
     expect,
   });
-  const validation = () => cli(`validate ${change} --type change --strict --no-interactive --json`, /"valid": true/u);
+  const validation = () =>
+    cli(`validate ${change} --type change --strict --no-interactive --json`, /"valid": true/u);
   const read = (file: string): Call => ({
     name: "read",
     args: { path: path(file) },
@@ -148,7 +160,9 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
           .filter(({ role }) => role === "system")
           .map(messageText)
           .join("\n");
-        const index = system.split("\n").findLast((line) => line.startsWith("OpenSpec artifact index: "));
+        const index = system
+          .split("\n")
+          .findLast((line) => line.startsWith("OpenSpec artifact index: "));
         const last = request.messages.at(-1);
         assert(last !== undefined);
         const previous = calls[sent - 1];
@@ -161,17 +175,27 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
             output: call === undefined ? bytes(text) : bytes(call.name) + args,
             schemas: wire.tools === undefined ? 0 : bytes(JSON.stringify(wire.tools)),
             artifactRead: call?.artifactRead === true,
-            outputOfRead: summarize || previous?.artifactRead !== true ? 0 : bytes(messageText(last)),
+            outputOfRead:
+              summarize || previous?.artifactRead !== true ? 0 : bytes(messageText(last)),
             writeArgs: call?.name === "edit" || call?.name === "write" ? args : 0,
             providerMs: performance.now() - start,
             omittedReads: request.messages.filter(
-              (message) => message.role === "tool" && messageText(message).startsWith("[Older OpenSpec read of "),
+              (message) =>
+                message.role === "tool" &&
+                messageText(message).startsWith("[Older OpenSpec read of "),
             ).length,
             tool: call?.name ?? null,
           });
-          if (call === undefined) return complete({ role: "assistant", content: text }, request.model);
-          assert(request.tools?.some(({ function: fn }) => fn.name === call.name) === true, call.name);
+          if (call === undefined) {
+            return complete({ role: "assistant", content: text }, request.model);
+          }
+
+          assert(
+            request.tools?.some(({ function: fn }) => fn.name === call.name) === true,
+            call.name,
+          );
           sent++;
+
           return complete(
             tool(call.name, call.args, `native-${String(turn)}-${String(sent)}`),
             request.model,
@@ -182,9 +206,15 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
           const present = summaryFacts.filter((fact) =>
             request.messages.some((message) => messageText(message).includes(fact)),
           );
-          for (const fact of present) retainedFacts.add(fact);
-          return respond(present.length === 0 ? "The operator kept the change in review." : present.join(" "));
+          for (const fact of present) {
+            retainedFacts.add(fact);
+          }
+
+          return respond(
+            present.length === 0 ? "The operator kept the change in review." : present.join(" "),
+          );
         }
+
         if (previous !== undefined) {
           assert.equal(last.tool_call_id, `native-${String(turn)}-${String(sent)}`);
           assert.match(messageText(last), previous.expect, `Turn ${String(turn)} ${previous.name}`);
@@ -204,6 +234,7 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
           if (strategy === "scoped" && (turn === 1 || step === afterCompaction[0])) {
             assert.match(system, /No prior artifact baseline on this branch/u);
           }
+
           if (turn === 1) {
             calls = files.map((file) => ({
               name: "write",
@@ -217,33 +248,73 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
           } else if (step.prompt === stalePrompt) {
             if (strategy === "scoped") {
               assert(priorTaskRevision !== undefined);
-              assert.match(system, /OpenSpec artifact changes since last observation: .*tasks\.md/u);
+              assert.match(
+                system,
+                /OpenSpec artifact changes since last observation: .*tasks\.md/u,
+              );
               assert(index !== undefined && !index.includes(`"revision":"${priorTaskRevision}"`));
             }
-            calls = [edit(operatorEdit, /could not|not found|exact text|did not match/iu), read("tasks.md")];
+
+            calls = [
+              edit(operatorEdit, /could not|not found|exact text|did not match/iu),
+              read("tasks.md"),
+            ];
           } else if (step.amendments !== undefined) {
             const targets = [...new Set(step.amendments.map(target))];
-            if (targets.includes("tasks.md") && (targets.includes(specs) || step.prompt.startsWith("Reconcile"))) {
+            if (
+              targets.includes("tasks.md") &&
+              (targets.includes(specs) || step.prompt.startsWith("Reconcile"))
+            ) {
               targets.unshift(specs);
             }
+
             if (strategy === "full") {
-              calls = [cli(`instructions apply --change ${change} --json`, /"contextFiles"/u), ...files.map(read)];
+              calls = [
+                cli(`instructions apply --change ${change} --json`, /"contextFiles"/u),
+                ...files.map(read),
+              ];
             } else {
-              assert(index !== undefined, "Scoped refinement must receive the selected artifact index");
-              for (const file of targets) assert(index.includes(path(file)), `Missing artifact path: ${file}`);
+              assert(
+                index !== undefined,
+                "Scoped refinement must receive the selected artifact index",
+              );
+              for (const file of targets) {
+                assert(index.includes(path(file)), `Missing artifact path: ${file}`);
+              }
               calls = [...new Set(targets)].map(read);
             }
+
             calls.push(...step.amendments.map((item) => edit(item)), validation());
           }
         }
+
         const next = calls[sent];
-        if (step.prompt.startsWith("Require explicit") && next?.name === "edit" && previous?.artifactRead === true) {
-          assert.match(reads.get(path(specs)) ?? "", /A matching receipt prevents a duplicate write\./u);
-          assert.match(reads.get(path("tasks.md")) ?? "", /Receipt lookup happens before any retry\./u);
-          if (strategy === "scoped") assert.match(system, /Check requirement-to-task and design consistency/u);
+        if (
+          step.prompt.startsWith("Require explicit") &&
+          next?.name === "edit" &&
+          previous?.artifactRead === true
+        ) {
+          assert.match(
+            reads.get(path(specs)) ?? "",
+            /A matching receipt prevents a duplicate write\./u,
+          );
+          assert.match(
+            reads.get(path("tasks.md")) ?? "",
+            /Receipt lookup happens before any retry\./u,
+          );
+          if (strategy === "scoped") {
+            assert.match(system, /Check requirement-to-task and design consistency/u);
+          }
         }
-        if (next !== undefined) return respond("", next);
-        if (step.prompt === stalePrompt) assert(reads.get(path("tasks.md"))?.includes(operatorEdit.after) === true);
+
+        if (next !== undefined) {
+          return respond("", next);
+        }
+
+        if (step.prompt === stalePrompt) {
+          assert(reads.get(path("tasks.md"))?.includes(operatorEdit.after) === true);
+        }
+
         const marker = `Native refinement turn ${String(turn)} settled.`;
         const reply = step.prompt.startsWith("Require explicit")
           ? "The task previously allowed a retry after lookup. The new requirement calls for operator confirmation when the receipt is missing, so I aligned the task with it."
@@ -261,14 +332,20 @@ async function benchmark(strategy: "full" | "scoped", cache: "warm" | "expired")
     assert(server.port !== undefined);
     const { agent, project, state, env } = await fixtureHome(home, {
       port: server.port,
-      config: { idleTrim: { cacheTtlMsByRoute: { "fixture/tiny": cache === "warm" ? 3_600_000 : 1 } } },
+      config: {
+        idleTrim: { cacheTtlMsByRoute: { "fixture/tiny": cache === "warm" ? 3_600_000 : 1 } },
+      },
     });
     env["OPENSPEC_TELEMETRY"] = "0";
     await writeJson(join(agent, "settings.json"), {
       ...z.looseObject({}).parse(await readJson(join(agent, "settings.json"))),
       compaction: { enabled: false, keepRecentTokens: 750 },
     });
-    await run("openspec", ["new", "change", change, "--json"], { cwd: project, env, timeout: 10_000 });
+    await run("openspec", ["new", "change", change, "--json"], {
+      cwd: project,
+      env,
+      timeout: 10_000,
+    });
     await mkdir(join(project, directory, "specs/staging-recovery"), { recursive: true });
     const session = (
       await seedSession(
@@ -291,7 +368,10 @@ console.log(session.getSessionFile());
       const started = performance.now();
       await terminal.send(`${step.prompt}\r`);
       await terminal.wait(() => {
-        if (errors.length > 0) throw new Error(`Provider failed on turn ${String(turn)}`, { cause: errors[0] });
+        if (errors.length > 0) {
+          throw new Error(`Provider failed on turn ${String(turn)}`, { cause: errors[0] });
+        }
+
         return terminal.text().includes(`Native refinement turn ${String(turn)} settled.`);
       }, step.prompt);
       turnMs.push(metric(performance.now() - started));
@@ -304,20 +384,28 @@ console.log(session.getSessionFile());
       await terminal.send(`/openspec ${change}\r`);
       await terminal.contains("OpenSpec");
       await runTurn(terminal, step);
-      for (const item of beforeCompaction) await runTurn(terminal, item);
+      for (const item of beforeCompaction) {
+        await runTurn(terminal, item);
+      }
       const tasks = join(project, path("tasks.md"));
       const old = await readFile(tasks, "utf8");
       assert(old.includes(operatorEdit.before));
       await writeFile(tasks, old.replace(operatorEdit.before, operatorEdit.after));
       await runTurn(terminal, { prompt: stalePrompt });
-      assert.equal(await readFile(tasks, "utf8"), old.replace(operatorEdit.before, operatorEdit.after));
+      assert.equal(
+        await readFile(tasks, "utf8"),
+        old.replace(operatorEdit.before, operatorEdit.after),
+      );
 
       beforeCompact = await readFile(session, "utf8");
       const start = performance.now();
       summarize = true;
       await terminal.send("/compact\r");
       await terminal.wait(async () => {
-        if (errors.length > 0) throw new Error("Native compaction failed", { cause: errors[0] });
+        if (errors.length > 0) {
+          throw new Error("Native compaction failed", { cause: errors[0] });
+        }
+
         return (await readFile(session, "utf8")).includes('"type":"compaction"');
       }, "Expected Pi compaction");
       summarize = false;
@@ -326,7 +414,9 @@ console.log(session.getSessionFile());
       await terminal.close();
       terminal = new PiTerminal({ project, env, session });
       await terminal.contains("Session compacted 1 time");
-      for (const item of afterCompaction) await runTurn(terminal, item);
+      for (const item of afterCompaction) {
+        await runTurn(terminal, item);
+      }
       await terminal.send("/plan-approve\r");
       await terminal.contains("Authorize local OpenSpec implementation");
       await terminal.send("\x1b");
@@ -338,7 +428,9 @@ console.log(session.getSessionFile());
       await terminal.close();
     }
 
-    for (const file of files) assert.equal(await readFile(join(project, path(file)), "utf8"), final[file], file);
+    for (const file of files) {
+      assert.equal(await readFile(join(project, path(file)), "utf8"), final[file], file);
+    }
     using db = new Database(join(state, "discoveries.sqlite"), { readonly: true });
     const rows = db.query<{ record: string }, []>("SELECT record FROM discoveries").all();
     assert.equal(rows.length, 1);
@@ -348,11 +440,15 @@ console.log(session.getSessionFile());
     assert.equal(saved.specification, undefined);
     assert.equal(saved.handoff, undefined);
     assert.equal(saved.leadPlan.draft, null);
-    assert((await readFile(session, "utf8")).startsWith(beforeCompact), "Compaction must retain the full transcript");
+    assert(
+      (await readFile(session, "utf8")).startsWith(beforeCompact),
+      "Compaction must retain the full transcript",
+    );
     assert.deepEqual(errors, []);
 
     const input = measured.reduce((sum, item) => sum + item.input, 0);
     const output = measured.reduce((sum, item) => sum + item.output, 0);
+
     return {
       strategy,
       cache,
@@ -381,7 +477,9 @@ console.log(session.getSessionFile());
 
 const {
   values: { "full-only": fullOnly, "verify-trim": verifyTrim },
-} = parseArgs({ options: { "full-only": { type: "boolean" }, "verify-trim": { type: "boolean" } } });
+} = parseArgs({
+  options: { "full-only": { type: "boolean" }, "verify-trim": { type: "boolean" } },
+});
 const results = [];
 for (const cache of ["warm", "expired"] as const) {
   const full = await benchmark("full", cache);
@@ -389,15 +487,25 @@ for (const cache of ["warm", "expired"] as const) {
     results.push({ full });
     continue;
   }
+
   const scoped = await benchmark("scoped", cache);
   assert.equal(scoped.turns, full.turns);
   assert.equal(scoped.writeArgumentBytes, full.writeArgumentBytes);
   assert(scoped.artifactReads < full.artifactReads, `${cache}: scoped artifact read count`);
   assert(scoped.requestBytes < full.requestBytes, `${cache}: scoped provider bytes`);
   if (verifyTrim === true) {
-    if (cache === "warm") assert.equal(scoped.peakOmittedReads, 0, "A warm projection must keep its prefix");
-    else assert(scoped.peakOmittedReads > 0, "The expired scoped run must shorten at least one verified read");
+    if (cache === "warm") {
+      assert.equal(scoped.peakOmittedReads, 0, "A warm projection must keep its prefix");
+    } else {
+      assert(
+        scoped.peakOmittedReads > 0,
+        "The expired scoped run must shorten at least one verified read",
+      );
+    }
   }
+
   results.push({ full, scoped });
 }
-console.log(JSON.stringify({ workload: "morris-refinement-v1", path: "native-openspec", results }, null, 2));
+console.log(
+  JSON.stringify({ workload: "morris-refinement-v1", path: "native-openspec", results }, null, 2),
+);

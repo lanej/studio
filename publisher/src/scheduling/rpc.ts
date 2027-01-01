@@ -13,6 +13,7 @@ export function dashboardRoutes(
   const invalidate = () => {
     snapshots.invalidate();
   };
+
   return {
     async *watchDashboard(request, context) {
       if (subscribers++ === 0) {
@@ -23,10 +24,14 @@ export function dashboardRoutes(
           application.services.githubScheduler.emit("change");
         });
       }
+
       const releaseHeartbeat = application.services.githubScheduler.dashboardInterest();
       let release = () => {};
       try {
-        if (request.reviews && request.url !== "") release = application.services.githubScheduler.interest(request.url);
+        if (request.reviews && request.url !== "") {
+          release = application.services.githubScheduler.interest(request.url);
+        }
+
         while (!context.signal.aborted) {
           const view =
             request.reviews && request.url !== ""
@@ -56,14 +61,18 @@ export function dashboardRoutes(
           signal.addEventListener("abort", resume, { once: true });
           try {
             yield frame;
-            if (!signal.aborted) await tick;
+            if (!signal.aborted) {
+              await tick;
+            }
           } finally {
             scheduler.off("tick", resume);
             scheduler.off("change", resume);
             scheduler.off("heartbeat", resume);
             signal.removeEventListener("abort", resume);
           }
-          if (signal.aborted) break;
+          if (signal.aborted) {
+            break;
+          }
         }
       } finally {
         release();

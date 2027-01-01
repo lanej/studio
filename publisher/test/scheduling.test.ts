@@ -28,7 +28,9 @@ const details = {
 };
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-async function fixture(run: (store: Store, scheduler: GitHubScheduler, time: (at: number) => void) => Promise<void>) {
+async function fixture(
+  run: (store: Store, scheduler: GitHubScheduler, time: (at: number) => void) => Promise<void>,
+) {
   const directory = await mkdtemp(join(tmpdir(), "octo-scheduler-"));
   let at = 0;
   const store = new Store(directory, () => at);
@@ -106,7 +108,12 @@ test("interactive work alternates fairly with background work and resource coold
         });
       return interactive ? scheduler.interactive(work) : work();
     };
-    const pending = [enqueue("i1", true), enqueue("i2", true), enqueue("b1", false), enqueue("b2", false)];
+    const pending = [
+      enqueue("i1", true),
+      enqueue("i2", true),
+      enqueue("b1", false),
+      enqueue("b2", false),
+    ];
     for (const at of [0, 2000, 4000, 6000]) {
       time(at);
       scheduler.tick();
@@ -147,7 +154,10 @@ test("queued writes validate current authority at dispatch and slow requests do 
     scheduler.tick();
     await settle();
     const write = scheduler.dispatch("core", () => {
-      if (!authority) return Promise.reject(new Error("Authority revoked"));
+      if (!authority) {
+        return Promise.reject(new Error("Authority revoked"));
+      }
+
       return Promise.resolve();
     });
     const rejected = assert.rejects(write, /revoked/);
@@ -213,6 +223,7 @@ test("dashboard frames update automatically and cached refresh RPCs share reques
     reviewReader: () =>
       coordinator.githubScheduler.dispatch("core", () => {
         calls++;
+
         return new Promise<typeof details>((resolve) => {
           finish = resolve;
         });
@@ -230,7 +241,12 @@ test("dashboard frames update automatically and cached refresh RPCs share reques
     assert.equal(initial.pullRequest, undefined);
     assert.equal(calls, 0);
     const queuedDeadline = Date.now() + 1000;
-    while (coordinator.githubScheduler.status().queuedRequests === 0 && Date.now() < queuedDeadline) await Bun.sleep(5);
+    while (
+      coordinator.githubScheduler.status().queuedRequests === 0 &&
+      Date.now() < queuedDeadline
+    ) {
+      await Bun.sleep(5);
+    }
     assert.equal(coordinator.githubScheduler.status().queuedRequests, 1);
     for (let i = 0; i < 3; i++) {
       const response = await client.getPullRequest({ url, refresh: true });
@@ -252,12 +268,16 @@ test("dashboard frames update automatically and cached refresh RPCs share reques
     });
     await client.getPullRequest({ url, refresh: true });
     const deadline = Date.now() + 1000;
-    while (finish === undefined && Date.now() < deadline) await Bun.sleep(5);
+    while (finish === undefined && Date.now() < deadline) {
+      await Bun.sleep(5);
+    }
     assert.equal(calls, 1);
     assert(finish !== undefined, "shared dispatcher did not admit the queued request");
     finish(details);
     let frame = await stream.next();
-    while (frame.done !== true && frame.value.pullRequest === undefined) frame = await stream.next();
+    while (frame.done !== true && frame.value.pullRequest === undefined) {
+      frame = await stream.next();
+    }
     assert.equal(frame.done, false);
     assert.equal(frame.value.pullRequest?.title, "Stored review");
     assert((frame.value.snapshot?.githubScheduler?.tickSequence ?? 0n) > 0n);
@@ -280,6 +300,7 @@ test("paced overlapping reads choose conditional headers at actual dispatch", ()
     const headers: (Record<string, string> | undefined)[] = [];
     const reader = new GitHubReads((request) => {
       headers.push(request.headers);
+
       return Promise.resolve({
         status: headers.length === 1 ? 200 : 304,
         headers: new Map([["etag", '"one"']]),
@@ -408,6 +429,7 @@ test("cold authentication cannot compress physical HTTP sends below the configur
         }),
       () => {
         sent.push(at);
+
         return Promise.resolve(
           new Response("{}", {
             status: 200,
@@ -444,7 +466,7 @@ test("review ticks isolate tracking history and run newly queued work without da
   fixture(async (store, scheduler) => {
     const db = new DatabaseSync(join(store.directory, "jobs.sqlite"));
     try {
-      for (let index = 0; index < 96; index++)
+      for (let index = 0; index < 96; index++) {
         store.schedules.save({
           key: `tracking:archived-${String(index)}`,
           kind: RefreshKind.Tracking,
@@ -453,7 +475,10 @@ test("review ticks isolate tracking history and run newly queued work without da
           intervalMs: 60000,
           state: ScheduleState.Deferred,
         });
-      db.prepare("UPDATE github_schedules SET data=json_remove(data,'$.intervalMs') WHERE kind='tracking'").run();
+      }
+      db.prepare(
+        "UPDATE github_schedules SET data=json_remove(data,'$.intervalMs') WHERE kind='tracking'",
+      ).run();
       assert.throws(() => store.schedules.list(), /Invalid stored GitHub schedule data/);
       assert.deepEqual(store.schedules.reviews(), []);
       scheduler.tick();
@@ -464,7 +489,9 @@ test("review ticks isolate tracking history and run newly queued work without da
       assert.equal(store.schedules.view(url)?.title, "Stored review");
       assert.equal(store.schedules.reviews().length, 1);
       const key = `reviews:${url}`;
-      db.prepare("UPDATE github_schedules SET data=json_remove(data,'$.intervalMs') WHERE key=?").run(key);
+      db.prepare(
+        "UPDATE github_schedules SET data=json_remove(data,'$.intervalMs') WHERE key=?",
+      ).run(key);
       assert.throws(() => {
         scheduler.tick();
       }, /Invalid stored GitHub schedule data/);
@@ -485,7 +512,9 @@ test("review selection preserves payload kind authority across mismatched normal
       await settle();
       assert.equal(store.schedules.view(url)?.title, "Stored review");
       assert.equal(store.schedules.get(key)?.state, ScheduleState.Deferred);
-      db.prepare("UPDATE github_schedules SET kind='reviews',data=json_remove(data,'$.kind') WHERE key=?").run(key);
+      db.prepare(
+        "UPDATE github_schedules SET kind='reviews',data=json_remove(data,'$.kind') WHERE key=?",
+      ).run(key);
       assert.throws(() => {
         scheduler.tick();
       }, /Invalid stored GitHub schedule data/);
@@ -566,7 +595,10 @@ test(
     const controller = new AbortController();
     const nextFrame = async (stream: AsyncIterator<WatchDashboardResponse>) => {
       const result = await stream.next();
-      if (result.done === true) throw new Error("Dashboard stream ended before its next frame");
+      if (result.done === true) {
+        throw new Error("Dashboard stream ended before its next frame");
+      }
+
       return result.value;
     };
     try {
@@ -593,16 +625,24 @@ test(
       assert((frame.snapshot?.githubScheduler?.tickSequence ?? 0n) > 0n);
       application.store.event("", "dashboard_event", "invalidate the retained projection");
       let changed = await nextFrame(first);
-      while (changed.snapshot?.recentEvents.every((event) => event.kind !== "dashboard_event") === true)
+      while (
+        changed.snapshot?.recentEvents.every((event) => event.kind !== "dashboard_event") === true
+      ) {
         changed = await nextFrame(first);
+      }
       const secondChanged = await nextFrame(second);
-      assert(secondChanged.snapshot?.recentEvents.some((event) => event.kind === "dashboard_event") === true);
+      assert(
+        secondChanged.snapshot?.recentEvents.some((event) => event.kind === "dashboard_event") ===
+          true,
+      );
       assert.equal(reads, 2, "one committed change needs one shared projection rebuild");
       controller.abort();
       await first.return?.();
       await second.return?.();
       const deadline = Date.now() + 1000;
-      while (application.githubScheduler.status().nextTickAtMs !== 0 && Date.now() < deadline) await Bun.sleep(5);
+      while (application.githubScheduler.status().nextTickAtMs !== 0 && Date.now() < deadline) {
+        await Bun.sleep(5);
+      }
       assert.equal(application.githubScheduler.status().nextTickAtMs, 0);
       const sequence = application.githubScheduler.status().tickSequence;
       await Bun.sleep(75);

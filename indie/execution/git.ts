@@ -9,7 +9,10 @@ const inside = (path: string, root: string): boolean => {
 };
 
 function environment(indexFile?: string): NodeJS.ProcessEnv {
-  const result = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  const result = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+  );
+
   return {
     ...result,
     GIT_CONFIG_NOSYSTEM: "1",
@@ -22,8 +25,12 @@ function environment(indexFile?: string): NodeJS.ProcessEnv {
   };
 }
 
-const raw = (cwd: string, args: string[], env: NodeJS.ProcessEnv = environment(), timeout = 15000) =>
-  run(gitExecutable, args, { cwd, env, timeout });
+const raw = (
+  cwd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = environment(),
+  timeout = 15000,
+) => run(gitExecutable, args, { cwd, env, timeout });
 
 /** Bind explicitly to the registered worktree and neutralize executable Git configuration before reading worker data. */
 export async function safeGit(
@@ -36,17 +43,36 @@ export async function safeGit(
   const common = await realpath(
     (await raw(projectRoot, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim(),
   );
-  const directory = await realpath((await raw(cwd, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim());
-  if (!inside(directory, resolve(common, "worktrees")))
-    throw new Error("Controller Git operations require the registered isolated worktree Git directory");
+  const directory = await realpath(
+    (await raw(cwd, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim(),
+  );
+  if (!inside(directory, resolve(common, "worktrees"))) {
+    throw new Error(
+      "Controller Git operations require the registered isolated worktree Git directory",
+    );
+  }
+
   const backlink = (await readFile(resolve(directory, "gitdir"), "utf8")).trim();
-  if ((await realpath(backlink)) !== (await realpath(resolve(root, ".git"))))
+  if ((await realpath(backlink)) !== (await realpath(resolve(root, ".git")))) {
     throw new Error("The checkout's Git identity no longer matches its registered worktree");
+  }
+
   const storedCommon = await realpath(
     resolve(directory, (await readFile(resolve(directory, "commondir"), "utf8")).trim()),
   );
-  if (storedCommon !== common) throw new Error("The checkout changed repository authority");
-  return scopedGit(projectRoot, root, common, ["--git-dir", directory, "--work-tree", root], args, options, root);
+  if (storedCommon !== common) {
+    throw new Error("The checkout changed repository authority");
+  }
+
+  return scopedGit(
+    projectRoot,
+    root,
+    common,
+    ["--git-dir", directory, "--work-tree", root],
+    args,
+    options,
+    root,
+  );
 }
 
 /** Apply the same Git driver, hook and filter restrictions before allocating a worker checkout. */
@@ -67,7 +93,15 @@ async function scopedGit(
   workerRoot?: string,
 ): Promise<string> {
   const config = (
-    await raw(cwd, [...scoped, "config", "--includes", "--null", "--show-origin", "--name-only", "--list"])
+    await raw(cwd, [
+      ...scoped,
+      "config",
+      "--includes",
+      "--null",
+      "--show-origin",
+      "--name-only",
+      "--list",
+    ])
   ).split("\0");
   const overrides = [
     "core.hooksPath=/dev/null",
@@ -88,13 +122,28 @@ async function scopedGit(
     const key = config[index + 1] ?? "";
     if (origin.startsWith("file:")) {
       const path = await realpath(resolve(cwd, origin.slice(5)));
-      if ((workerRoot !== undefined && inside(path, workerRoot)) || inside(path, worktreeRoot))
-        throw new Error("Executable Git configuration may not be included from worker-writable source paths");
+      if ((workerRoot !== undefined && inside(path, workerRoot)) || inside(path, worktreeRoot)) {
+        throw new Error(
+          "Executable Git configuration may not be included from worker-writable source paths",
+        );
+      }
     }
-    if (/^filter\..*\.(?:clean|smudge|process)$/u.test(key)) overrides.push(`${key}=`);
-    if (/^filter\..*\.required$/u.test(key)) overrides.push(`${key}=false`);
-    if (/^protocol\..*\.allow$/u.test(key)) overrides.push(`${key}=never`);
-    if (/^merge\..*\.driver$/u.test(key)) overrides.push(`${key}=/usr/bin/false`);
+
+    if (/^filter\..*\.(?:clean|smudge|process)$/u.test(key)) {
+      overrides.push(`${key}=`);
+    }
+
+    if (/^filter\..*\.required$/u.test(key)) {
+      overrides.push(`${key}=false`);
+    }
+
+    if (/^protocol\..*\.allow$/u.test(key)) {
+      overrides.push(`${key}=never`);
+    }
+
+    if (/^merge\..*\.driver$/u.test(key)) {
+      overrides.push(`${key}=/usr/bin/false`);
+    }
   }
   // Author identity is data from the configured project, never an executable hook.
   for (const key of ["user.name", "user.email"]) {
@@ -104,12 +153,19 @@ async function scopedGit(
     })
       .then((text) => text.trim())
       .catch((error: unknown) => {
-        if (processFailure(error).code === 1) return "";
+        if (processFailure(error).code === 1) {
+          return "";
+        }
+
         throw error;
       });
-    if (value.length > 0) overrides.push(`${key}=${value}`);
+    if (value.length > 0) {
+      overrides.push(`${key}=${value}`);
+    }
   }
-  const command = args[0] === "diff" ? ["diff", "--no-ext-diff", "--no-textconv", ...args.slice(1)] : args;
+  const command =
+    args[0] === "diff" ? ["diff", "--no-ext-diff", "--no-textconv", ...args.slice(1)] : args;
+
   return raw(
     cwd,
     ["--no-replace-objects", ...scoped, ...overrides.flatMap((value) => ["-c", value]), ...command],
@@ -128,9 +184,18 @@ export function networkGit(projectRoot: string, args: string[], timeout = 120000
         ),
     ),
   );
+
   return run(
     gitExecutable,
-    ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "fetch.recurseSubmodules=false", ...args],
+    [
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "core.fsmonitor=false",
+      "-c",
+      "fetch.recurseSubmodules=false",
+      ...args,
+    ],
     { cwd: projectRoot, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, timeout },
   );
 }

@@ -15,14 +15,19 @@ interface CachedResponse {
   etag: string;
   body: string;
 }
+
 type Resource = GitHubResource;
+
 export interface GitHubQueryResult {
   data: Record<string, unknown>;
   errors: unknown[];
 }
 
 function seconds(value: string | undefined): number | undefined {
-  if (value === undefined || !/^\d+$/u.test(value)) return undefined;
+  if (value === undefined || !/^\d+$/u.test(value)) {
+    return undefined;
+  }
+
   const result = Number(value) * 1000;
   return Number.isSafeInteger(result) ? result : undefined;
 }
@@ -66,8 +71,11 @@ export class GitHubReads {
 
   setDispatcher(value: RequestDispatch): () => void {
     this.dispatcher = value;
+
     return () => {
-      if (this.dispatcher === value) this.dispatcher = undefined;
+      if (this.dispatcher === value) {
+        this.dispatcher = undefined;
+      }
     };
   }
 
@@ -91,7 +99,11 @@ export class GitHubReads {
 
   query(query: string, signal?: AbortSignal): Promise<GitHubQueryResult> {
     return this.enqueue(async () => {
-      const result = await this.exchange({ method: "POST", path: "graphql", data: { query } }, "graphql", signal);
+      const result = await this.exchange(
+        { method: "POST", path: "graphql", data: { query } },
+        "graphql",
+        signal,
+      );
       const value = json(result.body);
       if (
         typeof value !== "object" ||
@@ -101,8 +113,10 @@ export class GitHubReads {
         value.data === null ||
         Array.isArray(value.data) ||
         ("errors" in value && !Array.isArray(value.errors))
-      )
+      ) {
         throw new Error("GitHub GraphQL query failed; evidence unavailable");
+      }
+
       return {
         data: Object.fromEntries(Object.entries(value.data)),
         errors: "errors" in value && Array.isArray(value.errors) ? value.errors : [],
@@ -117,7 +131,10 @@ export class GitHubReads {
     beforeSend?: () => void,
   ): Promise<unknown> {
     return this.enqueue(async () => {
-      return json((await this.exchange({ method: "PUT", path, data: fields }, "core", signal, beforeSend)).body);
+      return json(
+        (await this.exchange({ method: "PUT", path, data: fields }, "core", signal, beforeSend))
+          .body,
+      );
     });
   }
 
@@ -128,11 +145,18 @@ export class GitHubReads {
     beforeSend?: () => void,
   ): Promise<unknown> {
     return this.enqueue(async () =>
-      json((await this.exchange({ method: "PATCH", path, data: fields }, "core", signal, beforeSend)).body),
+      json(
+        (await this.exchange({ method: "PATCH", path, data: fields }, "core", signal, beforeSend))
+          .body,
+      ),
     );
   }
 
-  raw(path: string, headers: Record<string, string>, signal?: AbortSignal): Promise<GitHubResponse> {
+  raw(
+    path: string,
+    headers: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<GitHubResponse> {
     return this.enqueue(() => this.exchange({ method: "GET", path, headers }, "core", signal));
   }
 
@@ -143,7 +167,10 @@ export class GitHubReads {
     beforeSend?: () => void,
   ): Promise<unknown> {
     return this.enqueue(async () =>
-      json((await this.exchange({ method: "POST", path, data: fields }, "core", signal, beforeSend)).body),
+      json(
+        (await this.exchange({ method: "POST", path, data: fields }, "core", signal, beforeSend))
+          .body,
+      ),
     );
   }
 
@@ -153,17 +180,27 @@ export class GitHubReads {
         const bounded = AbortSignal.any([signal, this.dispatcher.signal]);
         return this.dispatcher.dispatch("core", () => this.streamNow(path, bounded), bounded);
       }
+
       return this.streamNow(path, signal);
     });
   }
 
-  private async streamNow(path: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
-    if (!this.runStream) throw new Error("GitHub streaming transport unavailable");
+  private async streamNow(
+    path: string,
+    signal: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
+    if (!this.runStream) {
+      throw new Error("GitHub streaming transport unavailable");
+    }
+
     this.beginExchange("core", signal);
     const result = await this.runStream(path, signal);
     try {
       this.acceptResponse(result, "core");
-      if (!result.stream) throw new Error("Invalid GitHub event stream response");
+      if (!result.stream) {
+        throw new Error("Invalid GitHub event stream response");
+      }
+
       return result.stream;
     } catch (error) {
       await result.stream?.cancel().catch(() => {});
@@ -172,7 +209,10 @@ export class GitHubReads {
   }
 
   private enqueue<T>(workItem: () => Promise<T>): Promise<T> {
-    if (this.dispatcher) return workItem();
+    if (this.dispatcher) {
+      return workItem();
+    }
+
     const work = this.queue.then(workItem);
     this.queue = work.then(
       () => {},
@@ -187,21 +227,31 @@ export class GitHubReads {
       this.cacheBytes -= Buffer.byteLength(previous.body);
       this.cache.delete(path);
     }
-    if (!value) return;
+
+    if (!value) {
+      return;
+    }
+
     this.cache.set(path, value);
     this.cacheBytes += Buffer.byteLength(value.body);
     while (this.cache.size > 128 || this.cacheBytes > 16 * 1024 * 1024) {
       const oldest = this.cache.keys().next().value;
-      if (oldest === undefined) break;
+      if (oldest === undefined) {
+        break;
+      }
+
       this.remember(oldest, undefined);
     }
   }
 
   private request(path: string, signal?: AbortSignal): Promise<unknown> {
     if (this.dispatcher) {
-      const bounded = !signal ? this.dispatcher.signal : AbortSignal.any([signal, this.dispatcher.signal]);
+      const bounded = !signal
+        ? this.dispatcher.signal
+        : AbortSignal.any([signal, this.dispatcher.signal]);
       return this.dispatcher.dispatch("core", () => this.requestNow(path, bounded), bounded);
     }
+
     return this.requestNow(path, signal);
   }
 
@@ -217,11 +267,15 @@ export class GitHubReads {
       signal,
     );
     if (result.status === 304) {
-      if (!cached) throw new Error("GitHub returned 304 without cached evidence");
+      if (!cached) {
+        throw new Error("GitHub returned 304 without cached evidence");
+      }
+
       this.remember(path, cached);
       this.metrics.reused();
       return json(cached.body);
     }
+
     const value = json(result.body);
     const etag = result.headers.get("etag");
     this.remember(path, etag === undefined ? undefined : { etag, body: result.body });
@@ -235,13 +289,17 @@ export class GitHubReads {
     beforeSend?: () => void,
   ): Promise<GitHubResponse> {
     if (this.dispatcher) {
-      const bounded = !signal ? this.dispatcher.signal : AbortSignal.any([signal, this.dispatcher.signal]);
+      const bounded = !signal
+        ? this.dispatcher.signal
+        : AbortSignal.any([signal, this.dispatcher.signal]);
+
       return this.dispatcher.dispatch(
         resource,
         () => this.exchangeNow(request, resource, bounded, beforeSend),
         bounded,
       );
     }
+
     return this.exchangeNow(request, resource, signal, beforeSend);
   }
 
@@ -258,8 +316,14 @@ export class GitHubReads {
   }
 
   private beginExchange(resource: Resource, signal?: AbortSignal): void {
-    if (signal?.aborted === true) throw new GitHubRequestCancelledError();
-    if (this.now() < this.retryAtMs[resource]) throw new GitHubRateLimitError(this.retryAtMs[resource]);
+    if (signal?.aborted === true) {
+      throw new GitHubRequestCancelledError();
+    }
+
+    if (this.now() < this.retryAtMs[resource]) {
+      throw new GitHubRateLimitError(this.retryAtMs[resource]);
+    }
+
     this.metrics.attempt(resource);
   }
 
@@ -284,7 +348,8 @@ export class GitHubReads {
       graphqlLimited ||
       result.status === 429 ||
       (result.status === 403 &&
-        (result.headers.get("x-ratelimit-remaining") === "0" || /rate.limit|abuse detection/iu.test(result.body)));
+        (result.headers.get("x-ratelimit-remaining") === "0" ||
+          /rate.limit|abuse detection/iu.test(result.body)));
     if (limited || result.headers.get("x-ratelimit-remaining") === "0") {
       const at = this.now();
       const retryAfter = seconds(result.headers.get("retry-after"));
@@ -293,7 +358,10 @@ export class GitHubReads {
           ? seconds(result.headers.get("x-ratelimit-reset"))
           : undefined;
       const fallback = 60000 * 2 ** Math.min(this.rateLimitAttempts[resource], 4);
-      if (limited) this.rateLimitAttempts[resource]++;
+      if (limited) {
+        this.rateLimitAttempts[resource]++;
+      }
+
       const deadline = Math.max(
         at + 1000,
         retryAfter === undefined ? 0 : at + retryAfter,
@@ -306,27 +374,50 @@ export class GitHubReads {
         const other = resource === "core" ? "graphql" : "core";
         this.retryAtMs[other] = Math.max(this.retryAtMs[other], deadline);
         this.dispatcher?.defer(other, deadline);
-        this.rateLimitAttempts[other] = Math.max(this.rateLimitAttempts[other], this.rateLimitAttempts[resource]);
+        this.rateLimitAttempts[other] = Math.max(
+          this.rateLimitAttempts[other],
+          this.rateLimitAttempts[resource],
+        );
       }
     }
+
     if (limited) {
       this.metrics.limited();
       throw new GitHubRateLimitError(this.retryAtMs[resource]);
     }
+
     if (result.status !== 304 && (result.status < 200 || result.status >= 300)) {
-      if (result.status === 401)
-        throw new GitHubHTTPError(401, "GitHub authentication required: run gh auth login -h github.com", result.body);
+      if (result.status === 401) {
+        throw new GitHubHTTPError(
+          401,
+          "GitHub authentication required: run gh auth login -h github.com",
+          result.body,
+        );
+      }
+
       if (result.status >= 500) {
-        const retryAfter = result.status === 503 ? seconds(result.headers.get("retry-after")) : undefined;
-        const retryAt = retryAfter === undefined ? undefined : Math.max(this.now() + 1000, this.now() + retryAfter);
+        const retryAfter =
+          result.status === 503 ? seconds(result.headers.get("retry-after")) : undefined;
+        const retryAt =
+          retryAfter === undefined
+            ? undefined
+            : Math.max(this.now() + 1000, this.now() + retryAfter);
         if (retryAt !== undefined) {
           this.retryAtMs[resource] = Math.max(this.retryAtMs[resource], retryAt);
           this.dispatcher?.defer(resource, this.retryAtMs[resource]);
         }
-        throw new GitHubHTTPError(result.status, "GitHub temporarily unavailable", result.body, retryAt);
+
+        throw new GitHubHTTPError(
+          result.status,
+          "GitHub temporarily unavailable",
+          result.body,
+          retryAt,
+        );
       }
+
       throw new GitHubHTTPError(result.status, undefined, result.body);
     }
+
     this.rateLimitAttempts[resource] = 0;
   }
 }

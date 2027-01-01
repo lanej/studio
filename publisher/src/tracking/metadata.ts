@@ -8,7 +8,9 @@ export interface PRMetadata {
   description?: string;
   target?: TargetBase;
 }
+
 type Query = (query: string, signal?: AbortSignal) => Promise<GitHubQueryResult>;
+
 interface Pending {
   url: string;
   signal: AbortSignal | undefined;
@@ -17,7 +19,10 @@ interface Pending {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Invalid GitHub metadata");
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Invalid GitHub metadata");
+  }
+
   return Object.fromEntries(Object.entries(value));
 }
 
@@ -28,8 +33,10 @@ function metadata(value: unknown): PRMetadata {
     !["OPEN", "CLOSED", "MERGED"].includes(String(raw["state"])) ||
     typeof raw["merged"] !== "boolean" ||
     !["MERGEABLE", "CONFLICTING", "UNKNOWN"].includes(String(raw["mergeable"]))
-  )
+  ) {
     throw new Error("Invalid GitHub PR metadata");
+  }
+
   const headRepository = raw["headRepository"];
   const pr = trackingPR({
     title: raw["title"],
@@ -50,13 +57,18 @@ function metadata(value: unknown): PRMetadata {
     merged: raw["merged"],
     mergeable: raw["mergeable"] === "UNKNOWN" ? null : raw["mergeable"] === "MERGEABLE",
   });
-  if (pr.state !== "open" || pr.merged)
+  if (pr.state !== "open" || pr.merged) {
     return {
       pr,
       ...(typeof raw["body"] === "string" ? { description: raw["body"] } : {}),
     };
+  }
+
   const target = record(record(raw["baseRef"])["target"]);
-  if (typeof target["oid"] !== "string" || target["oid"] === "") throw new Error("GitHub target branch unavailable");
+  if (typeof target["oid"] !== "string" || target["oid"] === "") {
+    throw new Error("GitHub target branch unavailable");
+  }
+
   return {
     pr,
     ...(typeof raw["body"] === "string" ? { description: raw["body"] } : {}),
@@ -80,25 +92,41 @@ export class GitHubMetadata {
         this.scheduled = false;
         const pending = this.pending.splice(0);
         this.flush(pending).catch((error: unknown) => {
-          for (const item of pending) item.reject(error);
+          for (const item of pending) {
+            item.reject(error);
+          }
         });
       });
     }
+
     return result;
   }
 
   private async flush(pending: Pending[]): Promise<void> {
     for (let start = 0; start < pending.length; start += 10) {
       const batch = pending.slice(start, start + 10).filter((item) => {
-        if (item.signal?.aborted !== true) return true;
+        if (item.signal?.aborted !== true) {
+          return true;
+        }
+
         item.reject(new GitHubRequestCancelledError("GitHub read cancelled"));
         return false;
       });
-      if (batch.length === 0) continue;
+      if (batch.length === 0) {
+        continue;
+      }
+
       const fields = batch.map((item, index) => {
         const [, owner, repo, , number] = new URL(item.url).pathname.split("/");
-        if (owner === undefined || repo === undefined || number === undefined || !/^[1-9]\d*$/u.test(number))
+        if (
+          owner === undefined ||
+          repo === undefined ||
+          number === undefined ||
+          !/^[1-9]\d*$/u.test(number)
+        ) {
           throw new Error("Invalid GitHub PR URL");
+        }
+
         return `pr${String(index)}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {
           isPrivate
           pullRequest(number: ${number}) {
@@ -111,9 +139,13 @@ export class GitHubMetadata {
       });
       const controller = new AbortController();
       const cancel = () => {
-        if (batch.every((item) => item.signal?.aborted === true)) controller.abort();
+        if (batch.every((item) => item.signal?.aborted === true)) {
+          controller.abort();
+        }
       };
-      for (const item of batch) item.signal?.addEventListener("abort", cancel, { once: true });
+      for (const item of batch) {
+        item.signal?.addEventListener("abort", cancel, { once: true });
+      }
       cancel();
       try {
         const result = await this.query(`query { ${fields.join("\n")} }`, controller.signal);
@@ -124,17 +156,24 @@ export class GitHubMetadata {
         });
         for (const [index, item] of batch.entries()) {
           try {
-            if (item.signal?.aborted === true) throw new GitHubRequestCancelledError("GitHub read cancelled");
+            if (item.signal?.aborted === true) {
+              throw new GitHubRequestCancelledError("GitHub read cancelled");
+            }
+
             const alias = `pr${String(index)}`;
-            if (failures.includes(undefined) || failures.includes(alias))
+            if (failures.includes(undefined) || failures.includes(alias)) {
               throw new Error("GitHub PR metadata unavailable");
+            }
+
             item.resolve(metadata(result.data[alias]));
           } catch (error) {
             item.reject(error);
           }
         }
       } finally {
-        for (const item of batch) item.signal?.removeEventListener("abort", cancel);
+        for (const item of batch) {
+          item.signal?.removeEventListener("abort", cancel);
+        }
       }
     }
   }

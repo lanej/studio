@@ -10,16 +10,25 @@ function cleanupFixture(failures: { signal?: Error; hangup?: Error; quiet?: Erro
     leaderIsLive: () => true,
     signal(signal) {
       events.push(signal);
-      if (failures.signal !== undefined) throw failures.signal;
+      if (failures.signal !== undefined) {
+        throw failures.signal;
+      }
     },
     hangup() {
       events.push("hangup");
-      if (failures.hangup !== undefined) throw failures.hangup;
+      if (failures.hangup !== undefined) {
+        throw failures.hangup;
+      }
+
       masterOpen = false;
     },
     waitForExit() {
       events.push("wait");
-      assert.equal(masterOpen, false, "Waiting on the killed host with its master open can block its exit");
+      assert.equal(
+        masterOpen,
+        false,
+        "Waiting on the killed host with its master open can block its exit",
+      );
       return Promise.resolve(9);
     },
     verifyGroupQuiet() {
@@ -101,7 +110,9 @@ process.stdin.on("data", (data) => console.log("child-ack:" + Buffer.from(data.t
   let restored: NativePty | undefined;
   const waitFor = async (pty: NativePty, text: string) => {
     const deadline = performance.now() + 3000;
-    while (performance.now() < deadline && !pty.raw.includes(text)) await pty.pump();
+    while (performance.now() < deadline && !pty.raw.includes(text)) {
+      await pty.pump();
+    }
     assert(pty.raw.includes(text), pty.raw.toString());
   };
   try {

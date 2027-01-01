@@ -5,8 +5,14 @@ import { documentRefSchema, type DocumentRef } from "./model.ts";
 type JsonValue = z.infer<ReturnType<typeof z.json>>;
 
 function canonical(value: JsonValue): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+
+  if (Array.isArray(value)) {
+    return `[${value.map(canonical).join(",")}]`;
+  }
+
   return `{${Object.keys(value)
     .sort()
     .map((key) => `${JSON.stringify(key)}:${canonical(value[key] ?? null)}`)
@@ -14,7 +20,11 @@ function canonical(value: JsonValue): string {
 }
 
 /** Include lifecycle guards: freezing can invalidate a save without changing prose. */
-export function documentRevision(ref: DocumentRef, editableDraft: unknown, guardState: unknown): string {
+export function documentRevision(
+  ref: DocumentRef,
+  editableDraft: unknown,
+  guardState: unknown,
+): string {
   return createHash("sha256")
     .update(
       canonical(

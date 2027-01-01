@@ -5,7 +5,9 @@ export function asyncFixture<Args extends unknown[], T>(
     try {
       return Promise.resolve(fn(...args));
     } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error("Fixture failed", { cause: error }));
+      return Promise.reject(
+        error instanceof Error ? error : new Error("Fixture failed", { cause: error }),
+      );
     }
   };
 }

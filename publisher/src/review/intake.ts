@@ -4,16 +4,24 @@ import { GitHubHTTPError, type GitHubReads } from "../github/reads.js";
 import { githubRecord } from "../github/visibility.js";
 import { checkReviewDescription } from "../publication/review-description.js";
 import { reviewPlan } from "../publication/review-planning.js";
-import { parseReviewIntakeContract, reviewIntakeMaxBytes, reviewIntakePath } from "../publication/review-policy.js";
+import {
+  parseReviewIntakeContract,
+  reviewIntakeMaxBytes,
+  reviewIntakePath,
+} from "../publication/review-policy.js";
 import { openPullSnapshot } from "./github-publication.js";
 
 async function readReviewIntake(github: Pick<GitHubReads, "read">, url: string, target: string) {
   const { owner, repository } = parseGitHubPR(url);
   let response: unknown;
   try {
-    response = await github.read(`repos/${owner}/${repository}/contents/${reviewIntakePath}?ref=${target}`);
+    response = await github.read(
+      `repos/${owner}/${repository}/contents/${reviewIntakePath}?ref=${target}`,
+    );
   } catch (error) {
-    if (error instanceof GitHubHTTPError && error.status === 404) return;
+    if (error instanceof GitHubHTTPError && error.status === 404) {
+      return;
+    }
 
     throw error;
   }
@@ -54,8 +62,16 @@ export async function checkReviewIntake(
       );
     }
 
-    const plan = await reviewPlan(cwd, snapshot.target, snapshot.head, resolve(cwd, assessment), intake);
-    if (plan.kind !== "review_plan") throw new Error("The PR has no assessable change.");
+    const plan = await reviewPlan(
+      cwd,
+      snapshot.target,
+      snapshot.head,
+      resolve(cwd, assessment),
+      intake,
+    );
+    if (plan.kind !== "review_plan") {
+      throw new Error("The PR has no assessable change.");
+    }
 
     const check = checkReviewDescription(plan, snapshot.body);
     if (!check.valid) {
@@ -64,18 +80,28 @@ export async function checkReviewIntake(
         remaining > 0
           ? ` ${String(remaining)} more writing findings. Run publisher pr plan with --body-file after revising.`
           : "";
-      throw new Error(`The ${plan.levelName} review description needs changes.\n${check.errors.join("\n")}${more}`);
+      throw new Error(
+        `The ${plan.levelName} review description needs changes.\n${check.errors.join("\n")}${more}`,
+      );
     }
 
     diffBaseSha = plan.revision.diffBase;
   }
 
   const current = await openPullSnapshot(github, url);
-  if (current.head !== snapshot.head || current.target !== snapshot.target || current.body !== snapshot.body) {
-    throw new Error("The PR changed during assessment. Review the current revision and description before retrying.");
+  if (
+    current.head !== snapshot.head ||
+    current.target !== snapshot.target ||
+    current.body !== snapshot.body
+  ) {
+    throw new Error(
+      "The PR changed during assessment. Review the current revision and description before retrying.",
+    );
   }
 
-  if (diffBaseSha === undefined) return;
+  if (diffBaseSha === undefined) {
+    return;
+  }
 
   return {
     targetSha: snapshot.target,

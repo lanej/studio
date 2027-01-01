@@ -17,38 +17,70 @@ export async function retryAttempt(id: string, leadReason?: string): Promise<voi
   const store = new ExecutionStore();
   try {
     const record = store.attempt(id);
-    if (record.beadDeletionPending) throw new Error("Reconcile the pending bead deletion before retrying");
-    if (pendingDecision(record) !== undefined)
-      throw new Error("An operator decision is pending; answer its exact request instead of retrying");
-    if (record.interactive)
+    if (record.beadDeletionPending) {
+      throw new Error("Reconcile the pending bead deletion before retrying");
+    }
+
+    if (pendingDecision(record) !== undefined) {
+      throw new Error(
+        "An operator decision is pending; answer its exact request instead of retrying",
+      );
+    }
+
+    if (record.interactive) {
       throw new Error(
         "Interactive attempts retain their original pane binding. Inspect the transcript and checkout; automatic replacement is unavailable.",
       );
-    if (![ExecutionPhase.Parked, ExecutionPhase.Uncertain, ExecutionPhase.Delivery].includes(record.phase))
+    }
+
+    if (
+      ![ExecutionPhase.Parked, ExecutionPhase.Uncertain, ExecutionPhase.Delivery].includes(
+        record.phase,
+      )
+    ) {
       throw new Error("Only parked, uncertain, or delivery-pending work can be explicitly retried");
-    if (await retryWriterFence(record))
+    }
+
+    if (await retryWriterFence(record)) {
       throw new Error(
         "The prior host/verifier may still exist or lacks a complete launch receipt; retain its writer fence until positively reconciled",
       );
+    }
+
     const project = store.project(record.project);
     const service = new ExecutionBeads(project.source);
-    if (!record.bead || record.revision === undefined)
+    if (!record.bead || record.revision === undefined) {
       throw new Error(
         "Inspect the uncertain claim by its recorded actor before retrying; no admitted task is confirmed",
       );
+    }
+
     await service.requireCurrent(record.bead, record.revision, record.id);
-    if (await retryWriterFence(record)) throw new Error("A prior writer appeared during retry validation");
+    if (await retryWriterFence(record)) {
+      throw new Error("A prior writer appeared during retry validation");
+    }
+
     store.change(id, (row) => {
-      if (leadReason !== undefined && store.supervisor()?.stop === true)
+      if (leadReason !== undefined && store.supervisor()?.stop === true) {
         throw new Error("The operator stopped runtime admission");
-      if (!isDeepStrictEqual(row, record) || !isDeepStrictEqual(store.project(record.project), project))
+      }
+
+      if (
+        !isDeepStrictEqual(row, record) ||
+        !isDeepStrictEqual(store.project(record.project), project)
+      ) {
         throw new Error("The attempt or project changed during retry validation");
+      }
+
       row.launchToken = undefined;
       row.launchSettled = true;
       row.phase = ExecutionPhase.Queued;
       row.pid = undefined;
       row.started = undefined;
-      if (leadReason !== undefined) row.leadRetry = { evidence: leadReason, at: new Date().toISOString() };
+      if (leadReason !== undefined) {
+        row.leadRetry = { evidence: leadReason, at: new Date().toISOString() };
+      }
+
       row.message =
         leadReason === undefined
           ? "Explicit retry requested after confirming the prior host is gone"
@@ -57,7 +89,10 @@ export async function retryAttempt(id: string, leadReason?: string): Promise<voi
   } finally {
     store.close();
   }
-  if (leadReason !== undefined) return;
+  if (leadReason !== undefined) {
+    return;
+  }
+
   try {
     await startProducer();
   } catch (error) {
@@ -75,16 +110,23 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .action(async (id: string, options: { token: string }) => {
       await showProducerTerminal(["verify", id, "--token", options.token]);
     });
-  runtime.command("observe <attempt> <launch>", { hidden: true }).action(async (id: string, token: string) => {
-    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("Worker observation needs a terminal");
-    await showProducerTerminal(["observe", id, token]);
-  });
+  runtime
+    .command("observe <attempt> <launch>", { hidden: true })
+    .action(async (id: string, token: string) => {
+      if (!process.stdin.isTTY || !process.stdout.isTTY) {
+        throw new Error("Worker observation needs a terminal");
+      }
+
+      await showProducerTerminal(["observe", id, token]);
+    });
   runtime
     .command("start")
     .description("Start the configured runtime independently of this terminal")
     .action(async () => {
       await startProducer();
-      console.log(`Runtime start requested. Inspect ${invocation} status for confirmed ownership and work.`);
+      console.log(
+        `Runtime start requested. Inspect ${invocation} status for confirmed ownership and work.`,
+      );
     });
   runtime
     .command("serve")
@@ -94,24 +136,40 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     });
   runtime
     .command("status")
-    .description("Inspect runtime ownership, attempts, retained sessions and policy in a live terminal dashboard")
-    .addOption(new Option("--summary", "Print a compact snapshot (default for redirected output)").conflicts("json"))
+    .description(
+      "Inspect runtime ownership, attempts, retained sessions and policy in a live terminal dashboard",
+    )
+    .addOption(
+      new Option("--summary", "Print a compact snapshot (default for redirected output)").conflicts(
+        "json",
+      ),
+    )
     .option("--json", "Print the status snapshot and recent attempts as JSON")
     .option("--socket <path>")
-    .action(async ({ summary, json, socket }: { summary?: boolean; json?: boolean; socket?: string }) => {
-      if (
-        json === true ||
-        summary === true ||
-        !process.stdin.isTTY ||
-        !process.stdout.isTTY ||
-        process.env["TERM"] === "dumb"
-      ) {
-        const { formatRuntimeSummary, runtimeStatusOverSocket } = await import("./status.ts");
-        const snapshot = await runtimeStatusOverSocket(socket);
-        if (json === true) console.log(JSON.stringify(snapshot, null, 2));
-        else console.log(formatRuntimeSummary(snapshot));
-      } else await showProducerTerminal(["status", ...(socket === undefined ? [] : ["--socket", socket])]);
-    });
+    .action(
+      async ({ summary, json, socket }: { summary?: boolean; json?: boolean; socket?: string }) => {
+        if (
+          json === true ||
+          summary === true ||
+          !process.stdin.isTTY ||
+          !process.stdout.isTTY ||
+          process.env["TERM"] === "dumb"
+        ) {
+          const { formatRuntimeSummary, runtimeStatusOverSocket } = await import("./status.ts");
+          const snapshot = await runtimeStatusOverSocket(socket);
+          if (json === true) {
+            console.log(JSON.stringify(snapshot, null, 2));
+          } else {
+            console.log(formatRuntimeSummary(snapshot));
+          }
+        } else {
+          await showProducerTerminal([
+            "status",
+            ...(socket === undefined ? [] : ["--socket", socket]),
+          ]);
+        }
+      },
+    );
   const bead = runtime.command("bead").description("Close or delete a bead in an enrolled project");
   bead
     .command("close <project> <id>")
@@ -142,7 +200,9 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     .description("Stop new admission; existing task hosts retain ownership and continue")
     .action(async () => {
       await producerExecutionClient().stopScheduler({});
-      console.log("Scheduling stop recorded. Existing task hosts continue; inspect status before stopping any task.");
+      console.log(
+        "Scheduling stop recorded. Existing task hosts continue; inspect status before stopping any task.",
+      );
     });
   runtime
     .command("approve-merge <attempt>")
@@ -156,7 +216,9 @@ export function registerRuntimeCommands(runtime: Command, invocation: string): v
     });
   runtime
     .command("answer <attempt> <request>")
-    .description("Answer a retained operator decision and resume scheduling, including other ready work")
+    .description(
+      "Answer a retained operator decision and resume scheduling, including other ready work",
+    )
     .requiredOption("--text <text>")
     .action(async (id: string, request: string, options: { text: string }) => {
       const response = await producerExecutionClient().answerDecision({

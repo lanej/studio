@@ -18,9 +18,15 @@ const ReceiptSchema = Type.Object(
 );
 
 export function agentReceiptOutput(response: AcknowledgeAgentDigestResponse) {
-  if (response.receipt === undefined) throw new Error("Missing digest receipt");
+  if (response.receipt === undefined) {
+    throw new Error("Missing digest receipt");
+  }
+
   const receipt: unknown = unwire(DomainDigestReceiptSchema, response.receipt);
-  if (!Check(ReceiptSchema, receipt)) throw new Error("Invalid digest receipt response");
+  if (!Check(ReceiptSchema, receipt)) {
+    throw new Error("Invalid digest receipt response");
+  }
+
   return {
     receipt: {
       digest: receipt.id,
@@ -43,9 +49,15 @@ export function agentReceiptOutput(response: AcknowledgeAgentDigestResponse) {
 }
 
 export function receiptOutput(response: AcknowledgeAgentDigestResponse, state?: string) {
-  if (response.receipt === undefined) throw new Error("Missing digest receipt");
+  if (response.receipt === undefined) {
+    throw new Error("Missing digest receipt");
+  }
+
   const receipt: unknown = unwire(DomainDigestReceiptSchema, response.receipt);
-  if (!Check(ReceiptSchema, receipt)) throw new Error("Invalid digest receipt response");
+  if (!Check(ReceiptSchema, receipt)) {
+    throw new Error("Invalid digest receipt response");
+  }
+
   const ids = response.messages
     .flatMap((item) => [item.messageId, item.actionId, item.submissionId ?? "", item.ownerAgentId])
     .filter((id) => id !== "");

@@ -1,11 +1,28 @@
-import { defaultPaneKeybindings, matchesPaneKey, paneKeyHint, paneKeyPair } from "../components/pane-keybindings.ts";
+import {
+  defaultPaneKeybindings,
+  matchesPaneKey,
+  paneKeyHint,
+  paneKeyPair,
+} from "../components/pane-keybindings.ts";
 import { attachedPaneHeight } from "../components/floating-pane.ts";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { diagramNodeLabel, diagramProjection, initialView, type Diagram, type DiagramView } from "./model.ts";
+import {
+  stripTerminalSequences,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
+import {
+  diagramNodeLabel,
+  diagramProjection,
+  initialView,
+  type Diagram,
+  type DiagramView,
+} from "./model.ts";
 import { renderDiagramCanvas } from "./render.ts";
 
 type Node = Diagram["nodes"][number];
+
 type Projection = ReturnType<typeof diagramProjection>;
 
 const kindLabel = {
@@ -14,26 +31,42 @@ const kindLabel = {
   container: "Container",
 };
 
-function elementDetails(diagram: Diagram, projection: Projection, node: Node, theme: Theme, width: number): string[] {
+function elementDetails(
+  diagram: Diagram,
+  projection: Projection,
+  node: Node,
+  theme: Theme,
+  width: number,
+): string[] {
   const label = diagramNodeLabel(diagram, node);
   const kind = [kindLabel[node.kind], node.kind === "container" ? node.technology : undefined]
     .filter(Boolean)
     .join(" · ");
   const connections: string[] = [];
   for (const edge of projection.edges) {
-    if (edge.from !== node.id && edge.to !== node.id) continue;
+    if (edge.from !== node.id && edge.to !== node.id) {
+      continue;
+    }
+
     const outgoing = edge.from === node.id;
     const otherId = outgoing ? edge.to : edge.from;
     const other = projection.nodes.find((item) => item.id === otherId);
     const name = !other ? otherId : diagramNodeLabel(diagram, other);
     const arrow = edge.from === edge.to ? "↻" : outgoing ? "→" : "←";
-    const protocol = edge.technology === undefined ? "" : ` · ${theme.fg("syntaxString", edge.technology)}`;
-    connections.push(...wrapTextWithAnsi(`${theme.fg("accent", arrow)} ${name} · ${edge.label}${protocol}`, width));
+    const protocol =
+      edge.technology === undefined ? "" : ` · ${theme.fg("syntaxString", edge.technology)}`;
+    connections.push(
+      ...wrapTextWithAnsi(`${theme.fg("accent", arrow)} ${name} · ${edge.label}${protocol}`, width),
+    );
   }
+
   return [
     ...wrapTextWithAnsi(theme.bold(label) + theme.fg("muted", `  ${kind}`), width),
     ...(node.kind === "container"
-      ? wrapTextWithAnsi(theme.fg("muted", `Inside ${diagramNodeLabel(diagram, projection.system)}`), width)
+      ? wrapTextWithAnsi(
+          theme.fg("muted", `Inside ${diagramNodeLabel(diagram, projection.system)}`),
+          width,
+        )
       : []),
     ...wrapTextWithAnsi(node.detail, width),
     ...(connections.length === 0 ? [] : ["", ...connections]),
@@ -51,7 +84,10 @@ export async function inspectDiagram(
   signal?: AbortSignal,
   keys = defaultPaneKeybindings.diagram,
 ): Promise<string | undefined> {
-  if (!ctx.hasUI || signal?.aborted === true) return undefined;
+  if (!ctx.hasUI || signal?.aborted === true) {
+    return undefined;
+  }
+
   let view = initialView(diagram);
   const firstContainer = diagram.nodes.find((node) => node.kind === "container");
   const selected: Record<DiagramView, string> = {
@@ -61,8 +97,12 @@ export async function inspectDiagram(
   let projection = diagramProjection(diagram, view);
   let nodeOrder = projection.nodes.map((node) => node.id);
   const question = diagram.question;
-  const inspectKeys = question === undefined ? keys.inspect : keys.inspect.filter((key) => !keys.choose.includes(key));
+  const inspectKeys =
+    question === undefined
+      ? keys.inspect
+      : keys.inspect.filter((key) => !keys.choose.includes(key));
   const moveHint = paneKeyPair(keys.up, keys.down);
+
   return ctx.ui.custom<string | undefined>(
     (tui, theme, _keys, done) => {
       let inspecting = false;
@@ -74,25 +114,34 @@ export async function inspectDiagram(
         done(undefined);
       };
       signal?.addEventListener("abort", cancel, { once: true });
-      if (signal?.aborted === true) queueMicrotask(cancel);
+      if (signal?.aborted === true) {
+        queueMicrotask(cancel);
+      }
+
       return {
         capturesViewportInput: true,
         invalidate() {},
         render(width) {
           const node = projection.nodes.find((item) => item.id === selected[view]);
-          if (!node || width < 6) return [];
+          if (!node || width < 6) {
+            return [];
+          }
+
           const inner = width - 4;
           const height = attachedPaneHeight(tui.terminal.rows);
           const border = (text: string) => theme.fg("borderAccent", text);
           const title = truncateToWidth(theme.bold(diagram.title), width - 5);
-          const header = border("╭─ ") + title + border(` ${"─".repeat(width - 5 - visibleWidth(title))}╮`);
-          const framed = (text: string) => border("│ ") + truncateToWidth(text, inner, "…", true) + border(" │");
+          const header =
+            border("╭─ ") + title + border(` ${"─".repeat(width - 5 - visibleWidth(title))}╮`);
+          const framed = (text: string) =>
+            border("│ ") + truncateToWidth(text, inner, "…", true) + border(" │");
           const tab = (id: DiagramView, name: string) =>
             view === id ? theme.bold(`▸ ${name}`) : theme.fg("muted", name);
           const tabs = !firstContainer
             ? theme.bold("System context")
             : `${tab("context", "System context")}    ${tab("container", "Containers")}`;
-          const prompt = question === undefined ? [] : wrapTextWithAnsi(theme.bold(question), inner);
+          const prompt =
+            question === undefined ? [] : wrapTextWithAnsi(theme.bold(question), inner);
           const lead = [tabs, ...prompt.slice(0, Math.max(0, height - 6))];
           page = Math.max(1, height - lead.length - 3);
           let body: string[];
@@ -102,7 +151,10 @@ export async function inspectDiagram(
             scroll = Math.min(scroll, maximum);
             body = details.slice(scroll, scroll + page);
           } else {
-            const canvas = renderDiagramCanvas(diagram, theme, view, node.id, inner, { rows: page, list });
+            const canvas = renderDiagramCanvas(diagram, theme, view, node.id, inner, {
+              rows: page,
+              list,
+            });
             nodeOrder = canvas.nodeOrder;
             const graph = canvasWindow(canvas.lines, canvas.focusLine, page);
             // Give the canvas its full width first. A side pane is useful only
@@ -135,10 +187,13 @@ export async function inspectDiagram(
                     ];
             }
           }
+
           const hint = [
             question === undefined ? "" : paneKeyHint(keys.choose, "choose"),
             inspecting ? "" : paneKeyHint(inspectKeys, "details"),
-            moveHint === "" || inner < 60 ? moveHint : moveHint + (inspecting ? " scroll" : " browse"),
+            moveHint === "" || inner < 60
+              ? moveHint
+              : moveHint + (inspecting ? " scroll" : " browse"),
             firstContainer ? paneKeyHint(keys.zoom, "zoom") : "",
             inspecting ? "" : paneKeyHint(keys.list, list ? "graph" : "list"),
             inspecting
@@ -147,6 +202,7 @@ export async function inspectDiagram(
           ]
             .filter(Boolean)
             .join(" · ");
+
           return [
             header,
             ...[...lead, ...body, theme.fg("muted", hint)].map(framed),
@@ -154,14 +210,19 @@ export async function inspectDiagram(
           ].slice(0, height);
         },
         handleInput(input: string) {
-          if (matchesPaneKey(input, keys.close) && !(inspecting && matchesPaneKey(input, keys.back))) {
+          if (
+            matchesPaneKey(input, keys.close) &&
+            !(inspecting && matchesPaneKey(input, keys.back))
+          ) {
             cancel();
             return;
           }
+
           if (question !== undefined && matchesPaneKey(input, keys.choose)) {
             done(selected[view]);
             return;
           }
+
           if (firstContainer && matchesPaneKey(input, keys.zoom)) {
             view = view === "context" ? "container" : "context";
             projection = diagramProjection(diagram, view);
@@ -177,17 +238,30 @@ export async function inspectDiagram(
           } else {
             const last = inspecting ? maximum : nodeOrder.length - 1;
             let next = inspecting ? scroll : nodeOrder.indexOf(selected[view]);
-            if (matchesPaneKey(input, keys.down)) next++;
-            else if (matchesPaneKey(input, keys.up)) next--;
-            else if (matchesPaneKey(input, keys.pageDown)) next += page;
-            else if (matchesPaneKey(input, keys.pageUp)) next -= page;
-            else if (matchesPaneKey(input, keys.first)) next = 0;
-            else if (matchesPaneKey(input, keys.last)) next = last;
-            else return;
+            if (matchesPaneKey(input, keys.down)) {
+              next++;
+            } else if (matchesPaneKey(input, keys.up)) {
+              next--;
+            } else if (matchesPaneKey(input, keys.pageDown)) {
+              next += page;
+            } else if (matchesPaneKey(input, keys.pageUp)) {
+              next -= page;
+            } else if (matchesPaneKey(input, keys.first)) {
+              next = 0;
+            } else if (matchesPaneKey(input, keys.last)) {
+              next = last;
+            } else {
+              return;
+            }
+
             next = Math.max(0, Math.min(last, next));
-            if (inspecting) scroll = next;
-            else selected[view] = nodeOrder[next] ?? selected[view];
+            if (inspecting) {
+              scroll = next;
+            } else {
+              selected[view] = nodeOrder[next] ?? selected[view];
+            }
           }
+
           tui.requestRender();
         },
         dispose() {

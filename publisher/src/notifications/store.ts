@@ -26,6 +26,7 @@ export class DigestStore {
       statement = this.db.prepare(sql);
       this.statements.set(sql, statement);
     }
+
     return statement;
   }
 
@@ -39,12 +40,18 @@ export class DigestStore {
     db.exec(
       "CREATE INDEX IF NOT EXISTS digest_dispatch_prefix ON agent_digest_revisions(substr(json_extract(data,'$.dispatchId'),1,8))",
     );
-    db.exec("CREATE INDEX IF NOT EXISTS digest_events_by_kind ON agent_digest_events(digest_id,kind,sequence)");
-    db.exec("CREATE INDEX IF NOT EXISTS digest_events_by_digest ON agent_digest_events(digest_id,sequence)");
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS digest_events_by_kind ON agent_digest_events(digest_id,kind,sequence)",
+    );
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS digest_events_by_digest ON agent_digest_events(digest_id,sequence)",
+    );
   }
 
   archivedInspection(agentId: string): ArchivedInspection | undefined {
-    const row = this.statement("SELECT value FROM settings WHERE key=?").get(`digest-archive-check:${agentId}`);
+    const row = this.statement("SELECT value FROM settings WHERE key=?").get(
+      `digest-archive-check:${agentId}`,
+    );
     return !row ? undefined : archivedInspection(JSON.parse(String(row["value"])));
   }
 
@@ -64,12 +71,21 @@ export class DigestStore {
   }
 
   findDelivery(id: string): DigestRevision | undefined {
-    if (!/^[a-f0-9-]{8,36}$/u.test(id)) throw new Error("Invalid message receipt ID");
+    if (!/^[a-f0-9-]{8,36}$/u.test(id)) {
+      throw new Error("Invalid message receipt ID");
+    }
+
     const rows = this.statement(
       "SELECT data FROM agent_digest_revisions WHERE substr(json_extract(data,'$.dispatchId'),1,8)=? AND replace(json_extract(data,'$.dispatchId'),'-','') LIKE ? LIMIT 2",
     ).all(id.slice(0, 8), `${id.replaceAll("-", "")}%`);
-    if (rows.length === 0) return undefined;
-    if (rows.length > 1) throw new Error("Invalid ambiguous message receipt ID");
+    if (rows.length === 0) {
+      return undefined;
+    }
+
+    if (rows.length > 1) {
+      throw new Error("Invalid ambiguous message receipt ID");
+    }
+
     return revision(JSON.parse(String(rows[0]?.["data"])));
   }
 
@@ -87,7 +103,10 @@ export class DigestStore {
          AND json_extract(d.data,'$.transport.socket')=?
        ORDER BY d.rowid,r.revision LIMIT 1`,
     ).get(dispatchId.slice(0, 8), dispatchId, agentId, socket);
-    if (!row) return undefined;
+    if (!row) {
+      return undefined;
+    }
+
     const value = digest(JSON.parse(String(row["digest"]))),
       version = revision(JSON.parse(String(row["revision"])));
     if (
@@ -97,8 +116,10 @@ export class DigestStore {
       version.digestId !== value.id ||
       version.revision !== row["number"] ||
       version.dispatchId !== dispatchId
-    )
+    ) {
       throw new Error("Queued digest revision identity mismatch");
+    }
+
     return { digest: value, version };
   }
 
@@ -125,7 +146,10 @@ export class DigestStore {
 
   delivery(id: string): DigestRevision {
     const found = this.findDelivery(id);
-    if (!found) throw new Error("Message receipt not found");
+    if (!found) {
+      throw new Error("Message receipt not found");
+    }
+
     return found;
   }
 
@@ -133,7 +157,9 @@ export class DigestStore {
     const rows =
       agentId === undefined
         ? this.statement("SELECT data FROM agent_digests ORDER BY rowid").all()
-        : this.statement("SELECT data FROM agent_digests WHERE agent_id=? ORDER BY rowid").all(agentId);
+        : this.statement("SELECT data FROM agent_digests WHERE agent_id=? ORDER BY rowid").all(
+            agentId,
+          );
     return rows.map((row) => digest(JSON.parse(String(row["data"]))));
   }
 
@@ -152,10 +178,17 @@ export class DigestStore {
         .all()
         .map((value) => String(value["id"]));
       const full = resolveId(id, ids);
-      if (full === undefined) throw new Error("Digest not found");
+      if (full === undefined) {
+        throw new Error("Digest not found");
+      }
+
       row = this.statement("SELECT data FROM agent_digests WHERE id=?").get(full);
     }
-    if (!row) throw new Error("Digest not found");
+
+    if (!row) {
+      throw new Error("Digest not found");
+    }
+
     return digest(JSON.parse(String(row["data"])));
   }
 
@@ -166,8 +199,14 @@ export class DigestStore {
     return !row ? undefined : digest(JSON.parse(String(row["data"])));
   }
 
-  mergeOffers(agentId: string, memberIds: string[]): { version: DigestRevision; received: boolean }[] {
-    if (memberIds.length === 0) return [];
+  mergeOffers(
+    agentId: string,
+    memberIds: string[],
+  ): { version: DigestRevision; received: boolean }[] {
+    if (memberIds.length === 0) {
+      return [];
+    }
+
     return this.statement(
       `SELECT DISTINCT r.rowid, r.data, p.revision IS NOT NULL AS received
        FROM json_each(?) selected
@@ -200,37 +239,51 @@ export class DigestStore {
   }
 
   revisions(id: string): DigestRevision[] {
-    return this.statement("SELECT data FROM agent_digest_revisions WHERE digest_id=? ORDER BY revision")
+    return this.statement(
+      "SELECT data FROM agent_digest_revisions WHERE digest_id=? ORDER BY revision",
+    )
       .all(id)
       .map((row) => revision(JSON.parse(String(row["data"]))));
   }
 
   version(id: string, number: number): DigestRevision {
-    const row = this.statement("SELECT data FROM agent_digest_revisions WHERE digest_id=? AND revision=?").get(
-      id,
-      number,
-    );
-    if (!row) throw new Error("Digest revision not found");
+    const row = this.statement(
+      "SELECT data FROM agent_digest_revisions WHERE digest_id=? AND revision=?",
+    ).get(id, number);
+    if (!row) {
+      throw new Error("Digest revision not found");
+    }
+
     return revision(JSON.parse(String(row["data"])));
   }
 
   hasEvent(id: string, kind: string): boolean {
     return (
-      this.statement("SELECT 1 FROM agent_digest_events WHERE digest_id=? AND kind=? LIMIT 1").get(id, kind) !==
-      undefined
+      this.statement("SELECT 1 FROM agent_digest_events WHERE digest_id=? AND kind=? LIMIT 1").get(
+        id,
+        kind,
+      ) !== undefined
     );
   }
 
   events(id: string, kinds?: readonly string[], limit?: number): DigestEvent[] {
-    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0))
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
       throw new Error("Invalid digest event limit");
-    if (kinds?.length === 0 || limit === 0) return [];
+    }
+
+    if (kinds?.length === 0 || limit === 0) {
+      return [];
+    }
+
     const filter = !kinds ? "" : ` AND kind IN (${kinds.map(() => "?").join(",")})`;
     const index = !kinds ? "digest_events_by_digest" : "digest_events_by_kind";
     const rows = this.statement(
       `SELECT sequence,digest_id AS digestId,agent_id AS agentId,at_ms AS at,kind,detail FROM agent_digest_events INDEXED BY ${index} WHERE digest_id=?${filter} ORDER BY sequence${limit === undefined ? "" : " DESC LIMIT ?"}`,
     ).all(id, ...(kinds ?? []), ...(limit === undefined ? [] : [limit]));
-    if (limit !== undefined) rows.reverse();
+    if (limit !== undefined) {
+      rows.reverse();
+    }
+
     return rows.map((row) =>
       digestEvent({
         ...row,
@@ -249,7 +302,10 @@ export class DigestStore {
     },
   ): Digest {
     const existing = this.active(agentId);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
+
     const at = this.now(),
       id = randomUUID(),
       dispatchId = this.dispatchId(),
@@ -296,8 +352,10 @@ export class DigestStore {
       JSON.stringify(content.messageIds) === JSON.stringify(previous.messageIds) &&
       content.body === previous.body &&
       JSON.stringify(content.mergeTarget) === JSON.stringify(previous.mergeTarget)
-    )
+    ) {
       return value;
+    }
+
     const dispatchId = this.dispatchId();
     const next = {
       ...value,
@@ -352,15 +410,14 @@ export class DigestStore {
   }
 
   event(agentId: string, digestId: string | undefined, kind: string, detail: unknown): void {
-    this.statement("INSERT INTO agent_digest_events(digest_id,agent_id,at_ms,kind,detail) VALUES(?,?,?,?,?)").run(
-      digestId ?? null,
-      agentId,
-      this.now(),
-      kind,
-      JSON.stringify(detail),
-    );
+    this.statement(
+      "INSERT INTO agent_digest_events(digest_id,agent_id,at_ms,kind,detail) VALUES(?,?,?,?,?)",
+    ).run(digestId ?? null, agentId, this.now(), kind, JSON.stringify(detail));
     const reason =
-      typeof detail === "object" && detail !== null && "reason" in detail && typeof detail.reason === "string"
+      typeof detail === "object" &&
+      detail !== null &&
+      "reason" in detail &&
+      typeof detail.reason === "string"
         ? detail.reason
         : undefined;
     this.eventSink(
@@ -394,22 +451,24 @@ export class DigestStore {
   }
 
   receipt(id: string, number: number): { agentId: string; at: number } | undefined {
-    const row = this.statement("SELECT agent_id,at_ms FROM agent_digest_receipts WHERE digest_id=? AND revision=?").get(
-      id,
-      number,
-    );
+    const row = this.statement(
+      "SELECT agent_id,at_ms FROM agent_digest_receipts WHERE digest_id=? AND revision=?",
+    ).get(id, number);
     return !row ? undefined : { agentId: String(row["agent_id"]), at: Number(row["at_ms"]) };
   }
 
   receiveInside(value: Digest, number: number): void {
-    if (!this.db.isTransaction) throw new Error("Digest receipt requires a coordinator transaction");
-    const inserted = this.statement("INSERT OR IGNORE INTO agent_digest_receipts VALUES(?,?,?,?)").run(
-      value.id,
-      number,
-      value.agentId,
-      this.now(),
-    );
-    if (Number(inserted.changes) === 0) return;
+    if (!this.db.isTransaction) {
+      throw new Error("Digest receipt requires a coordinator transaction");
+    }
+
+    const inserted = this.statement(
+      "INSERT OR IGNORE INTO agent_digest_receipts VALUES(?,?,?,?)",
+    ).run(value.id, number, value.agentId, this.now());
+    if (Number(inserted.changes) === 0) {
+      return;
+    }
+
     this.write({
       ...this.get(value.id),
       state: DigestState.Received,
@@ -422,10 +481,16 @@ export class DigestStore {
   }
 
   recover(): void {
-    for (const value of this.list())
-      if (value.state === DigestState.Withdrawing || value.state === DigestState.Enqueueing)
-        this.save({ ...value, state: DigestState.Uncertain, nextCheckAt: this.now() }, "digest_recovery", {
-          reason: "Coordinator interrupted a queue operation",
-        });
+    for (const value of this.list()) {
+      if (value.state === DigestState.Withdrawing || value.state === DigestState.Enqueueing) {
+        this.save(
+          { ...value, state: DigestState.Uncertain, nextCheckAt: this.now() },
+          "digest_recovery",
+          {
+            reason: "Coordinator interrupted a queue operation",
+          },
+        );
+      }
+    }
   }
 }

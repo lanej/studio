@@ -20,9 +20,13 @@ export const documentRefSchema = z.strictObject({
   project: z.string().refine(isAbsolute, "Use a canonical absolute project path"),
   kind: z.enum(DocumentKind),
 });
+
 export type DocumentRef = z.infer<typeof documentRefSchema>;
+
 export type SpecificationDraft = NonNullable<LeadSpecification["draft"]>;
+
 export type WritableSpecificationDraft = z.infer<typeof assessedSpecDraft>;
+
 export type PlanDraft = LeadDraft;
 
 export type EditableDocument =
@@ -36,4 +40,5 @@ export const documentSnapshotSchema = z.strictObject({
   writable: z.boolean(),
   reason: z.string().optional(),
 });
+
 export type DocumentSnapshot = z.infer<typeof documentSnapshotSchema>;

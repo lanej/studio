@@ -48,11 +48,18 @@ function checkMetadata(terminal: PiTerminal, folded: boolean): void {
     assert.equal(row.length, terminal.screen.columns - 1, row);
     const header = lines.slice(start, first - 1);
     const beforeMetadata = row.slice(0, metadata.index).trim();
-    if (beforeMetadata !== "") header.push(beforeMetadata);
+    if (beforeMetadata !== "") {
+      header.push(beforeMetadata);
+    }
+
     const command = commands[index];
     assert(command !== undefined);
     const expected = `$ ${command}${failed ? "" : " (timeout 30s)"}`;
-    assert.equal(header.join("").replaceAll(" ", ""), expected.replaceAll(" ", ""), terminal.text());
+    assert.equal(
+      header.join("").replaceAll(" ", ""),
+      expected.replaceAll(" ", ""),
+      terminal.text(),
+    );
     assert.equal(metadata[0].includes("exit 2"), failed, row);
     assert.equal(metadata[0].includes("2 more lines"), failed && folded, row);
     assert.equal(metadata[0].includes("1.3s"), index > 0, row);
@@ -103,12 +110,16 @@ console.log(session.getSessionFile());`,
       await terminal.contains("timeout 30s");
       await terminal.contains("1.3s");
       await terminal.contains("tokens");
-      assert(!terminal.text().includes("Took ") && !terminal.text().includes("0.2s"), terminal.text());
+      assert(
+        !terminal.text().includes("Took ") && !terminal.text().includes("0.2s"),
+        terminal.text(),
+      );
       terminal.assertStyledText("≈", { fg: "#b1b1b1" });
       await terminal.contains("exit 2");
       checkMetadata(terminal, true);
-      for (const word of ["gh", "tail"])
+      for (const word of ["gh", "tail"]) {
         terminal.assertStyledText(word, { fg: sage.colors.syntaxFunction, bold: true });
+      }
       for (const word of [
         "--repo",
         "--watch",
@@ -119,10 +130,15 @@ console.log(session.getSessionFile());`,
         "--limit",
         "-15",
         "--log",
-      ])
+      ]) {
         terminal.assertStyledText(word, { fg: sage.colors.syntaxKeyword });
-      const firstRow = terminal.screen.display.findIndex((line) => line.trimStart().startsWith("$ "));
-      const lastRow = terminal.screen.display.findIndex((line) => line.trimStart().startsWith("rg: x:"));
+      }
+      const firstRow = terminal.screen.display.findIndex((line) =>
+        line.trimStart().startsWith("$ "),
+      );
+      const lastRow = terminal.screen.display.findIndex((line) =>
+        line.trimStart().startsWith("rg: x:"),
+      );
       assert(firstRow >= 0 && lastRow > firstRow, terminal.text());
       await terminal.capture("shell-header", { firstRow: firstRow - 1, lastRow: lastRow + 2 });
       await terminal.send("\x0f");
@@ -180,15 +196,20 @@ console.log(session.getSessionFile());`,
         () => heredocExamples.every(([marker]) => showsClosingMarker(marker)),
         "Expanded calls lost their closing delimiters",
       );
-      for (const command of heredocCommands)
-        for (const line of command.split("\n")) await terminal.contains(line.trimStart());
+      for (const command of heredocCommands) {
+        for (const line of command.split("\n")) {
+          await terminal.contains(line.trimStart());
+        }
+      }
       await terminal.capture("shell-heredoc-expanded");
       await terminal.send("\x0f");
       await terminal.wait(
         () => heredocExamples.every(([marker]) => !showsClosingMarker(marker)),
         "Heredoc previews did not return after collapsing",
       );
-      for (const [, name] of heredocExamples) terminal.assertStyledText(name, { fg: sage.colors.syntaxFunction });
+      for (const [, name] of heredocExamples) {
+        terminal.assertStyledText(name, { fg: sage.colors.syntaxFunction });
+      }
     } finally {
       await terminal.close();
     }

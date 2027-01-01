@@ -56,12 +56,16 @@ async function fixture(targets: AgentTarget[], recorded = true) {
     for (const delivery of store.tracking.deliveries()) {
       const action = store.tracking.action(delivery.actionId);
       const pr = prs.find((value) => value.id === action.prId);
-      if (pr === undefined) throw new Error("Missing PR");
+      if (pr === undefined) {
+        throw new Error("Missing PR");
+      }
+
       const notice = actionNotice(action, pr.url);
       store.tracking.inbox.freezeNotice(delivery.id, notice);
       store.tracking.inbox.record(delivery.id, store.tracking.inbox.render(delivery.id, notice));
     }
   }
+
   return {
     store,
     config,
@@ -71,7 +75,10 @@ async function fixture(targets: AgentTarget[], recorded = true) {
     prepared,
     ownerId(index: number): string {
       const pr = prs[index];
-      if (pr === undefined) throw new Error("Missing fixture PR");
+      if (pr === undefined) {
+        throw new Error("Missing fixture PR");
+      }
+
       return pr.ownerAgentId;
     },
     async pass() {
@@ -177,12 +184,22 @@ test("pending digest cleanup remains managed after an endpoint switches to direc
   try {
     const pr = f.prs[0],
       delivery = f.store.tracking.deliveries()[0];
-    if (pr === undefined || delivery === undefined) throw new Error("Missing fixture");
-    const digest = f.store.digests.create(pr.ownerAgentId, { kind: "codex_queue", socket: "/synthetic" }, () => ({
-      body: "Immutable fixture notice",
-      messageIds: [delivery.id],
-    }));
-    f.store.digests.save({ ...digest, state: DigestState.Cancelled, cleanupPending: true }, "fixture_cancelled");
+    if (pr === undefined || delivery === undefined) {
+      throw new Error("Missing fixture");
+    }
+
+    const digest = f.store.digests.create(
+      pr.ownerAgentId,
+      { kind: "codex_queue", socket: "/synthetic" },
+      () => ({
+        body: "Immutable fixture notice",
+        messageIds: [delivery.id],
+      }),
+    );
+    f.store.digests.save(
+      { ...digest, state: DigestState.Cancelled, cleanupPending: true },
+      "fixture_cancelled",
+    );
     f.config.endpoints["local"] = { delivery: "turn", socket: "/synthetic" };
     await f.pass();
     expect(f.prepared).toHaveLength(0);
@@ -204,7 +221,10 @@ test("a later classification error cannot starve an earlier direct recipient", a
   f.config.endpoints["local"] = { delivery: "turn", socket: "/synthetic" };
   const original = f.store.tracking.agent.bind(f.store.tracking);
   const classify = spyOn(f.store.tracking, "agent").mockImplementation((id) => {
-    if (id === broken) throw new Error("Later recipient unavailable");
+    if (id === broken) {
+      throw new Error("Later recipient unavailable");
+    }
+
     return original(id);
   });
   try {

@@ -7,6 +7,7 @@ export enum PiMode {
   Json = "json",
   Print = "print",
 }
+
 export const piModeSchema = z.enum(PiMode);
 
 export enum PiEvent {

@@ -23,7 +23,9 @@ export interface IdleSessionHost extends Omit<IdleHost, "snapshot"> {
 }
 
 export function couldStartChild(name: string): boolean {
-  return /subagent|delegate|spawn_agent|resume_agent|^Agent$|^SendMessage$|^followup_task$/u.test(name);
+  return /subagent|delegate|spawn_agent|resume_agent|^Agent$|^SendMessage$|^followup_task$/u.test(
+    name,
+  );
 }
 
 /** Unknown child work outlives controller replacement during tree navigation and compaction. */
@@ -42,7 +44,12 @@ export class IdleSession {
     this.childWork = false;
   }
 
-  initialize(host: IdleSessionHost, idleMs: number, minimumPercent: number, restoredHistory: string | null): void {
+  initialize(
+    host: IdleSessionHost,
+    idleMs: number,
+    minimumPercent: number,
+    restoredHistory: string | null,
+  ): void {
     this.stop();
     this.settled = host.snapshot().settled;
     this.dialogs = 0;
@@ -51,6 +58,7 @@ export class IdleSession {
         ...host,
         snapshot: () => {
           const snapshot = host.snapshot();
+
           return {
             ...snapshot,
             settled: this.settled && snapshot.settled,
@@ -63,7 +71,9 @@ export class IdleSession {
       minimumPercent,
     );
     this.controller.restore(restoredHistory);
-    if (this.settled) this.controller.settled();
+    if (this.settled) {
+      this.controller.settled();
+    }
   }
 
   activity(): void {
@@ -72,7 +82,9 @@ export class IdleSession {
 
   terminalInput(): void {
     this.activity();
-    if (this.settled) this.controller?.settled();
+    if (this.settled) {
+      this.controller?.settled();
+    }
   }
 
   agentStart(): void {
@@ -92,12 +104,17 @@ export class IdleSession {
 
   promptEnd(): void {
     this.dialogs = Math.max(0, this.dialogs - 1);
-    if (this.settled) this.controller?.settled();
+    if (this.settled) {
+      this.controller?.settled();
+    }
   }
 
   toolStart(name: string): void {
     // Unknown third-party tools have no reliable completion signal. Only a new session clears this guard.
-    if (couldStartChild(name)) this.childWork = true;
+    if (couldStartChild(name)) {
+      this.childWork = true;
+    }
+
     this.activity();
   }
 
@@ -135,7 +152,10 @@ export class IdleCompactor {
 
   settled(): void {
     this.activity();
-    if (this.stopped || this.busy) return;
+    if (this.stopped || this.busy) {
+      return;
+    }
+
     const generation = this.generation;
     const before = this.host.snapshot();
     const eligible = (now: IdleSnapshot) =>
@@ -158,12 +178,18 @@ export class IdleCompactor {
         !Number.isFinite(now.percent) ||
         now.percent < this.minimumPercent
       );
-    if (eligible(before)) this.compactAt = Date.now() + this.idleMs;
+    if (eligible(before)) {
+      this.compactAt = Date.now() + this.idleMs;
+    }
+
     this.cancelTimer = this.host.schedule(() => {
       this.cancelTimer = undefined;
       this.compactAt = undefined;
       const now = this.host.snapshot();
-      if (!eligible(now) || now.historyId === null) return;
+      if (!eligible(now) || now.historyId === null) {
+        return;
+      }
+
       // Record before the request: a failed or interrupted attempt must not become an idle retry loop.
       this.attempted = now.historyId;
       this.busy = true;

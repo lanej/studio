@@ -10,6 +10,7 @@ export enum RepairState {
   Failed = "failed",
   Uncertain = "uncertain",
 }
+
 export enum RepairStep {
   Fetch = "fetch",
   Rebase = "rebase",
@@ -18,6 +19,7 @@ export enum RepairStep {
   Push = "push",
   Verify = "verify",
 }
+
 export interface RepairProfile {
   repository: string;
   harness: "pi";
@@ -27,11 +29,13 @@ export interface RepairProfile {
   githubChecks: string[];
   timeoutMs: number;
 }
+
 export interface RebaseInput {
   requestId: string;
   prUrl: string;
   profile: string;
 }
+
 export interface RebaseSource {
   repository: string;
   headRef: string;
@@ -39,6 +43,7 @@ export interface RebaseSource {
   targetRef: string;
   targetSha: string;
 }
+
 export interface RepairAttempt {
   id: string;
   request: RebaseInput;
@@ -62,6 +67,7 @@ export interface RepairAttempt {
     at: number;
   }[];
 }
+
 export interface RepairWorkerTask {
   kind: "repair_conflicts";
   instructions: string;
@@ -69,7 +75,10 @@ export interface RepairWorkerTask {
 }
 
 export function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Invalid repair object");
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Invalid repair object");
+  }
+
   return Object.fromEntries(Object.entries(value));
 }
 
@@ -78,14 +87,19 @@ export function single(value: unknown, name: string, limit = 200): string {
     typeof value !== "string" ||
     value.trim() === "" ||
     value.length > limit ||
-    Array.from(value).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
-  )
+    Array.from(value).some(
+      (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+    )
+  ) {
     throw new Error(`Invalid repair ${name}`);
+  }
+
   return value;
 }
 
 export function rebaseInput(value: unknown): RebaseInput {
   const r = record(value);
+
   return {
     requestId: single(r["requestId"], "request ID"),
     prUrl: canonicalPR(single(r["prUrl"], "PR URL", 2000)),
@@ -100,23 +114,38 @@ export function repairProfile(value: unknown): RepairProfile {
     !/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/u.test(repository) ||
     repository.split("/").some((x) => x === "." || x === "..") ||
     r["harness"] !== "pi"
-  )
+  ) {
     throw new Error("Invalid repair repository or unsupported harness");
+  }
+
   const checks = r["checks"];
-  if (!Array.isArray(checks) || checks.length === 0 || checks.length > 10)
+  if (!Array.isArray(checks) || checks.length === 0 || checks.length > 10) {
     throw new Error("Invalid repair checks; configure at least one validation command");
+  }
+
   const argv = checks.map((command: unknown) => {
-    if (!Array.isArray(command) || command.length === 0 || command.length > 30)
+    if (!Array.isArray(command) || command.length === 0 || command.length > 30) {
       throw new Error("Invalid repair command");
+    }
+
     return command.map((arg: unknown) => single(arg, "command argument", 2000));
   });
   const required = r["githubChecks"];
-  if (!Array.isArray(required) || required.length === 0 || required.length > 30)
+  if (!Array.isArray(required) || required.length === 0 || required.length > 30) {
     throw new Error("Invalid repair GitHub checks; configure expected check names");
+  }
+
   const githubChecks = required.map((name: unknown) => single(name, "GitHub check name"));
   const timeout = r["timeoutMs"] ?? 120000;
-  if (typeof timeout !== "number" || !Number.isSafeInteger(timeout) || timeout < 1000 || timeout > 600000)
+  if (
+    typeof timeout !== "number" ||
+    !Number.isSafeInteger(timeout) ||
+    timeout < 1000 ||
+    timeout > 600000
+  ) {
     throw new Error("Invalid repair timeout");
+  }
+
   return {
     repository,
     harness: "pi",
@@ -129,12 +158,18 @@ export function repairProfile(value: unknown): RepairProfile {
 }
 
 export function activeRepair(state: RepairState): boolean {
-  return state === RepairState.Queued || state === RepairState.Running || state === RepairState.AwaitingChecks;
+  return (
+    state === RepairState.Queued ||
+    state === RepairState.Running ||
+    state === RepairState.AwaitingChecks
+  );
 }
 
 export function diagnostic(value: unknown, name: string, limit = 2000): string {
-  if (typeof value !== "string" || value.length === 0 || cleanText(value, limit) !== value)
+  if (typeof value !== "string" || value.length === 0 || cleanText(value, limit) !== value) {
     throw new Error(`Invalid repair ${name}`);
+  }
+
   return value;
 }
 
@@ -142,9 +177,15 @@ export function storedRepair(value: unknown): RepairAttempt {
   const r = record(value);
   const state = Object.values(RepairState).find((s) => s === r["state"]);
   const step = Object.values(RepairStep).find((s) => s === r["step"]);
-  if (state === undefined || step === undefined) throw new Error("Invalid stored repair state");
+  if (state === undefined || step === undefined) {
+    throw new Error("Invalid stored repair state");
+  }
+
   const paths = r["conflictedPaths"];
-  if (!Array.isArray(paths)) throw new Error("Invalid stored repair paths");
+  if (!Array.isArray(paths)) {
+    throw new Error("Invalid stored repair paths");
+  }
+
   const createdAt = r["createdAt"],
     updatedAt = r["updatedAt"];
   if (
@@ -152,8 +193,10 @@ export function storedRepair(value: unknown): RepairAttempt {
     typeof updatedAt !== "number" ||
     !Number.isSafeInteger(createdAt) ||
     !Number.isSafeInteger(updatedAt)
-  )
+  ) {
     throw new Error("Invalid repair timestamps");
+  }
+
   const a: RepairAttempt = {
     id: single(r["id"], "ID"),
     request: rebaseInput(r["request"]),
@@ -170,14 +213,24 @@ export function storedRepair(value: unknown): RepairAttempt {
     conflictedPaths: paths.map((path: unknown) => single(path, "file path", 4000)),
   };
   const history = r["history"];
-  if (!Array.isArray(history)) throw new Error("Invalid repair history");
+  if (!Array.isArray(history)) {
+    throw new Error("Invalid repair history");
+  }
+
   for (const item of history) {
     const h = record(item);
     const state = Object.values(RepairState).find((s) => s === h["state"]);
     const step = Object.values(RepairStep).find((s) => s === h["step"]);
     const at = h["at"];
-    if (state === undefined || step === undefined || typeof at !== "number" || !Number.isSafeInteger(at))
+    if (
+      state === undefined ||
+      step === undefined ||
+      typeof at !== "number" ||
+      !Number.isSafeInteger(at)
+    ) {
       throw new Error("Invalid repair history");
+    }
+
     a.history.push({
       state,
       step,
@@ -185,8 +238,14 @@ export function storedRepair(value: unknown): RepairAttempt {
       detail: diagnostic(h["detail"], "history detail"),
     });
   }
-  if (r["workspace"] !== undefined) a.workspace = single(r["workspace"], "workspace", 4000);
-  if (r["resultHead"] !== undefined) a.resultHead = single(r["resultHead"], "result revision");
+  if (r["workspace"] !== undefined) {
+    a.workspace = single(r["workspace"], "workspace", 4000);
+  }
+
+  if (r["resultHead"] !== undefined) {
+    a.resultHead = single(r["resultHead"], "result revision");
+  }
+
   if (r["source"] !== undefined) {
     const source = record(r["source"]);
     a.source = {
@@ -197,13 +256,17 @@ export function storedRepair(value: unknown): RepairAttempt {
       targetSha: single(source["targetSha"], "target revision"),
     };
   }
+
   return a;
 }
 
 export function repairWorkerTask(value: unknown): RepairWorkerTask {
   const raw = record(value);
   const paths = raw["paths"];
-  if (raw["kind"] !== "repair_conflicts" || !Array.isArray(paths)) throw new Error("Invalid repair worker task");
+  if (raw["kind"] !== "repair_conflicts" || !Array.isArray(paths)) {
+    throw new Error("Invalid repair worker task");
+  }
+
   return {
     kind: "repair_conflicts",
     instructions: single(raw["instructions"], "instructions", 8000),

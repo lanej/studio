@@ -24,7 +24,10 @@ const structured = '{"terminal":false}';
 
 const calls = [
   { input: { command: "git status --short" }, output: `${status}\n` },
-  { input: { command: "./check-build" }, output: `${passed}\n${failed}\n\n\nCommand exited with code 7` },
+  {
+    input: { command: "./check-build" },
+    output: `${passed}\n${failed}\n\n\nCommand exited with code 7`,
+  },
   { input: { command: "git status --short | sed -n 's/^ M /piped: /p'" }, output: `${piped}\n` },
   { input: { command: "./check-build --json", output_mode: "pipe" }, output: `${structured}\n` },
 ];
@@ -33,7 +36,10 @@ function checkStyles(terminal: PiTerminal): void {
   const { screen } = terminal;
   const reportRow = screen.display.findIndex((line) => line.trim() === passed);
   const statusRow = screen.display.findIndex((line) => line.trim() === "M docs/guide.md");
-  assert.match(screen.display[statusRow - 1]?.trim() ?? "", /^\$ git status --short {2,}≈\d+ tokens(?: · [\d.]+s)?$/u);
+  assert.match(
+    screen.display[statusRow - 1]?.trim() ?? "",
+    /^\$ git status --short {2,}≈\d+ tokens(?: · [\d.]+s)?$/u,
+  );
   assert.match(
     screen.display[reportRow - 1]?.trim() ?? "",
     /^\$ \.\/check-build {2,}exit 7 · (?:[\d.]+s · )?≈\d+ tokens$/u,
@@ -75,9 +81,14 @@ const provider = startProvider((request) => {
   for (const [index, result] of results.entries()) {
     const expected = calls[index];
     assert(expected !== undefined, "Unexpected extra shell result");
-    assert.equal(messageText(result), expected.output, "Provider must receive the canonical shell result");
+    assert.equal(
+      messageText(result),
+      expected.output,
+      "Provider must receive the canonical shell result",
+    );
   }
   const next = calls[results.length];
+
   return next === undefined
     ? textDelta("Shell checks complete.")
     : toolDelta(`shell-${String(results.length)}`, "bash", next.input);
@@ -87,7 +98,9 @@ try {
   const { project, agent, env: fixtureEnv } = await sageFixture(home);
   const env = {
     ...Object.fromEntries(
-      Object.entries(fixtureEnv).filter(([name]) => !name.startsWith("GIT_") && name !== "STUDIO_SHELL_OUTPUT"),
+      Object.entries(fixtureEnv).filter(
+        ([name]) => !name.startsWith("GIT_") && name !== "STUDIO_SHELL_OUTPUT",
+      ),
     ),
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
@@ -120,7 +133,15 @@ fi
   );
   const git = (...args: string[]) => run("git", args, { cwd: project, env });
   await git("add", "docs/guide.md", "check-build");
-  await git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Initial files");
+  await git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "commit",
+    "-qm",
+    "Initial files",
+  );
   await writeFile(join(project, "docs/guide.md"), "Updated guide\n");
   await writeFile(join(project, "execution/worker-terminal.ts"), "// worker terminal\n");
   await git("add", "execution/worker-terminal.ts");
@@ -137,7 +158,8 @@ console.log(session.getSessionFile());
       [project],
     )
   ).trim();
-  const launch = () => new PiTerminal({ project, env, session, output, mode: "regular", columns: 88, rows: 38 });
+  const launch = () =>
+    new PiTerminal({ project, env, session, output, mode: "regular", columns: 88, rows: 38 });
   const live = launch();
   try {
     await live.contains("Inspect this checkout.");
@@ -149,12 +171,19 @@ console.log(session.getSessionFile());
     await live.close();
   }
   const saved = await readFile(session, "utf8");
-  assert(!saved.includes("\\u001b"), "Retained shell results and style metadata must be free of raw controls");
+  assert(
+    !saved.includes("\\u001b"),
+    "Retained shell results and style metadata must be free of raw controls",
+  );
   const replay = launch();
   try {
     await replay.contains("Shell checks complete.");
     checkStyles(replay);
-    assert.equal(provider.requests.length, calls.length + 1, "Replaying shell output must not invoke the provider");
+    assert.equal(
+      provider.requests.length,
+      calls.length + 1,
+      "Replaying shell output must not invoke the provider",
+    );
   } finally {
     await replay.close();
   }

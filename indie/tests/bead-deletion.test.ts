@@ -15,7 +15,13 @@ async function fixture(
   use: (context: {
     store: ExecutionStore;
     attempt: string;
-    mode: { absent: boolean; authorityMissing: boolean; refuseDelete: boolean; amendmentHeld: boolean; writes: number };
+    mode: {
+      absent: boolean;
+      authorityMissing: boolean;
+      refuseDelete: boolean;
+      amendmentHeld: boolean;
+      writes: number;
+    };
     command: (action?: "delete" | "retry") => Promise<{ code: number; error: string }>;
   }) => Promise<void>,
 ) {
@@ -30,14 +36,20 @@ async function fixture(
     revision: "accepted",
     metadata: { "pi.attempt": attempt },
   };
-  const mode = { absent: false, authorityMissing: false, refuseDelete: false, amendmentHeld: false, writes: 0 };
+  const mode = {
+    absent: false,
+    authorityMissing: false,
+    refuseDelete: false,
+    amendmentHeld: false,
+    writes: 0,
+  };
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       const path = new URL(request.url).pathname;
       const missing = () => Response.json({ code: "not_found" }, { status: 404 });
-      if (path === "/v0/beads/context")
+      if (path === "/v0/beads/context") {
         return mode.authorityMissing
           ? missing()
           : Response.json({
@@ -46,7 +58,9 @@ async function fixture(
               dolt_mode: "server",
               capabilities: ["project.enforce", "issues.get", "issues.create", "issues.update"],
             });
-      if (path === "/v0/beads/issues/fixture-task")
+      }
+
+      if (path === "/v0/beads/issues/fixture-task") {
         return mode.absent
           ? missing()
           : Response.json({
@@ -56,6 +70,8 @@ async function fixture(
                 ...(mode.amendmentHeld ? { [acceptanceAmendmentKey]: { state: "held" } } : {}),
               },
             });
+      }
+
       if (path === "/v0/beads/issues:delete") {
         const body = z
           .object({
@@ -66,12 +82,19 @@ async function fixture(
             ids: z.tuple([z.literal("fixture-task")]),
           })
           .parse(await request.json());
-        if (body.dry_run) return Response.json({ dry_run: true, deleted: 1 });
+        if (body.dry_run) {
+          return Response.json({ dry_run: true, deleted: 1 });
+        }
+
         mode.writes++;
-        if (mode.refuseDelete) return Response.json({ detail: "A dependent appeared" }, { status: 400 });
+        if (mode.refuseDelete) {
+          return Response.json({ detail: "A dependent appeared" }, { status: 400 });
+        }
+
         mode.absent = true;
         return Response.json({ dry_run: false, deleted: 1 });
       }
+
       return Response.json({ detail: "Unexpected fixture operation" }, { status: 500 });
     },
   });
@@ -141,11 +164,23 @@ async function fixture(
       mode,
       async command(action = "delete") {
         const args =
-          action === "delete" ? ["bead", "delete", projectId, bead.id, "--confirm", bead.id] : ["retry", attempt];
+          action === "delete"
+            ? ["bead", "delete", projectId, bead.id, "--confirm", bead.id]
+            : ["retry", attempt];
         const child = Bun.spawn(
-          [process.execPath, fileURLToPath(new URL("../cli.ts", import.meta.url)), "runtime", ...args],
+          [
+            process.execPath,
+            fileURLToPath(new URL("../cli.ts", import.meta.url)),
+            "runtime",
+            ...args,
+          ],
           {
-            env: { ...process.env, STUDIO_CONFIG: config, STUDIO_STATE_DIR: state, STUDIO_PRODUCER_SOCKET: socket },
+            env: {
+              ...process.env,
+              STUDIO_CONFIG: config,
+              STUDIO_STATE_DIR: state,
+              STUDIO_PRODUCER_SOCKET: socket,
+            },
             stdout: "pipe",
             stderr: "pipe",
           },
@@ -156,10 +191,18 @@ async function fixture(
     });
   } finally {
     await stop();
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
-    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previousState;
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
+
+    if (previousState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previousState;
+    }
+
     store.close();
     await server.stop(true);
     rmSync(directory, { recursive: true, force: true });

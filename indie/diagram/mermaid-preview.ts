@@ -17,7 +17,10 @@ export function queryPaneGraphics(
       resolve(false);
     }, timeoutMs);
     const unsubscribe = listen((data) => {
-      if (!data.startsWith(prefix) || !data.endsWith("\x1b\\")) return undefined;
+      if (!data.startsWith(prefix) || !data.endsWith("\x1b\\")) {
+        return undefined;
+      }
+
       clearTimeout(timer);
       resolve(data === `${prefix}OK\x1b\\`);
       unsubscribe();
@@ -34,6 +37,7 @@ export function queryPaneGraphics(
       cleanup();
     }
   });
+
   // A delayed response still belongs to this query. Keep its exact-ID
   // input filter until the reply arrives or the extension session ends.
   return {
@@ -54,8 +58,10 @@ export function registerMermaidPreview(pi: ExtensionAPI): void {
       !process.stdout.isTTY ||
       !Object.hasOwn(tui, "needsZellijImageProbe") ||
       !tui.needsZellijImageProbe()
-    )
+    ) {
       return;
+    }
+
     pending?.dispose();
     const probe = queryPaneGraphics(
       (listener) => ctx.ui.onTerminalInput(listener),
@@ -65,7 +71,9 @@ export function registerMermaidPreview(pi: ExtensionAPI): void {
     );
     pending = probe;
     const supported = await probe.supported;
-    if (pending === probe) tui.setZellijKittySupport(supported);
+    if (pending === probe) {
+      tui.setZellijKittySupport(supported);
+    }
   });
   pi.on("session_shutdown", () => {
     pending?.dispose();

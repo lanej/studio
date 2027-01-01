@@ -17,7 +17,7 @@ function github() {
   let offline = false;
   let line: number | null = 42;
   const read = (path: string): Promise<unknown> => {
-    if (path.endsWith("/pulls/1"))
+    if (path.endsWith("/pulls/1")) {
       return Promise.resolve({
         state: "open",
         merged: false,
@@ -25,9 +25,17 @@ function github() {
         head: { sha: "head" },
         base: { sha: "base", ref: "main", repo: { private: true } },
       });
-    if (path.includes("/git/ref/")) return Promise.resolve({ object: { sha: "base" } });
-    if (path.includes("check-runs")) return Promise.resolve({ check_runs: [] });
-    if (path.includes("/reviews?"))
+    }
+
+    if (path.includes("/git/ref/")) {
+      return Promise.resolve({ object: { sha: "base" } });
+    }
+
+    if (path.includes("check-runs")) {
+      return Promise.resolve({ check_runs: [] });
+    }
+
+    if (path.includes("/reviews?")) {
       return Promise.resolve([
         {
           id: 1,
@@ -44,7 +52,9 @@ function github() {
           body: "Private draft",
         },
       ]);
-    if (path.includes("/pulls/1/comments?"))
+    }
+
+    if (path.includes("/pulls/1/comments?")) {
       return Promise.resolve([
         {
           id: 3,
@@ -67,8 +77,13 @@ function github() {
           pull_request_review_id: 2,
         },
       ]);
+    }
+
     if (path.includes("/issues/1/comments?")) {
-      if (offline) return Promise.reject(new Error("offline"));
+      if (offline) {
+        return Promise.reject(new Error("offline"));
+      }
+
       return Promise.resolve([
         {
           id: 5,
@@ -78,8 +93,10 @@ function github() {
         },
       ]);
     }
+
     return Promise.resolve([]);
   };
+
   return {
     read,
     edit: () => {
@@ -116,6 +133,7 @@ test("review, inline and conversation feedback is durable, deduplicated, deliver
     read: () => Promise.resolve(observed),
     connect: (agent) => {
       assert.equal(agent.sessionId, "owner");
+
       return {
         prepare: () => Promise.resolve({ busy: false }),
         send: (_agent, _id, message) => {
@@ -145,13 +163,25 @@ test("review, inline and conversation feedback is durable, deduplicated, deliver
           !message.includes("existing parser"),
       ),
     );
-    assert(sent.every((message) => !message.includes("cheap-model") && message.includes(`[owner/repo #1](${url})`)));
+    assert(
+      sent.every(
+        (message) =>
+          !message.includes("cheap-model") && message.includes(`[owner/repo #1](${url})`),
+      ),
+    );
     assert(store.tracking.actions().every((action) => action.progress.state === ActionState.Open));
-    assert(store.tracking.deliveries().every((delivery) => delivery.progress.state === DeliveryState.Delivered));
+    assert(
+      store.tracking
+        .deliveries()
+        .every((delivery) => delivery.progress.state === DeliveryState.Delivered),
+    );
     await service.close();
     const original = store.tracking
       .actions()
-      .find((action) => action.blocker.kind === "review_feedback" && action.blocker.feedback.source === "inline");
+      .find(
+        (action) =>
+          action.blocker.kind === "review_feedback" && action.blocker.feedback.source === "inline",
+      );
     assert(original !== undefined);
     store.tracking.progress(original.id, pr.ownerAgentId, false);
     const identity = store.instanceId();
@@ -184,7 +214,9 @@ test("review, inline and conversation feedback is durable, deduplicated, deliver
     const fresh = store.tracking
       .actions()
       .find(
-        (action) => action.blocker.kind === "review_feedback" && action.blocker.feedback.body.includes("add context"),
+        (action) =>
+          action.blocker.kind === "review_feedback" &&
+          action.blocker.feedback.body.includes("add context"),
       );
     assert(fresh !== undefined);
     assert.equal(fresh.progress.state, ActionState.Open);

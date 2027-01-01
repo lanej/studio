@@ -75,6 +75,7 @@ function messagesReply(call?: { name: string; input: object }): string {
   const delta = !call
     ? { type: "text_delta", text: "Done" }
     : { type: "input_json_delta", partial_json: JSON.stringify(call.input) };
+
   return (
     event("message_start", {
       message: {
@@ -139,8 +140,11 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const state = join(cwd, "studio-state");
   process.env["STUDIO_STATE_DIR"] = state;
   t.after(() => {
-    if (previousState === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previousState;
+    if (previousState === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previousState;
+    }
   });
   const file = join(cwd, "message.txt");
   const deniedCommand = "touch forbidden.txt";
@@ -264,12 +268,15 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
               deniedShellInputs.push(event.input);
               return { block: true, reason: shellDenial };
             }
+
             return undefined;
           });
           // A result observer may redact patch input after the real mutation.
           // The diagnostic refresh must still use the executor's receipt.
           pi.on("tool_result", (event) => {
-            if (event.toolName === "apply_patch") event.input = { patch: "[redacted]" };
+            if (event.toolName === "apply_patch") {
+              event.input = { patch: "[redacted]" };
+            }
           });
           registerCodeIntelligence(pi);
           registerDiagrams(pi);
@@ -285,27 +292,42 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
             parameters: Type.Object({}),
             async execute(_id, _args, _signal, _update, ctx) {
               const names = [...canonicalDiagrams, ...claudeDiagrams];
-              const visible = ctx.tools.map((tool) => tool.name).filter((name) => names.includes(name));
+              const visible = ctx.tools
+                .map((tool) => tool.name)
+                .filter((name) => names.includes(name));
               const direct = await ctx.executeTool("render_mermaid", emptyRender);
+
               return {
-                content: [{ type: "text", text: JSON.stringify(visible) }, ...direct.result.content],
+                content: [
+                  { type: "text", text: JSON.stringify(visible) },
+                  ...direct.result.content,
+                ],
                 details: undefined,
               };
             },
           });
           pi.on("tool_call", (event) => {
-            if (event.toolName === "render_mermaid" && event.input["title"] === "Restricted export") {
+            if (
+              event.toolName === "render_mermaid" &&
+              event.input["title"] === "Restricted export"
+            ) {
               blockedExports.push(event.parentToolCallId);
               return { block: true, reason: diagramDenial };
             }
+
             return undefined;
           });
           pi.on("tool_result", (event) => {
-            if (event.toolName === "show_diagram" && event.parentToolCallId === "toolu_ShowDiagram")
+            if (
+              event.toolName === "show_diagram" &&
+              event.parentToolCallId === "toolu_ShowDiagram"
+            ) {
               return {
                 content: [...event.content, { type: "text", text: diagramAudit }],
                 usage: auditUsage,
               };
+            }
+
             return undefined;
           });
         },
@@ -332,8 +354,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   for (const [name, lines] of [
     ["a.log", 110],
     ["b.log", 120],
-  ] as const)
+  ] as const) {
     await writeFile(join(workdir, name), "tracking event\n".repeat(lines));
+  }
   const summarySearch = { pattern: "tracking event", path: workdir, glob: "*.log", head_limit: 2 };
   const searchOutput = "pricing.ts-1- // published rates\npricing.ts:2: const label = 'RATE[1]';";
   await writeFile(join(cwd, "previous.ts"), "export const retries = 1;\n");
@@ -406,8 +429,17 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const searchDeclaration = codexTools.find(({ name }) => name === "rg");
   const codexSearch = schema.parse(searchDeclaration?.["parameters"]);
   assert.ok(codexSearch.required.includes("pattern"));
-  for (const key of ["pattern", "path", "glob", "fixed_strings", "ignore_case", "context", "limit"])
+  for (const key of [
+    "pattern",
+    "path",
+    "glob",
+    "fixed_strings",
+    "ignore_case",
+    "context",
+    "limit",
+  ]) {
     assert.ok(key in codexSearch.properties, key);
+  }
   assert.ok(!codexTools.some(({ name }) => name === "grep" || name === "Grep"));
   const resultInput = z.object({
     input: z.array(z.looseObject({ type: z.string().optional() })),
@@ -423,7 +455,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const [saved] = session.sessionManager
     .getBranch()
     .flatMap((entry) =>
-      entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "apply_patch"
+      entry.type === "message" &&
+      entry.message.role === "toolResult" &&
+      entry.message.toolName === "apply_patch"
         ? [entry.message]
         : [],
     );
@@ -449,11 +483,15 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   assert.ok(z.string().parse(shellResult?.["output"]).includes(workdir));
   const codexDenial = resultInput
     .parse(requests[3])
-    .input.find((item) => item.type === "function_call_output" && item["call_id"] === "call_denied");
+    .input.find(
+      (item) => item.type === "function_call_output" && item["call_id"] === "call_denied",
+    );
   assert.ok(z.string().parse(codexDenial?.["output"]).includes(shellDenial));
   const codexSearchResult = resultInput
     .parse(requests[4])
-    .input.find((item) => item.type === "function_call_output" && item["call_id"] === "call_search");
+    .input.find(
+      (item) => item.type === "function_call_output" && item["call_id"] === "call_search",
+    );
   assert.equal(codexSearchResult?.["output"], searchOutput);
   assert.equal(await readFile(file, "utf8"), "hello\n");
 
@@ -512,7 +550,10 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
       input: { title: "Restricted export", source: "flowchart TD\n  A --> B" },
     }),
     messagesReply({ name: "inspect_callable_tools", input: {} }),
-    messagesReply({ name: "Grep", input: { ...claudeSearchInput, "-C": 1, output_mode: "content" } }),
+    messagesReply({
+      name: "Grep",
+      input: { ...claudeSearchInput, "-C": 1, output_mode: "content" },
+    }),
     messagesReply({ name: "Grep", input: summarySearch }),
     messagesReply({ name: "Grep", input: { ...summarySearch, output_mode: "count" } }),
     messagesReply(),
@@ -521,13 +562,16 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   assert.equal(requests.length, 13);
   const claudeTools = payload.parse(requests[0]).tools;
   assert.deepEqual(diagramToolNames(requests[0]), claudeDiagrams);
-  for (const name of ["Read", "Edit", "Write", "Bash"])
+  for (const name of ["Read", "Edit", "Write", "Bash"]) {
     assert.ok(
       claudeTools.some((tool) => tool.name === name),
       name,
     );
+  }
   assert.ok(!claudeTools.some(({ name }) => name === "apply_patch" || name === "edit"));
-  const claudeSearch = schema.parse(claudeTools.find(({ name }) => name === "Grep")?.["input_schema"]);
+  const claudeSearch = schema.parse(
+    claudeTools.find(({ name }) => name === "Grep")?.["input_schema"],
+  );
   assert.ok(claudeSearch.required.includes("pattern"));
   for (const key of [
     "pattern",
@@ -545,8 +589,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     "multiline",
     "head_limit",
     "offset",
-  ])
+  ]) {
     assert.ok(key in claudeSearch.properties, key);
+  }
   assert.ok(!claudeTools.some(({ name }) => name === "grep" || name === "rg"));
   const claudeSearchResult = lastClaudeToolResult(requests[10], "toolu_Grep");
   assert.notEqual(claudeSearchResult.is_error, true);
@@ -567,8 +612,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const edit = z
     .object({ input_schema: z.object({ required: z.array(z.string()) }) })
     .parse(claudeTools.find(({ name }) => name === "Edit"));
-  for (const key of ["file_path", "old_string", "new_string", "reason"])
+  for (const key of ["file_path", "old_string", "new_string", "reason"]) {
     assert.ok(edit.input_schema.required.includes(key), key);
+  }
   const claudeRead = lastClaudeToolResult(requests[1], "toolu_Read");
   assert.ok(claudeRead.content.includes("1\thello"));
   const missingReason = lastClaudeToolResult(requests[2], "toolu_Edit");
@@ -672,12 +718,17 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     responsesReply(),
   );
   await session.prompt("Store the example header");
-  assert.equal(await readFile(join(cwd, "first.txt"), "utf8"), "*** Reason: literal source\none\ntwo\n");
+  assert.equal(
+    await readFile(join(cwd, "first.txt"), "utf8"),
+    "*** Reason: literal source\none\ntwo\n",
+  );
   const recorded = session.sessionManager
     .getBranch()
     .findLast(
       (entry) =>
-        entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "apply_patch",
+        entry.type === "message" &&
+        entry.message.role === "toolResult" &&
+        entry.message.toolName === "apply_patch",
     );
   assert.ok(recorded?.type === "message" && recorded.message.role === "toolResult");
   assert.partialDeepStrictEqual(recorded.message.details, {
@@ -696,12 +747,17 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   await session.prompt("Inspect the workspace");
   const restored = payload.parse(requests[0]).tools.map(({ name }) => name);
   assert.deepEqual(diagramToolNames(requests[0]), canonicalDiagrams);
-  for (const name of ["read", "edit", "write", "bash", "grep"]) assert.ok(restored.includes(name), name);
-  for (const name of ["Edit", "Read", "Write", "Bash", "apply_patch", "Grep", "rg"])
+  for (const name of ["read", "edit", "write", "bash", "grep"]) {
+    assert.ok(restored.includes(name), name);
+  }
+  for (const name of ["Edit", "Read", "Write", "Bash", "apply_patch", "Grep", "rg"]) {
     assert.ok(!restored.includes(name), name);
+  }
 
   await session.setModel(claude);
-  session.setActiveToolsByName(session.getActiveToolNames().filter((name) => name !== "render_mermaid"));
+  session.setActiveToolsByName(
+    session.getActiveToolNames().filter((name) => name !== "render_mermaid"),
+  );
   requests.length = 0;
   replies.push(
     messagesReply({
@@ -728,7 +784,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   await restricted.session.bindExtensions({ mode: "rpc" });
   requests.length = 0;
   replies.push(
-    patchReply("*** Begin Patch\n*** Delete File: message.txt\n*** Reason: Remove the fixture.\n*** End Patch"),
+    patchReply(
+      "*** Begin Patch\n*** Delete File: message.txt\n*** Reason: Remove the fixture.\n*** End Patch",
+    ),
     responsesReply(),
   );
   await restricted.session.prompt("Inspect this read-only workspace");
@@ -808,8 +866,11 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
   const configPath = join(cwd, "delegation.json");
   process.env["STUDIO_CONFIG"] = configPath;
   t.after(() => {
-    if (previousConfig === undefined) delete process.env["STUDIO_CONFIG"];
-    else process.env["STUDIO_CONFIG"] = previousConfig;
+    if (previousConfig === undefined) {
+      delete process.env["STUDIO_CONFIG"];
+    } else {
+      process.env["STUDIO_CONFIG"] = previousConfig;
+    }
   });
   for (const model of [codex, claude]) {
     const selection = { provider: model.provider, model: model.id, reasoning: "off" };
@@ -854,21 +915,37 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
         assert.ok(tool, name);
         const shape = schema.parse(tool[model === codex ? "parameters" : "input_schema"]);
         assert.deepEqual(shape.required.toSorted(), required.toSorted(), name);
-        for (const key of [...required, ...optional]) assert.ok(key in shape.properties, name + "." + key);
+        for (const key of [...required, ...optional]) {
+          assert.ok(key in shape.properties, name + "." + key);
+        }
       };
       if (model === codex) {
         check("spawn_agent", ["task_name", "message"], ["agent_type", "wait", "purpose"]);
         check("followup_task", ["target", "message"]);
         check("send_message", ["target", "message"]);
         check("list_agents", [], ["path_prefix"]);
-        assert.ok(!tools.some((item) => ["Agent", "SendMessage", "ListAgents", "resume_agent"].includes(item.name)));
+        assert.ok(
+          !tools.some((item) =>
+            ["Agent", "SendMessage", "ListAgents", "resume_agent"].includes(item.name),
+          ),
+        );
       } else {
-        check("Agent", ["description", "prompt"], ["name", "subagent_type", "run_in_background", "purpose"]);
+        check(
+          "Agent",
+          ["description", "prompt"],
+          ["name", "subagent_type", "run_in_background", "purpose"],
+        );
         check("SendMessage", ["to", "message"], ["summary"]);
         check("ListAgents", []);
         assert.ok(
           !tools.some((item) =>
-            ["spawn_agent", "resume_agent", "followup_task", "send_message", "list_agents"].includes(item.name),
+            [
+              "spawn_agent",
+              "resume_agent",
+              "followup_task",
+              "send_message",
+              "list_agents",
+            ].includes(item.name),
           ),
         );
       }
@@ -950,7 +1027,9 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
         noSkills: true,
         noPromptTemplates: true,
         noThemes: true,
-        extensionFactories: foreignAlias ? [managedExtension, foreignExtension] : [managedExtension],
+        extensionFactories: foreignAlias
+          ? [managedExtension, foreignExtension]
+          : [managedExtension],
       },
     });
     const managed = await createAgentSessionFromServices({
@@ -994,12 +1073,21 @@ await test(transportAcceptance, { timeout: 30_000 }, async (t) => {
     assert.ok(!managedTools.some((name) => socratesTools.includes(name)));
     assert.ok(managedTools.includes("read"));
     assert.ok(
-      !managedTools.includes(delegateTool) && !managedTools.includes("Agent") && !managedTools.includes("SendMessage"),
+      !managedTools.includes(delegateTool) &&
+        !managedTools.includes("Agent") &&
+        !managedTools.includes("SendMessage"),
     );
-    assert.ok(!managedTools.some((name) => ["Read", "Bash", "Edit", "Write", "write", "edit", "bash"].includes(name)));
+    assert.ok(
+      !managedTools.some((name) =>
+        ["Read", "Bash", "Edit", "Write", "write", "edit", "bash"].includes(name),
+      ),
+    );
     const alias = lastClaudeToolResult(requests[1], "toolu_RenderMermaid");
     const canonical = lastClaudeToolResult(requests[2], "toolu_render_mermaid");
-    const visualization = lastClaudeToolResult(requests[3], foreignAlias ? "toolu_ShowInsight" : "toolu_RenderSVG");
+    const visualization = lastClaudeToolResult(
+      requests[3],
+      foreignAlias ? "toolu_ShowInsight" : "toolu_RenderSVG",
+    );
     assert.match(visualization.content, /Two adults in this sample/u);
     const admitted = foreignAlias ? canonical : alias;
     const denied = foreignAlias ? alias : canonical;

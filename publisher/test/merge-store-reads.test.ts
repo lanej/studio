@@ -45,7 +45,10 @@ test("scoped merge reads isolate unrelated history while preserving fresh valida
     expect(store.merging.entries()).toHaveLength(2);
     for (const pr of [selected, other]) {
       const entry = store.merging.entries(pr.id)[0];
-      if (entry === undefined) throw new Error("Missing fixture entry");
+      if (entry === undefined) {
+        throw new Error("Missing fixture entry");
+      }
+
       store.merging.saveOperation({
         id: `operation-${pr.id}`,
         entryId: entry.id,
@@ -77,7 +80,12 @@ test("scoped merge reads isolate unrelated history while preserving fresh valida
         decision: ReferenceDecision.Suggested,
         createdAt: 1,
       };
-      db.prepare("INSERT INTO pr_references VALUES(?,?,?,?)").run(ref.id, pr.id, ref.targetUrl, JSON.stringify(ref));
+      db.prepare("INSERT INTO pr_references VALUES(?,?,?,?)").run(
+        ref.id,
+        pr.id,
+        ref.targetUrl,
+        JSON.stringify(ref),
+      );
     }
     expect(store.merging.operations(selected.id)).toHaveLength(1);
     expect(store.merging.refs(selected.id)).toHaveLength(1);
@@ -106,19 +114,30 @@ test("scoped merge reads isolate unrelated history while preserving fresh valida
         for (const key of [...Object.keys(value), "unexpected"]) {
           for (const replacement of [undefined, null, true, 0, Number.NaN, "", [], {}]) {
             const candidate = { ...value, [key]: replacement };
-            if (Check(schema, candidate)) expect(checked(schema, candidate)).toBe(candidate);
-            else expect(() => checked(schema, candidate)).toThrow("Invalid merge-chain data");
+            if (Check(schema, candidate)) {
+              expect(checked(schema, candidate)).toBe(candidate);
+            } else {
+              expect(() => checked(schema, candidate)).toThrow("Invalid merge-chain data");
+            }
           }
         }
       }
     }
     const selectedEntry = store.merging.entries(selected.id)[0];
-    if (selectedEntry === undefined) throw new Error("Missing selected entry");
+    if (selectedEntry === undefined) {
+      throw new Error("Missing selected entry");
+    }
+
     expect(store.merging.entryById(selectedEntry.id)).toEqual(selectedEntry);
     expect(store.merging.entryById("missing")).toBeUndefined();
-    db.prepare("UPDATE merge_entries SET data=json_set(data,'$.id','mismatched') WHERE id=?").run(selectedEntry.id);
+    db.prepare("UPDATE merge_entries SET data=json_set(data,'$.id','mismatched') WHERE id=?").run(
+      selectedEntry.id,
+    );
     expect(() => store.merging.entryById(selectedEntry.id)).toThrow("entry identity mismatch");
-    db.prepare("UPDATE merge_entries SET data=? WHERE id=?").run(JSON.stringify(selectedEntry), selectedEntry.id);
+    db.prepare("UPDATE merge_entries SET data=? WHERE id=?").run(
+      JSON.stringify(selectedEntry),
+      selectedEntry.id,
+    );
 
     expect(store.merging.refs()).toHaveLength(2);
     const readers = [
@@ -134,7 +153,10 @@ test("scoped merge reads isolate unrelated history while preserving fresh valida
     ];
     for (const { table, read } of readers) {
       const saved = JSON.stringify(read()[0]);
-      db.prepare(`UPDATE ${table} SET data=json_set(data,'$.prId',?) WHERE pr_id=?`).run(other.id, selected.id);
+      db.prepare(`UPDATE ${table} SET data=json_set(data,'$.prId',?) WHERE pr_id=?`).run(
+        other.id,
+        selected.id,
+      );
       expect(read).toThrow("PR identity mismatch");
       db.prepare(`UPDATE ${table} SET data=? WHERE pr_id=?`).run(saved, selected.id);
       db.prepare(`UPDATE ${table} SET data='{}' WHERE pr_id=?`).run(other.id);
@@ -155,7 +177,12 @@ test("scoped merge reads isolate unrelated history while preserving fresh valida
       ["abcdefab-2222-4222-8222-222222222222", "prefix-two"],
     ] as const) {
       const value = { ...fresh, id, requestId };
-      db.prepare("INSERT INTO merge_chains VALUES(?,?,?,?)").run(id, requestId, value.state, JSON.stringify(value));
+      db.prepare("INSERT INTO merge_chains VALUES(?,?,?,?)").run(
+        id,
+        requestId,
+        value.state,
+        JSON.stringify(value),
+      );
     }
     expect(() => store.merging.chain("ABCDEFAB")).toThrow("ambiguous ID prefix");
   } finally {
@@ -180,7 +207,10 @@ test("background merge candidates preserve chain reassignment and operation tran
       entries: [{ prUrl: pr.url, checks: ["CI"] }],
     });
     const entry = store.merging.entriesForChain(first.id)[0];
-    if (entry === undefined) throw new Error("Missing entry");
+    if (entry === undefined) {
+      throw new Error("Missing entry");
+    }
+
     store.merging.saveEntry({ ...entry, state: EntryState.Merged });
     expect(store.merging.unfinishedEntries()).toHaveLength(0);
     store.merging.completeChains();

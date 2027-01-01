@@ -17,7 +17,11 @@ import {
 } from "../planning/model.ts";
 import { documentRevision } from "../planning/revisions.ts";
 import { TaskDelivery, draftSchema, pullRequestMergeSchema } from "../planning/plan.ts";
-import { coverageDomains, coveragePropertyCatalog, coverageStatuses } from "../socrates/assessment.ts";
+import {
+  coverageDomains,
+  coveragePropertyCatalog,
+  coverageStatuses,
+} from "../socrates/assessment.ts";
 import { deliveryPolicySchema } from "../socrates/delivery-policy.ts";
 import { DecisionDisposition, assessedSpecDraft, specDraft, specRecord } from "../socrates/spec.ts";
 
@@ -110,7 +114,10 @@ await test("the complete specification remains readable and round-trips embedded
   assert.match(markdown, /## Assessment robustness/u);
   assert.deepEqual(parseSpecification(markdown), specification);
   const edited = markdown.replace("Save operator edits", "Save the latest operator edits");
-  assert.equal(parseSpecification(edited).requirements[0]?.outcome, "Save the latest operator edits");
+  assert.equal(
+    parseSpecification(edited).requirements[0]?.outcome,
+    "Save the latest operator edits",
+  );
   assert.equal(
     renderSpecification({
       ...specification,
@@ -156,7 +163,10 @@ await test("all delivery policy arrangements round-trip and survive ordinary spe
     assert.deepEqual(parseSpecification(markdown), draft);
     assert.deepEqual(
       parseSpecification(
-        markdown.replace("Review detailed documents in Neovim", "Review the delivery decision in Neovim"),
+        markdown.replace(
+          "Review detailed documents in Neovim",
+          "Review the delivery decision in Neovim",
+        ),
       ),
       { ...draft, objective: "Review the delivery decision in Neovim" },
     );
@@ -171,7 +181,12 @@ await test("plan merge policy is editable and preserves both supported rules", (
     assert.deepEqual(parsePlan(markdown), draft);
     const replacement = pullRequestMerge === "manual" ? "project-policy" : "manual";
     assert.deepEqual(
-      parsePlan(markdown.replace(`pullRequestMerge = "${pullRequestMerge}"`, `pullRequestMerge = "${replacement}"`)),
+      parsePlan(
+        markdown.replace(
+          `pullRequestMerge = "${pullRequestMerge}"`,
+          `pullRequestMerge = "${replacement}"`,
+        ),
+      ),
       { ...draft, pullRequestMerge: replacement },
     );
   }
@@ -190,14 +205,18 @@ await test("saved sparse coverage remains lossless while writable coverage retai
         propertyId: id,
         status: coverageStatuses[index % coverageStatuses.length],
         reason: `Evidence for ${id}: ${prose}`,
-        ...(id === "verification" ? { status: "partial", nextAction: "Replay the document update." } : {}),
+        ...(id === "verification"
+          ? { status: "partial", nextAction: "Replay the document update." }
+          : {}),
       })),
     },
   });
   const decoded = parseSpecification(renderSpecification(writable));
   assert.deepEqual(assessedSpecDraft.parse(decoded), writable);
   assert.throws(() =>
-    parseSpecification(renderSpecification(specification).replace('status = "unknown"', 'status = "satisfied"')),
+    parseSpecification(
+      renderSpecification(specification).replace('status = "unknown"', 'status = "satisfied"'),
+    ),
   );
 });
 
@@ -208,7 +227,9 @@ await test("delivery and merge metadata reject unsupported, contradictory, and h
   });
   for (const addition of ['merge = "manual"', 'publish = [ "documents" ]', "approved = true"]) {
     assert.throws(() =>
-      parseSpecification(local.replace('pullRequests = "none"', `pullRequests = "none"\n${addition}`)),
+      parseSpecification(
+        local.replace('pullRequests = "none"', `pullRequests = "none"\n${addition}`),
+      ),
     );
   }
   const selected = renderSpecification({
@@ -248,10 +269,13 @@ await test("legacy specifications and empty optional collections do not acquire 
   });
   assert.deepEqual(parseSpecification(renderSpecification(legacy)), legacy);
   const empty = draftSchema.parse({ summary: "No tasks drafted", tasks: [] });
-  assert.deepEqual(parseDocument(DocumentKind.Plan, renderDocument({ kind: DocumentKind.Plan, draft: empty })), {
-    kind: DocumentKind.Plan,
-    draft: empty,
-  });
+  assert.deepEqual(
+    parseDocument(DocumentKind.Plan, renderDocument({ kind: DocumentKind.Plan, draft: empty })),
+    {
+      kind: DocumentKind.Plan,
+      draft: empty,
+    },
+  );
 });
 
 await test("invalid metadata, unknown prose, and broken field boundaries are rejected", () => {
@@ -260,14 +284,23 @@ await test("invalid metadata, unknown prose, and broken field boundaries are rej
     () => parsePlan(markdown.replace('key = "documents"', 'key = "documents"\napproved = true')),
     /Unrecognized key/u,
   );
-  assert.throws(() => parsePlan(`${markdown}\nNotes that would otherwise disappear`), /outside a document field/u);
-  assert.throws(() => parsePlan(markdown.replace(/<!-- \/studio:[a-f0-9]+ -->/u, "")), /Missing|Unknown|metadata/u);
+  assert.throws(
+    () => parsePlan(`${markdown}\nNotes that would otherwise disappear`),
+    /outside a document field/u,
+  );
+  assert.throws(
+    () => parsePlan(markdown.replace(/<!-- \/studio:[a-f0-9]+ -->/u, "")),
+    /Missing|Unknown|metadata/u,
+  );
   assert.throws(
     () => parsePlan(markdown.replace('blockedBy = [ "documents" ]', 'blockedBy = [ "missing" ]')),
     /unknown|Unknown|missing/u,
   );
   assert.throws(
-    () => parseSpecification(renderSpecification(specification).replace('supersedes = "D1"', 'supersedes = "D7"')),
+    () =>
+      parseSpecification(
+        renderSpecification(specification).replace('supersedes = "D1"', 'supersedes = "D7"'),
+      ),
     /superseded decisions/u,
   );
 });
@@ -275,7 +308,10 @@ await test("invalid metadata, unknown prose, and broken field boundaries are rej
 await test("edited metadata cannot silently replace prose or introduce approval fields", () => {
   const markdown = renderSpecification(specification);
   assert.throws(
-    () => parseSpecification(markdown.replace('id = "R1"', 'id = "R1"\noutcome = "Hidden replacement"')),
+    () =>
+      parseSpecification(
+        markdown.replace('id = "R1"', 'id = "R1"\noutcome = "Hidden replacement"'),
+      ),
     /Unrecognized key/u,
   );
   assert.throws(
@@ -301,12 +337,22 @@ await test("revisions bind content and workflow state to the full owner identity
     frozen: false,
     revision: "brief-a",
   });
-  assert.equal(base, documentRevision({ ...ref }, { ...specification }, { revision: "brief-a", frozen: false }));
+  assert.equal(
+    base,
+    documentRevision({ ...ref }, { ...specification }, { revision: "brief-a", frozen: false }),
+  );
   assert.notEqual(
     base,
-    documentRevision(ref, { ...specification, objective: "A changed brief" }, { frozen: false, revision: "brief-a" }),
+    documentRevision(
+      ref,
+      { ...specification, objective: "A changed brief" },
+      { frozen: false, revision: "brief-a" },
+    ),
   );
-  assert.notEqual(base, documentRevision(ref, specification, { frozen: true, revision: "brief-a" }));
+  assert.notEqual(
+    base,
+    documentRevision(ref, specification, { frozen: true, revision: "brief-a" }),
+  );
   assert.notEqual(
     base,
     documentRevision({ ...ref, ownerId: "discovery-b" }, specification, {
@@ -356,7 +402,9 @@ await test("delivery policy, merge authority, and coverage changes invalidate do
       merge: "project-policy",
     }),
   };
-  const revisions = [specification, local, manual, policy].map((draft) => documentRevision(ref, draft, null));
+  const revisions = [specification, local, manual, policy].map((draft) =>
+    documentRevision(ref, draft, null),
+  );
   assert.equal(new Set(revisions).size, revisions.length);
   assert.notEqual(
     documentRevision(ref, specification, null),

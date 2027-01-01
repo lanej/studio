@@ -7,5 +7,7 @@ export function actionableFeedback(feedback: ReviewFeedback): boolean {
 }
 
 export function feedbackExcerpt(feedback: ReviewFeedback): string {
-  return isCodexSummary(feedback) ? feedback.body.replace(/^(?:\s*<!--[\s\S]*?-->)+\s*/, "") : feedback.body;
+  return isCodexSummary(feedback)
+    ? feedback.body.replace(/^(?:\s*<!--[\s\S]*?-->)+\s*/, "")
+    : feedback.body;
 }

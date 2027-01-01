@@ -38,13 +38,14 @@ test("Commander provides nested help and rejects invalid input before invoking a
   ]) {
     expect(() => parseCommand(args, {})).toThrow();
   }
-  expect(parseCommand(["messages", "ack", "12345678"], { CODEX_THREAD_ID: "thread" }).positionals).toEqual([
-    "ack",
-    "12345678",
-  ]);
-  expect(parseCommand(["history", "policy", "owner/repo", "--policy-version", "2"], {}).values["policy-version"]).toBe(
-    "2",
-  );
+  expect(
+    parseCommand(["messages", "ack", "12345678"], { CODEX_THREAD_ID: "thread" }).positionals,
+  ).toEqual(["ack", "12345678"]);
+  expect(
+    parseCommand(["history", "policy", "owner/repo", "--policy-version", "2"], {}).values[
+      "policy-version"
+    ],
+  ).toBe("2");
 });
 
 test("Publisher discovers skill workflows and review help offline", () => {
@@ -63,7 +64,12 @@ test("Publisher discovers skill workflows and review help offline", () => {
       ],
       { cwd: scratch, env },
     );
-    return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+
+    return {
+      code: result.exitCode,
+      stdout: result.stdout.toString(),
+      stderr: result.stderr.toString(),
+    };
   };
   const stdout = (...args: string[]) => {
     const result = cli(args);
@@ -77,10 +83,14 @@ test("Publisher discovers skill workflows and review help offline", () => {
     expect(human.code).toBe(0);
     expect(human.stdout).toStartWith("Usage: publisher");
     expect(human.stdout).toContain("skill [topic]");
-    expect(cli(["pr", "plan", "--help"], conventional).stdout).toStartWith("Usage: publisher pr plan");
+    expect(cli(["pr", "plan", "--help"], conventional).stdout).toStartWith(
+      "Usage: publisher pr plan",
+    );
     expect(cli(["--agent", "--help"], conventional).stdout).toBe(stdout("skill"));
     expect(stdout("skill")).toContain("publisher skill review");
-    expect(stdout("skill", "review")).toContain("--assessment assessment.json --body-file description.md");
+    expect(stdout("skill", "review")).toContain(
+      "--assessment assessment.json --body-file description.md",
+    );
     expect(stdout("skill", "publication")).toContain("publisher publication show RECEIPT_ID");
     expect(stdout("skill", "--help")).toContain('"publication"');
     const invalid = cli(["skill", "../review"]);
@@ -92,7 +102,9 @@ test("Publisher discovers skill workflows and review help offline", () => {
     expect(planHelp).toContain("Checking --body-file also requires --assessment");
     const requestHelp = stdout("review", "request", "--help");
     expect(requestHelp).toStartWith("# Assess and request an independent PR review");
-    expect(requestHelp).toContain("Pass --assessment when the target branch requires assessed review intake");
+    expect(requestHelp).toContain(
+      "Pass --assessment when the target branch requires assessed review intake",
+    );
     const fullOption = /^\s+--full\s+Full read-only inspection/mu;
     expect(requestHelp).not.toMatch(fullOption);
     expect(stdout("review", "status", "--help")).toMatch(fullOption);

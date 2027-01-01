@@ -3,10 +3,15 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { messageDocumentation, updateMessageDocumentation } from "../scripts/generate-message-docs.js";
+import {
+  messageDocumentation,
+  updateMessageDocumentation,
+} from "../scripts/generate-message-docs.js";
 
 async function expectStale(output: URL): Promise<void> {
-  const error: unknown = await updateMessageDocumentation(true, output).catch((caught: unknown) => caught);
+  const error: unknown = await updateMessageDocumentation(true, output).catch(
+    (caught: unknown) => caught,
+  );
   expect(error).toBeInstanceOf(Error);
   expect(String(error)).toContain("stale");
 }
@@ -14,10 +19,14 @@ async function expectStale(output: URL): Promise<void> {
 test("generated message catalog is current and includes clickable object links", async () => {
   await updateMessageDocumentation(true);
   const text = messageDocumentation();
-  expect(text).toContain("Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)");
+  expect(text).toContain(
+    "Address the review feedback · [owner/repo #42](https://github.com/owner/repo/pull/42) (3)",
+  );
   expect(text).not.toContain("publisher read");
   expect(text).toContain("**Merged** · [owner/repo #42](https://github.com/owner/repo/pull/42)");
-  expect(text).toContain("Issue comment · [owner/repo #17](https://github.com/owner/repo/issues/17)");
+  expect(text).toContain(
+    "Issue comment · [owner/repo #17](https://github.com/owner/repo/issues/17)",
+  );
   expect(text).toContain("A direct turn contains one item");
   expect(text).toContain("Review feedback requires owner assessment");
   expect(text).not.toContain("Inspect:");

@@ -20,7 +20,13 @@ import { FooterStatus } from "../components/status.ts";
 import { footerDirectory, renderSessionFooter } from "../lead/footer.ts";
 import { readRenderers } from "../model-tools/read-renderer.ts";
 import { matchesPaneKey, type PaneKeybindings } from "../components/pane-keybindings.ts";
-import { inline, plain, type Activity, type SnapshotCall, type DelegateActivity } from "./activity.ts";
+import {
+  inline,
+  plain,
+  type Activity,
+  type SnapshotCall,
+  type DelegateActivity,
+} from "./activity.ts";
 import { AgentRole, ReasoningLevel } from "../config.ts";
 import { State } from "./contracts.ts";
 import { promptMarkdown } from "../lead/prompt-markdown.ts";
@@ -28,15 +34,30 @@ import { idleLabels } from "../sessions/idle-status.ts";
 import { specialistName } from "./specialists.ts";
 
 export function agentLabel(role: unknown): string {
-  if (role === AgentRole.Explorer) return "Explorer";
-  if (role === AgentRole.Reviewer) return "Reviewer";
+  if (role === AgentRole.Explorer) {
+    return "Explorer";
+  }
+
+  if (role === AgentRole.Reviewer) {
+    return "Reviewer";
+  }
+
   return "Agent";
 }
 
 export function stateLabel(theme: Theme, state: State | "running"): string {
-  if (state === State.Complete) return theme.fg("success", "✓ complete");
-  if (state === State.Failed) return theme.fg("error", "× failed");
-  if (state === State.Cancelled || state === State.Uncertain) return theme.fg("warning", "○ " + state);
+  if (state === State.Complete) {
+    return theme.fg("success", "✓ complete");
+  }
+
+  if (state === State.Failed) {
+    return theme.fg("error", "× failed");
+  }
+
+  if (state === State.Cancelled || state === State.Uncertain) {
+    return theme.fg("warning", "○ " + state);
+  }
+
   return theme.fg("accent", "● " + state);
 }
 
@@ -63,17 +84,34 @@ function snapshotCard(call: SnapshotCall, tui: TUI, cwd: string) {
     default:
       break;
   }
-  const card = new ToolExecutionComponent(call.name, call.id, args, { showImages: false }, renderer, tui, cwd);
+  const card = new ToolExecutionComponent(
+    call.name,
+    call.id,
+    args,
+    { showImages: false },
+    renderer,
+    tui,
+    cwd,
+  );
   card.setArgsComplete();
   card.markExecutionStarted();
-  if (call.result)
-    card.updateResult({ content: [{ type: "text", text: call.result.text }], isError: call.result.isError });
+  if (call.result) {
+    card.updateResult({
+      content: [{ type: "text", text: call.result.text }],
+      isError: call.result.isError,
+    });
+  }
+
   return card;
 }
 
 function transcript(tui: TUI, theme: Theme) {
   const briefs = new WeakMap<DelegateActivity, UserMessageComponent>();
-  const cache = new WeakMap<Activity, { revision: unknown; component: Component; expanded: boolean }>();
+  const cache = new WeakMap<
+    Activity,
+    { revision: unknown; component: Component; expanded: boolean }
+  >();
+
   return (agent: DelegateActivity, width: number, expanded: boolean) => {
     const first = briefs.get(agent) ?? new UserMessageComponent(plain(agent.brief));
     briefs.set(agent, first);
@@ -84,35 +122,71 @@ function transcript(tui: TUI, theme: Theme) {
       let component: Component;
       if (stored && stored.revision === revision) {
         component = stored.component;
-        if (component instanceof ToolExecutionComponent && stored.expanded !== expanded)
+        if (component instanceof ToolExecutionComponent && stored.expanded !== expanded) {
           component.setExpanded(expanded);
+        }
+
         stored.expanded = expanded;
       } else {
-        if (entry.assistant) component = new AssistantMessageComponent(entry.assistant, true);
-        else if (entry.tool)
-          component = snapshotCard(entry.tool, tui, agent.attempt.worktree?.path ?? agent.attempt.repository);
-        else if (entry.kind === "user") component = new UserMessageComponent(plain(entry.text));
-        else component = new Text(theme.fg(entry.kind === "error" ? "error" : "text", plain(entry.text)), 1, 0);
-        if (component instanceof ToolExecutionComponent && expanded) component.setExpanded(true);
+        if (entry.assistant) {
+          component = new AssistantMessageComponent(entry.assistant, true);
+        } else if (entry.tool) {
+          component = snapshotCard(
+            entry.tool,
+            tui,
+            agent.attempt.worktree?.path ?? agent.attempt.repository,
+          );
+        } else if (entry.kind === "user") {
+          component = new UserMessageComponent(plain(entry.text));
+        } else {
+          component = new Text(
+            theme.fg(entry.kind === "error" ? "error" : "text", plain(entry.text)),
+            1,
+            0,
+          );
+        }
+
+        if (component instanceof ToolExecutionComponent && expanded) {
+          component.setExpanded(true);
+        }
+
         cache.set(entry, { revision, component, expanded });
       }
-      if (entry.kind === "user" || entry.kind === "error") lines.push("");
-      for (const line of component.render(width)) lines.push(line);
+
+      if (entry.kind === "user" || entry.kind === "error") {
+        lines.push("");
+      }
+
+      for (const line of component.render(width)) {
+        lines.push(line);
+      }
     }
     return lines;
   };
 }
 
-function sessionStatus(agents: readonly DelegateActivity[], selected: DelegateActivity, width: number, theme: Theme) {
+function sessionStatus(
+  agents: readonly DelegateActivity[],
+  selected: DelegateActivity,
+  width: number,
+  theme: Theme,
+) {
   const { model, source, role, reasoning, repository, idle } = selected.attempt;
   const running = selected.ended === undefined;
   const count = agents.filter((agent) => agent.ended === undefined).length;
   const statuses = new Map<string, string>();
-  if (count > 0) statuses.set(FooterStatus.Agents, String(count));
+  if (count > 0) {
+    statuses.set(FooterStatus.Agents, String(count));
+  }
+
   const status = running ? { trimmed: idle?.trimmed, compacted: idle?.compacted } : idle;
   let activity = "";
-  if (running) activity = "● " + inline(selected.activity);
-  else if (selected.state !== State.Complete) activity = stateLabel(theme, selected.state);
+  if (running) {
+    activity = "● " + inline(selected.activity);
+  } else if (selected.state !== State.Complete) {
+    activity = stateLabel(theme, selected.state);
+  }
+
   return renderSessionFooter(width, theme, {
     directory: footerDirectory(repository).label,
     git: { linked: true },
@@ -158,7 +232,10 @@ export function conversation(
   const editors = new Map<DelegateActivity, CustomEditor>();
   const inputFor = (agent: DelegateActivity) => {
     const existing = editors.get(agent);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
+
     const level = z.enum(ReasoningLevel).catch(ReasoningLevel.Off).parse(agent.attempt.reasoning);
     const editor = new CustomEditor(
       tui,
@@ -177,18 +254,28 @@ export function conversation(
       expanded = !expanded;
     });
     editor.onAction("app.message.dequeue", () => {
-      if (agent.queued === undefined) return;
+      if (agent.queued === undefined) {
+        return;
+      }
+
       editor.setText([agent.queued, agent.draft].filter(Boolean).join("\n\n"));
       agent.queued = undefined;
     });
     editor.addToHistory(agent.brief);
-    for (const entry of agent.entries) if (entry.kind === "user") editor.addToHistory(entry.text);
+    for (const entry of agent.entries) {
+      if (entry.kind === "user") {
+        editor.addToHistory(entry.text);
+      }
+    }
     editor.setText(agent.draft);
     editor.onChange = () => {
       agent.draft = editor.getExpandedText();
     };
     editor.onSubmit = (message) => {
-      if (message === "") return;
+      if (message === "") {
+        return;
+      }
+
       offset = undefined;
       editor.addToHistory(message);
       actions.send(agent, message);
@@ -203,6 +290,7 @@ export function conversation(
     offset = next >= maximum ? undefined : next;
     tui.requestRender();
   };
+
   return {
     capturesViewportInput: true,
     hideInactiveCursors: true,
@@ -217,21 +305,34 @@ export function conversation(
     },
     invalidate() {
       renderTranscript = transcript(tui, theme);
-      for (const input of editors.values()) input.invalidate();
+      for (const input of editors.values()) {
+        input.invalidate();
+      }
     },
     render(width) {
       const height = tui.terminal.rows;
-      if (width < 6 || height < 7) return [truncateToWidth("Resize to chat", width)];
+      if (width < 6 || height < 7) {
+        return [truncateToWidth("Resize to chat", width)];
+      }
+
       const rows = renderTranscript(selected, width, expanded);
       const line = (value: string) => truncateToWidth(value, width, "…", true);
-      if (editor.getExpandedText() !== selected.draft) editor.setText(selected.draft);
+      if (editor.getExpandedText() !== selected.draft) {
+        editor.setText(selected.draft);
+      }
+
       editor.disableSubmit = selected.queued !== undefined || selected.opening;
       const input = editor.render(width);
       const footer = sessionStatus(agents, selected, width, theme);
       const pending: string[] = [];
-      if (selected.queued !== undefined) pending.push(line(theme.fg("dim", " Follow-up: " + inline(selected.queued))));
-      else if (selected.opening) pending.push(line(theme.fg("muted", " Opening saved session…")));
-      else if (selected.notice !== "") pending.push(line(theme.fg("warning", " " + inline(selected.notice))));
+      if (selected.queued !== undefined) {
+        pending.push(line(theme.fg("dim", " Follow-up: " + inline(selected.queued))));
+      } else if (selected.opening) {
+        pending.push(line(theme.fg("muted", " Opening saved session…")));
+      } else if (selected.notice !== "") {
+        pending.push(line(theme.fg("warning", " " + inline(selected.notice))));
+      }
+
       editorTop = height - footer.length - input.length;
       page = Math.max(1, editorTop - pending.length - 1);
       maximum = Math.max(0, rows.length - page);
@@ -248,7 +349,9 @@ export function conversation(
         actions.exit();
         return;
       }
-      const change = !/^[ -~]$/u.test(input) && (!editing || !matchesPaneKey(input, ["left", "right"]));
+
+      const change =
+        !/^[ -~]$/u.test(input) && (!editing || !matchesPaneKey(input, ["left", "right"]));
       if (change && (match("next") || match("previous"))) {
         const next = agents.indexOf(selected) + (match("next") ? 1 : -1);
         selected = agents[(next + agents.length) % agents.length] ?? selected;
@@ -257,19 +360,29 @@ export function conversation(
         editor.focused = focused;
         actions.select(selected);
         offset = undefined;
-      } else if (!editing && match("up")) scroll(-1);
-      else if (!editing && match("down")) scroll(1);
-      else if (match("pageUp")) scroll(-page);
-      else if (match("pageDown")) scroll(page);
-      else if (!editing && match("first")) offset = 0;
-      else if (!editing && match("last")) offset = undefined;
-      else editor.handleInput(input);
+      } else if (!editing && match("up")) {
+        scroll(-1);
+      } else if (!editing && match("down")) {
+        scroll(1);
+      } else if (match("pageUp")) {
+        scroll(-page);
+      } else if (match("pageDown")) {
+        scroll(page);
+      } else if (!editing && match("first")) {
+        offset = 0;
+      } else if (!editing && match("last")) {
+        offset = undefined;
+      } else {
+        editor.handleInput(input);
+      }
+
       tui.requestRender();
     },
     handleMouse(event) {
       if (event.y >= editorTop && event.type !== "wheel") {
         return editor.handleMouse({ ...event, y: event.y - editorTop });
       }
+
       return paneMouse(event, scroll);
     },
   };

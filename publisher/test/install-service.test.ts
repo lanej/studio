@@ -7,7 +7,12 @@ import { createServer } from "node:http";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { SchedulerService } from "../src/gen/octomanager/v2/scheduler_pb.js";
 import { test, expect } from "bun:test";
-import { serviceDefinition, startService, managerAvailable, type ServiceInput } from "../src/install/service.js";
+import {
+  serviceDefinition,
+  startService,
+  managerAvailable,
+  type ServiceInput,
+} from "../src/install/service.js";
 
 const input: ServiceInput = {
   home: "/fixture/home",
@@ -19,7 +24,9 @@ const input: ServiceInput = {
 };
 const image = "a".repeat(64);
 
-async function nativeFixture<T>(action: (selected: ServiceInput, launch: () => void) => Promise<T>): Promise<T> {
+async function nativeFixture<T>(
+  action: (selected: ServiceInput, launch: () => void) => Promise<T>,
+): Promise<T> {
   const state = await mkdtemp("/tmp/octo-service-proof-");
   const server = createServer(
     connectNodeAdapter({
@@ -29,7 +36,10 @@ async function nativeFixture<T>(action: (selected: ServiceInput, launch: () => v
             return { apiVersion: 2 };
           },
           runtimeLifecycle(request) {
-            if (request.action !== LifecycleAction.INVENTORY) throw new Error("start proof attempted mutation");
+            if (request.action !== LifecycleAction.INVENTORY) {
+              throw new Error("start proof attempted mutation");
+            }
+
             return {
               report: wireLifecycle({
                 schema_version: 1,
@@ -74,8 +84,11 @@ async function nativeFixture<T>(action: (selected: ServiceInput, launch: () => v
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => {
-        if (error !== undefined) reject(error);
-        else resolve();
+        if (error !== undefined) {
+          reject(error);
+        } else {
+          resolve();
+        }
       });
     });
     await rm(state, { recursive: true, force: true });
@@ -89,11 +102,15 @@ test("Linux service activation starts a stopped installed unit and verifies the 
     let started = false;
     const run = (command: string, args: string[]) => {
       calls.push([command, ...args]);
-      if (command === "/usr/bin/env") return JSON.stringify({ expected_identity: image });
+      if (command === "/usr/bin/env") {
+        return JSON.stringify({ expected_identity: image });
+      }
+
       if (args[1] === "start") {
         launch();
         started = true;
       }
+
       return args[1] === "show"
         ? started
           ? `LoadState=loaded\nActiveState=active\nMainPID=${String(process.pid)}\n`
@@ -101,7 +118,9 @@ test("Linux service activation starts a stopped installed unit and verifies the 
         : "";
     };
     expect(definition.text).toContain("WorkingDirectory=/fixture/release\n");
-    expect(definition.text).toContain('ExecStart="/usr/bin/env" "bun" "/fixture/release/dist/cli.js" "serve"');
+    expect(definition.text).toContain(
+      'ExecStart="/usr/bin/env" "bun" "/fixture/release/dist/cli.js" "serve"',
+    );
     expect(definition.text).toContain('Environment="CODEX_HOME=/fixture/codex"');
     const manual = await startService(definition, selected, false, run, false, image);
     expect(manual.started).toBe(false);
@@ -165,15 +184,21 @@ test("launchd starts only an authoritatively absent service and confirms the exa
       false,
       (command, args) => {
         calls.push([command, ...args]);
-        if (command === "/usr/bin/env") return JSON.stringify({ expected_identity: image });
-        if (args[0] === "print" && !started)
+        if (command === "/usr/bin/env") {
+          return JSON.stringify({ expected_identity: image });
+        }
+
+        if (args[0] === "print" && !started) {
           throw Object.assign(new Error("owned fixture job absent"), {
             status: 113,
           });
+        }
+
         if (args[0] === "kickstart") {
           launch();
           started = true;
         }
+
         return `state = running\npid = ${String(process.pid)}\n`;
       },
       true,
@@ -217,7 +242,10 @@ test("manual startup preserves the exact alternate installation environment", as
       false,
       image,
     );
-    if (result.manualCommand === undefined) throw new Error("No manual command");
+    if (result.manualCommand === undefined) {
+      throw new Error("No manual command");
+    }
+
     const child = Bun.spawn(["/bin/sh", "-c", result.manualCommand], {
       stdout: "pipe",
       stderr: "pipe",

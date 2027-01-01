@@ -6,10 +6,16 @@ import { agentProjection } from "./agent-output.js";
 
 export function agentResponse(parsed: ReturnType<typeof parseCommand>, raw: unknown): string {
   const project = agentProjection(parsed);
-  if (!project) throw new Error("Missing agent output projection");
+  if (!project) {
+    throw new Error("Missing agent output projection");
+  }
+
   const normalized: unknown = JSON.parse(
     JSON.stringify(raw === undefined ? null : raw, (key, value: unknown) => {
-      if (typeof value === "bigint" && !Number.isSafeInteger(Number(value))) return value.toString();
+      if (typeof value === "bigint" && !Number.isSafeInteger(Number(value))) {
+        return value.toString();
+      }
+
       return cliJSON(key, value);
     }),
   );
@@ -36,7 +42,9 @@ export function printResult(parsed: ReturnType<typeof parseCommand>, result: unk
           result,
           cliJSON,
           parsed.values.json === true ||
-            ["ack", "merge", "acknowledge-digest", "acknowledge-message"].includes(parsed.positionals[0] ?? "")
+            ["ack", "merge", "acknowledge-digest", "acknowledge-message"].includes(
+              parsed.positionals[0] ?? "",
+            )
             ? undefined
             : 2,
         ),
@@ -54,7 +62,7 @@ export function printFailure(error: unknown, args: string[], env: NodeJS.Process
         ? String(error.code)
         : undefined;
     printAgentError(message, code);
-  } else if (args.includes("--json") || args.includes("--full"))
+  } else if (args.includes("--json") || args.includes("--full")) {
     console.error(
       JSON.stringify({
         ok: false,
@@ -62,5 +70,7 @@ export function printFailure(error: unknown, args: string[], env: NodeJS.Process
         error: { message: compact(message, 240) },
       }),
     );
-  else console.error(message);
+  } else {
+    console.error(message);
+  }
 }

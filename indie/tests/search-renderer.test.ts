@@ -52,7 +52,9 @@ await test("shell JSON detection leaves scalar, mixed, malformed and oversized o
     `["${"界".repeat(17000)}"]`,
   ]) {
     assert.equal(
-      highlightSearchOutput("bash", args, output, () => assert.fail("Unexpected syntax highlighting")),
+      highlightSearchOutput("bash", args, output, () =>
+        assert.fail("Unexpected syntax highlighting"),
+      ),
       output,
     );
   }
@@ -71,7 +73,11 @@ await test("Bun eval and print require a literal program in an option position",
   ]) {
     const command = `printf '🔥' | ${invocation}'${source}' -- tail`;
     const script = analyzeShell(command)?.styles.find((style) => style.role === "bunScript");
-    assert.deepEqual(script, { raw: source, start: command.indexOf(source), role: "bunScript" }, command);
+    assert.deepEqual(
+      script,
+      { raw: source, start: command.indexOf(source), role: "bunScript" },
+      command,
+    );
   }
   for (const command of [
     `echo "bun -e '${source}'"`,
@@ -86,7 +92,10 @@ await test("Bun eval and print require a literal program in an option position",
     "bun -e '$ok'\\" + "\nmore",
     "bun -e 'x'\"$tail\"",
   ]) {
-    assert.ok(analyzeShell(command)?.styles.some((style) => style.role === "bunScript") !== true, command);
+    assert.ok(
+      analyzeShell(command)?.styles.some((style) => style.role === "bunScript") !== true,
+      command,
+    );
   }
 });
 
@@ -102,7 +111,11 @@ await test("registered Bash renderer styles compound command positions without c
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
-      extensionFactories: [registerSearchRendering, registerCodemodeRendering, registerFetchRendering],
+      extensionFactories: [
+        registerSearchRendering,
+        registerCodemodeRendering,
+        registerFetchRendering,
+      ],
     },
   });
   const { session } = await createAgentSessionFromServices({
@@ -154,8 +167,19 @@ await test("registered Bash renderer styles compound command positions without c
         terminal.requestRender = () => {};
         const json = String.raw`{"rows":9007199254740993,"rows":1.00,"name":"a\\b","ok":true}`;
         const key = theme.fg("syntaxMember", '"rows"');
-        for (const command of ["cat input | bun -e 'console.log(await Bun.stdin.text())'", "report --summary"]) {
-          const row = new ToolExecutionComponent("bash", "json", { command }, {}, renderer, terminal, directory);
+        for (const command of [
+          "cat input | bun -e 'console.log(await Bun.stdin.text())'",
+          "report --summary",
+        ]) {
+          const row = new ToolExecutionComponent(
+            "bash",
+            "json",
+            { command },
+            {},
+            renderer,
+            terminal,
+            directory,
+          );
           const render = () => row.render(160).join("\n");
           for (const text of [json, `[\n  ${json}\n]`]) {
             const result = { content: [{ type: "text", text }], isError: false };
@@ -185,41 +209,59 @@ await test("registered Bash renderer styles compound command positions without c
         }
       },
     );
-    await t.test("Bun previews format only the script and retain the original on expand and replay", async () => {
-      const source =
-        "const r=await Bun.stdin.json();const x=r.result??r.data??r;console.log(JSON.stringify({keys:Object.keys(x),title:x.properties?.title??x.title,sheets:x.sheets?.map(s=>({title:s.title,id:s.sheetId}))}));";
-      const command = `set -o pipefail\nprintf '界' | bun -e '${source}' | head -2`;
-      const args = Object.freeze({ command, timeout: 25 });
-      const terminal = new TuiMainScreen(new ProcessTerminal());
-      const updated = Promise.withResolvers<boolean>();
-      terminal.requestRender = () => {};
-      const row = new ToolExecutionComponent("bash", "bun", args, {}, renderer, terminal, directory);
-      const plain = () =>
-        row
-          .render(500)
-          .map((line) => stripTerminalSequences(line).trim())
-          .join("\n");
-      assert.ok(plain().includes(command));
-      terminal.requestRender = () => {
-        updated.resolve(true);
-      };
-      row.updateResult({ content: [{ type: "text", text: "unchanged" }], isError: false, durationMs: 2300 });
-      await updated.promise;
-      const preview = plain();
-      assert.match(preview, /bun -e '\s+const r = await Bun.stdin.json\(\);\s+const x = r.result \?\? r.data/u);
-      assert.match(preview, /' \| head -2 \(timeout 25s\).*tokens.*2.3s\s+unchanged/u);
-      for (const width of [100, 42, 100]) {
-        assert.ok(row.render(width).every((line) => visibleWidth(line) <= width));
-      }
-      row.setExpanded(true);
-      assert.ok(plain().includes(command));
-      const ansi = row.render(500).join("\n");
-      assert.ok(ansi.includes(theme.fg("syntaxKeyword", "const")));
-      assert.ok(ansi.includes(theme.fg("syntaxFunction", theme.bold("head"))));
-      row.setExpanded(false);
-      assert.equal(plain(), preview);
-      assert.equal(args.command, command);
-    });
+    await t.test(
+      "Bun previews format only the script and retain the original on expand and replay",
+      async () => {
+        const source =
+          "const r=await Bun.stdin.json();const x=r.result??r.data??r;console.log(JSON.stringify({keys:Object.keys(x),title:x.properties?.title??x.title,sheets:x.sheets?.map(s=>({title:s.title,id:s.sheetId}))}));";
+        const command = `set -o pipefail\nprintf '界' | bun -e '${source}' | head -2`;
+        const args = Object.freeze({ command, timeout: 25 });
+        const terminal = new TuiMainScreen(new ProcessTerminal());
+        const updated = Promise.withResolvers<boolean>();
+        terminal.requestRender = () => {};
+        const row = new ToolExecutionComponent(
+          "bash",
+          "bun",
+          args,
+          {},
+          renderer,
+          terminal,
+          directory,
+        );
+        const plain = () =>
+          row
+            .render(500)
+            .map((line) => stripTerminalSequences(line).trim())
+            .join("\n");
+        assert.ok(plain().includes(command));
+        terminal.requestRender = () => {
+          updated.resolve(true);
+        };
+        row.updateResult({
+          content: [{ type: "text", text: "unchanged" }],
+          isError: false,
+          durationMs: 2300,
+        });
+        await updated.promise;
+        const preview = plain();
+        assert.match(
+          preview,
+          /bun -e '\s+const r = await Bun.stdin.json\(\);\s+const x = r.result \?\? r.data/u,
+        );
+        assert.match(preview, /' \| head -2 \(timeout 25s\).*tokens.*2.3s\s+unchanged/u);
+        for (const width of [100, 42, 100]) {
+          assert.ok(row.render(width).every((line) => visibleWidth(line) <= width));
+        }
+        row.setExpanded(true);
+        assert.ok(plain().includes(command));
+        const ansi = row.render(500).join("\n");
+        assert.ok(ansi.includes(theme.fg("syntaxKeyword", "const")));
+        assert.ok(ansi.includes(theme.fg("syntaxFunction", theme.bold("head"))));
+        row.setExpanded(false);
+        assert.equal(plain(), preview);
+        assert.equal(args.command, command);
+      },
+    );
     await t.test(
       "Code Mode highlights retained shell arguments alongside fetches and keeps truncated previews",
       async () => {
@@ -228,7 +270,15 @@ await test("registered Bash renderer styles compound command positions without c
         const mode = runner.resolveToolRenderers("codemode", () => codemodeRenderers);
         const command = "bun -p 'const n=3; n+1'";
         const code = `await tools.shell_command({command: "${command}", workdir:"src"});`;
-        const row = new ToolExecutionComponent("codemode", "nested", { code }, {}, mode, terminal, directory);
+        const row = new ToolExecutionComponent(
+          "codemode",
+          "nested",
+          { code },
+          {},
+          mode,
+          terminal,
+          directory,
+        );
         const updated = Promise.withResolvers<boolean>();
         terminal.requestRender = () => {
           updated.resolve(true);
@@ -236,11 +286,19 @@ await test("registered Bash renderer styles compound command positions without c
         const url = "https://example.org/file.json";
         const clipped = `{"command":"bun -e 'const ...`;
         const calls = [
-          { name: "shell_command", args: JSON.stringify({ command, workdir: "src" }), status: "ok" },
+          {
+            name: "shell_command",
+            args: JSON.stringify({ command, workdir: "src" }),
+            status: "ok",
+          },
           { name: "fetch_content", args: JSON.stringify({ url }), status: "ok" },
           { name: "bash", args: clipped, status: "ok" },
         ];
-        row.updateResult({ content: [{ type: "text", text: "4" }], details: { calls }, isError: false });
+        row.updateResult({
+          content: [{ type: "text", text: "4" }],
+          details: { calls },
+          isError: false,
+        });
         await updated.promise;
         const ansi = row.render(120).join("\n");
         const plain = stripTerminalSequences(ansi);
@@ -269,7 +327,8 @@ await test("registered Bash renderer styles compound command positions without c
         flags: ["--repo", "--watch", "--fail-fast", "--interval", "--json", "--jq", "-15"],
       },
       {
-        command: "gh run list --limit 15 --json databaseId --jq '.[].databaseId' | tail -15 || gh run view --log",
+        command:
+          "gh run list --limit 15 --json databaseId --jq '.[].databaseId' | tail -15 || gh run view --log",
         commands: ["gh", "tail"],
         flags: ["--limit", "--json", "--jq", "-15", "--log"],
       },
@@ -334,7 +393,8 @@ await test("registered Bash renderer styles compound command positions without c
         plainCommands: ["subtotal"],
       },
       {
-        command: "bun --eval '\nconst a = 1;\nconsole.log(a)\n' | bun -p \"const x = 3; x\"; echo done",
+        command:
+          "bun --eval '\nconst a = 1;\nconsole.log(a)\n' | bun -p \"const x = 3; x\"; echo done",
         commands: ["bun", "echo"],
         flags: ["--eval", "-p"],
       },
@@ -371,17 +431,35 @@ await test("registered Bash renderer styles compound command positions without c
       assert.equal(state.startedAt, startedAt);
       const rendered = component.render(4000).join("\n");
       assert.deepEqual(component.render(4000).map(stripTerminalSequences), originalRows);
-      for (const executable of plainCommands)
+      for (const executable of plainCommands) {
         assert.ok(
           !rendered.includes(theme.fg("syntaxFunction", theme.bold(executable))),
           `${executable} must retain generic styling: ${command}`,
         );
-      for (const executable of commands)
-        assert.ok(rendered.includes(theme.fg("syntaxFunction", theme.bold(executable))), `${executable}: ${command}`);
-      for (const flag of flags) assert.ok(rendered.includes(theme.fg("syntaxKeyword", flag)), `${flag}: ${command}`);
-      for (const flag of ["--assignment", "--redirect", "--quoted", "--double", "--literal", "--comment", "--heredoc"])
+      }
+      for (const executable of commands) {
+        assert.ok(
+          rendered.includes(theme.fg("syntaxFunction", theme.bold(executable))),
+          `${executable}: ${command}`,
+        );
+      }
+      for (const flag of flags) {
+        assert.ok(rendered.includes(theme.fg("syntaxKeyword", flag)), `${flag}: ${command}`);
+      }
+      for (const flag of [
+        "--assignment",
+        "--redirect",
+        "--quoted",
+        "--double",
+        "--literal",
+        "--comment",
+        "--heredoc",
+      ]) {
         assert.ok(!rendered.includes(theme.fg("syntaxKeyword", flag)), `${flag}: ${command}`);
-      for (const width of [60, 128]) assert.ok(component.render(width).every((line) => visibleWidth(line) <= width));
+      }
+      for (const width of [60, 128]) {
+        assert.ok(component.render(width).every((line) => visibleWidth(line) <= width));
+      }
     }
     const source = "const value = 1;";
     for (const command of ["rg pattern file.ts | cat", "sed -n '1p' file.ts; echo done"]) {
@@ -428,8 +506,9 @@ await test("rg discovery highlights the source on match and context rows", async
     `rg --line-number --context=3 needle ${path}`,
     "cd 'operator && reviewer' && rg -n -A8 'one|two' 'lead plan.ts' | head -70",
     "rg -n 'needle;alternative' first.ts && rg -n 'one && two' second.ts",
-  ])
+  ]) {
     assert.equal(highlightSearchOutput("bash", { command }, output, color), marked, command);
+  }
 
   const search = `rg -n -A8 'needle|alternative' ${path}`;
   for (const command of [
@@ -439,8 +518,9 @@ await test("rg discovery highlights the source on match and context rows", async
     `${search}; printf '1:synthetic'`,
     `rg -n --replace '1:synthetic' needle ${path}`,
     `rg -n -A8 needle a.ts other.py`,
-  ])
+  ]) {
     assert.equal(highlightSearchOutput("bash", { command }, output, color), output, command);
+  }
 });
 
 await test("combined shell searches keep a language only when each output row can be attributed", async () => {
@@ -448,10 +528,14 @@ await test("combined shell searches keep a language only when each output row ca
   const numbered = "14:const value = 1;\n18-return value";
   const prefixed = "first.ts:14:const value = 1;\nsecond.py-18-return value";
   const color = (code: string, language: string) => [`[${language}]${code}`];
-  const render = (command: string, text: string) => highlightSearchOutput("bash", { command }, text, color);
+  const render = (command: string, text: string) =>
+    highlightSearchOutput("bash", { command }, text, color);
 
   assert.equal(
-    render("rg --with-filename -n value first.ts; rg --with-filename -n -A2 value second.py", prefixed),
+    render(
+      "rg --with-filename -n value first.ts; rg --with-filename -n -A2 value second.py",
+      prefixed,
+    ),
     "first.ts:14:[typescript]const value = 1;\nsecond.py-18-[python]return value",
   );
   assert.equal(render("rg -n value first.ts && rg -n value second.py", numbered), numbered);
@@ -491,12 +575,17 @@ await test("mixed shell output highlights complete search records within the rg 
     { row: 4, path: ".github/workflows/beads.yml", line: 163, source: source[1] },
   ]);
 
-  const mixed = "status ready\nsrc/app.ts:4:const value = 1;\nother.ts:8:const value = 2;\n4:const value = 3;";
-  for (const command of ["git status --short; rg -n value src", "rg -n value src | head -10; git status --short"])
+  const mixed =
+    "status ready\nsrc/app.ts:4:const value = 1;\nother.ts:8:const value = 2;\n4:const value = 3;";
+  for (const command of [
+    "git status --short; rg -n value src",
+    "rg -n value src | head -10; git status --short",
+  ]) {
     assert.equal(
       highlightSearchOutput("bash", { command }, mixed, color),
       mixed.replace("src/app.ts:4:const", "src/app.ts:4:[typescript]const"),
     );
+  }
   const explicit = "echo ready; rg -n -H -A2 value app.ts";
   assert.equal(
     highlightSearchOutput(
@@ -531,9 +620,18 @@ await test("source row observations and language overrides preserve exact output
   );
   setThemeInstance(theme);
   try {
-    const highlighted = highlightSearchOutput("bash", { command }, output, undefined, syntax, theme);
+    const highlighted = highlightSearchOutput(
+      "bash",
+      { command },
+      output,
+      undefined,
+      syntax,
+      theme,
+    );
     assert.equal(stripTerminalSequences(highlighted), output);
-    assert.ok(highlighted.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')));
+    assert.ok(
+      highlighted.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')),
+    );
     assert.ok(
       highlighted.startsWith(
         "zellij 0.46.0\n" +
@@ -541,17 +639,32 @@ await test("source row observations and language overrides preserve exact output
           theme.fg("muted", ":163:"),
       ),
     );
-    const fallback = highlightSearchOutput("bash", { command }, output, undefined, undefined, theme);
-    assert.ok(!fallback.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')));
+    const fallback = highlightSearchOutput(
+      "bash",
+      { command },
+      output,
+      undefined,
+      undefined,
+      theme,
+    );
+    assert.ok(
+      !fallback.includes(theme.fg("syntaxString", '/.local/share/beads-service/runtime.json"')),
+    );
     for (const mismatched of [
       new Map([[1, { source: `${source} changed`, language: "bash" }]]),
       new Map([[0, { source, language: "bash" }]]),
-    ])
-      assert.equal(highlightSearchOutput("bash", { command }, output, undefined, mismatched, theme), fallback);
+    ]) {
+      assert.equal(
+        highlightSearchOutput("bash", { command }, output, undefined, mismatched, theme),
+        fallback,
+      );
+    }
     const unknown = "events.log:8:plain output";
     const unknownStyled = highlightSearchOutput("grep", {}, unknown, undefined, undefined, theme);
     assert.equal(stripTerminalSequences(unknownStyled), unknown);
-    assert.ok(unknownStyled.startsWith(theme.style("events.log", { fg: parseColor(sage.vars.searchPath) })));
+    assert.ok(
+      unknownStyled.startsWith(theme.style("events.log", { fg: parseColor(sage.vars.searchPath) })),
+    );
     const numbered = highlightSearchOutput(
       "bash",
       { command: "rg -n needle app.ts" },
@@ -570,8 +683,12 @@ await test("source row observations and language overrides preserve exact output
     { row: 0, path: "workflow file.yml", line: 163, source },
     { row: 1, path: "workflow file.yml", line: 164, source: "  echo done" },
   ]);
-  assert.deepEqual(searchSourceRows("bash", { command: "rg -H needle app.ts" }, "app.ts:const value = 1;"), []);
-  const footer = "\n\n[Showing 1 line. Full output: /tmp/output.txt]\nsynthetic.ts:2:const value = 1;";
+  assert.deepEqual(
+    searchSourceRows("bash", { command: "rg -H needle app.ts" }, "app.ts:const value = 1;"),
+    [],
+  );
+  const footer =
+    "\n\n[Showing 1 line. Full output: /tmp/output.txt]\nsynthetic.ts:2:const value = 1;";
   assert.deepEqual(searchSourceRows("grep", {}, `app.ts:1:const value = 1;${footer}`), [
     { row: 0, path: "app.ts", line: 1, source: "const value = 1;" },
   ]);
@@ -581,13 +698,16 @@ await test("source row observations and language overrides preserve exact output
 await test("ripgrep filenames identify numbered and bare source across search filters", async () => {
   await prepareShellSyntax();
   const render = (command: string, output: string) =>
-    highlightSearchOutput("bash", { command }, output, (code, language) => [`[${language}]${code}`]);
+    highlightSearchOutput("bash", { command }, output, (code, language) => [
+      `[${language}]${code}`,
+    ]);
   const files = "001-lead-plan.ts delivery-rules.py";
-  for (const flags of ["-u", "-uu", "-uuu", "--color never", "--color=auto --no-ignore-vcs"])
+  for (const flags of ["-u", "-uu", "-uuu", "--color never", "--color=auto --no-ignore-vcs"]) {
     assert.equal(
       render(`rg -n ${flags} needle src`, "src/app.ts:4:const needle = 1;"),
       "src/app.ts:4:[typescript]const needle = 1;",
     );
+  }
   assert.equal(
     render("rg -n -H needle 001-lead-plan.ts", "001-lead-plan.ts:4:const needle = 1;"),
     "001-lead-plan.ts:4:[typescript]const needle = 1;",
@@ -600,11 +720,12 @@ await test("ripgrep filenames identify numbered and bare source across search fi
   for (const command of [
     `rg -A1 needle ${files}`,
     "rg -H needle 001-lead-plan.ts && rg -H -A1 needle delivery-rules.py",
-  ])
+  ]) {
     assert.equal(
       render(command, rows),
       "001-lead-plan.ts:[typescript]const needle = 1;\ndelivery-rules.py-[python]    return 2",
     );
+  }
   // This could be a context line from a.ts or a matching line from a.ts-tools.py.
   const ambiguous = "a.ts-tools.py:needle";
   assert.equal(render("rg -A1 needle a.ts a.ts-tools.py", ambiguous), ambiguous);
@@ -632,7 +753,10 @@ await test("home-relative rg targets retain JavaScript source roles and mixed-ou
   for (const path of [`'~/${target}'`, `\\~/${target}`, `~other/${target}`, `~/${target}/*.js`]) {
     assert.equal(highlightSearchOutput("bash", { command: mixed(path) }, output, color), output);
   }
-  assert.equal(highlightSearchOutput("bash", { command: `${search} --json` }, output, color), output);
+  assert.equal(
+    highlightSearchOutput("bash", { command: `${search} --json` }, output, color),
+    output,
+  );
 });
 
 await test("grep decorates only complete numbered content records", () => {
@@ -643,7 +767,15 @@ await test("grep decorates only complete numbered content records", () => {
     "src/notes.ts:42:[typescript]return",
   );
   assert.equal(
-    highlightSearchOutput("grep", { outputMode: "content" }, row, color, undefined, undefined, true),
+    highlightSearchOutput(
+      "grep",
+      { outputMode: "content" },
+      row,
+      color,
+      undefined,
+      undefined,
+      true,
+    ),
     "notes.ts:42:[typescript]return",
   );
   for (const args of [
@@ -652,8 +784,12 @@ await test("grep decorates only complete numbered content records", () => {
     { lineNumbers: false },
     { onlyMatching: true },
   ]) {
-    for (const compact of [false, true])
-      assert.equal(highlightSearchOutput("grep", args, row, color, undefined, undefined, compact), row);
+    for (const compact of [false, true]) {
+      assert.equal(
+        highlightSearchOutput("grep", args, row, color, undefined, undefined, compact),
+        row,
+      );
+    }
     assert.deepEqual(searchSourceRows("grep", args, row), []);
   }
 });

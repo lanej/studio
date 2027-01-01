@@ -28,11 +28,25 @@ export const commands: CommandSpec[] = [
     options: ["--template <path>", "--sample-remote <remote>", "--sample-count <count>"],
   },
   {
+    path: "pr evidence-init",
+    route: "pr evidence-init",
+    capability: "publication",
+    description: "Seed evidence policy only, without enrolling in publication",
+    options: ["--scope <scope>", "--no-review-intake"],
+  },
+  {
     path: "pr plan",
     route: "pr plan",
     capability: "publication",
-    description: "Generate a pinned review briefing, select a review template, or check its PR description",
-    options: ["--base <ref>", "--head <ref>", "--assessment <path>", "--body-file <path>"],
+    description:
+      "Generate a pinned review briefing, select a review template, or check its PR description",
+    options: [
+      "--base <ref>",
+      "--head <ref>",
+      "--assessment <path>",
+      "--body-file <path>",
+      "--personal",
+    ],
     afterHelp:
       "Pass --base for the intended target. Checking --body-file also requires --assessment.\nRun publisher skill review for the workflow.",
   },
@@ -40,8 +54,17 @@ export const commands: CommandSpec[] = [
     path: "pr evidence",
     route: "pr evidence",
     capability: "publication",
-    description: "Validate producer evidence against the pinned review policy and render Markdown tables",
-    options: ["--base <ref>", "--head <ref>", "--manifest <path>", "--producer <name>", "--producer-input <path>"],
+    description:
+      "Validate producer evidence against the pinned review policy and render Markdown tables",
+    options: [
+      "--base <ref>",
+      "--head <ref>",
+      "--manifest <path>",
+      "--producer <name>",
+      "--producer-input <path>",
+      "--personal",
+      "--require-complete",
+    ],
     afterHelp:
       "Pass --manifest FILE or --producer viewrule --producer-input FILE. Run publisher skill review for the workflow.",
   },

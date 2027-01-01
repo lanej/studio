@@ -8,6 +8,7 @@ export const idleStatusSchema = z.object({
   trimmed: z.object({ count: z.number(), saved: z.number(), at: z.number() }).optional(),
   compacted: z.object({ before: z.number(), after: z.number(), at: z.number() }).optional(),
 });
+
 export type IdleStatus = z.infer<typeof idleStatusSchema>;
 
 export function contextSize(messages: ContextWithSystemEvent["messages"]): number {
@@ -18,7 +19,10 @@ export function trimEffect(omissions: Omissions, previous: ReadonlySet<string>) 
   let count = 0;
   let saved = 0;
   for (const { entryId, original, replacement } of omissions.values()) {
-    if (previous.has(entryId)) continue;
+    if (previous.has(entryId)) {
+      continue;
+    }
+
     count++;
     saved += estimateTokens(original) - estimateTokens(replacement);
   }
@@ -35,13 +39,18 @@ export function idleLabels(status: IdleStatus, parked: boolean, now = Date.now()
   const labels: string[] = [];
   if (compactAt !== undefined) {
     const left = compactAt - now;
-    if (left > 0) labels.push((parked ? "Compact eligible in " : "Compact in ") + countdown(left));
-    else if (parked) labels.push("Compact on resume");
+    if (left > 0) {
+      labels.push((parked ? "Compact eligible in " : "Compact in ") + countdown(left));
+    } else if (parked) {
+      labels.push("Compact on resume");
+    }
   }
+
   if (trimAt !== undefined) {
     const left = trimAt - now;
     labels.push(left > 0 ? "Trim eligible in " + countdown(left) : "Trim next turn");
   }
+
   if (trimmed && now < trimmed.at + 60000) {
     labels.push(
       "Trimmed " +
@@ -52,8 +61,16 @@ export function idleLabels(status: IdleStatus, parked: boolean, now = Date.now()
         " tokens saved",
     );
   }
+
   if (compacted && now < compacted.at + 60000) {
-    labels.push("Compacted ~" + tokens.format(compacted.before) + " → " + tokens.format(compacted.after) + " tokens");
+    labels.push(
+      "Compacted ~" +
+        tokens.format(compacted.before) +
+        " → " +
+        tokens.format(compacted.after) +
+        " tokens",
+    );
   }
+
   return labels;
 }

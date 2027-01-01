@@ -2,9 +2,12 @@ import { z } from "zod";
 import { seedSession } from "./pi-terminal-fixture.ts";
 
 export const initialPrompt = "Let me inspect this proposal while keeping our conversation open.";
-export const scopeGap = "The lead and its dock share a draft. Decide whether another session sees those changes.";
-export const riskGap = "Results are tagged by project. Verify a delayed poll cannot update a different session.";
-export const verificationGap = "Question and resume are covered. Check how revising R1 affects the evidence.";
+export const scopeGap =
+  "The lead and its dock share a draft. Decide whether another session sees those changes.";
+export const riskGap =
+  "Results are tagged by project. Verify a delayed poll cannot update a different session.";
+export const verificationGap =
+  "Question and resume are covered. Check how revising R1 affects the evidence.";
 export const harmonyGap =
   "The dock and inspector read the same draft. Confirm they flag the same property after a revision.";
 export const csvStart = "Fullscreen CSV fixture ready.";
@@ -12,7 +15,9 @@ const statusDraft = z
   .object({
     coverage: z
       .object({
-        assessments: z.array(z.object({ propertyId: z.string(), status: z.string(), reason: z.string() }).loose()),
+        assessments: z.array(
+          z.object({ propertyId: z.string(), status: z.string(), reason: z.string() }).loose(),
+        ),
       })
       .loose(),
     decisions: z.array(z.object({ id: z.string() }).loose()),
@@ -32,7 +37,12 @@ const statusSchema = z.object({
   beads: z.record(z.string(), z.object({ status: z.string() }).loose()),
 });
 
-export async function seedSocrates(project: string, env: NodeJS.ProcessEnv, sourceUrl: string, beadsProject: string) {
+export async function seedSocrates(
+  project: string,
+  env: NodeJS.ProcessEnv,
+  sourceUrl: string,
+  beadsProject: string,
+) {
   return statusSchema.parse(
     JSON.parse(
       await seedSession(

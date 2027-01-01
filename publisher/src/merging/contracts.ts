@@ -6,12 +6,14 @@ export enum ReviewAssessmentSource {
   Owner = "owner",
   Receipt = "receipt",
 }
+
 export enum ChainState {
   Active = "active",
   Paused = "paused",
   Cancelled = "cancelled",
   Completed = "completed",
 }
+
 export enum EntryState {
   Waiting = "waiting",
   Preparing = "preparing",
@@ -24,6 +26,7 @@ export enum EntryState {
   Uncertain = "uncertain",
   Cancelled = "cancelled",
 }
+
 export const ownerAssessmentRequired = "Owner review assessment required for current head";
 export const autoMergeAssessmentRequired = "Auto-merge on; owner assessment required";
 
@@ -41,12 +44,14 @@ export enum OperationState {
   Failed = "failed",
   Uncertain = "uncertain",
 }
+
 export enum ReferenceDecision {
   Suggested = "suggested",
   Confirmed = "confirmed",
   Related = "related",
   Dismissed = "dismissed",
 }
+
 const text = (maxLength = 200) => Type.String({ minLength: 1, maxLength });
 export const ExpectedCheckNamesSchema = Type.Array(text(300), {
   maxItems: 50,
@@ -55,7 +60,11 @@ export const ExpectedCheckNamesSchema = Type.Array(text(300), {
 const object = <T extends Record<string, TSchema>>(properties: T) =>
   Type.Object(properties, { additionalProperties: false });
 export const Sha = Type.String({ pattern: "^[a-f0-9]{40}([a-f0-9]{24})?$" });
-export const Method = Type.Union([Type.Literal("squash"), Type.Literal("merge"), Type.Literal("rebase")]);
+export const Method = Type.Union([
+  Type.Literal("squash"),
+  Type.Literal("merge"),
+  Type.Literal("rebase"),
+]);
 export const PreparationProfileSchema = object({
   kind: Type.Union([Type.Literal("rebase"), Type.Literal("toml_revision")]),
   repository: Type.String({
@@ -76,7 +85,9 @@ export const PreparationProfileSchema = object({
   ),
   expectedValue: Type.Optional(Sha),
 });
+
 export type PreparationProfile = Static<typeof PreparationProfileSchema>;
+
 export const ReferenceSchema = object({
   id: text(),
   prId: text(),
@@ -92,7 +103,9 @@ export const ReferenceSchema = object({
   createdAt: Type.Integer(),
   decidedBy: Type.Optional(text()),
 });
+
 export type PRReference = Static<typeof ReferenceSchema>;
+
 export const DependencySchema = object({
   id: text(),
   dependentId: text(),
@@ -105,7 +118,9 @@ export const DependencySchema = object({
   referenceId: Type.Optional(text()),
   preparation: Type.Optional(PreparationProfileSchema),
 });
+
 export type Dependency = Static<typeof DependencySchema>;
+
 export const ReadySchema = object({
   source: Type.Optional(Type.Enum(ReviewAssessmentSource)),
   epoch: Type.Integer(),
@@ -127,7 +142,9 @@ export const QueueInputSchema = object({
   actorId: text(),
   entries: Type.Array(EntryInputSchema, { minItems: 1, maxItems: 50 }),
 });
+
 export type QueueInput = Static<typeof QueueInputSchema>;
+
 export const ChainSchema = object({
   id: text(),
   requestId: text(),
@@ -137,7 +154,9 @@ export const ChainSchema = object({
   createdAt: Type.Integer(),
   updatedAt: Type.Integer(),
 });
+
 export type MergeChain = Static<typeof ChainSchema>;
+
 export const EntrySchema = object({
   receiptId: Type.Optional(text()),
   receiptContext: Type.Optional(text()),
@@ -145,7 +164,9 @@ export const EntrySchema = object({
   autoMergeSource: Type.Optional(Type.Union([Type.Literal("explicit"), Type.Literal("inherited")])),
   autoMergeStage: Type.Optional(Type.String()),
   trackingEpoch: Type.Optional(Type.Integer()),
-  agentInstructions: Type.Optional(object({ agentId: text(), epoch: Type.Integer(), text: text(1000) })),
+  agentInstructions: Type.Optional(
+    object({ agentId: text(), epoch: Type.Integer(), text: text(1000) }),
+  ),
   id: text(),
   chainId: text(),
   prId: text(),
@@ -162,7 +183,9 @@ export const EntrySchema = object({
   preparedHead: Type.Optional(Sha),
   mergeCommit: Type.Optional(Sha),
 });
+
 export type MergeEntry = Static<typeof EntrySchema>;
+
 export const OperationSchema = object({
   requestId: Type.Optional(text()),
   nextCheckAt: Type.Optional(Type.Integer()),
@@ -188,7 +211,9 @@ export const OperationSchema = object({
   preparationKey: Type.Optional(text()),
   workspace: Type.Optional(text(4000)),
 });
+
 export type MergeOperation = Static<typeof OperationSchema>;
+
 const actor = { actorId: text() };
 export const CommandSchema = Type.Union([
   object({
@@ -233,7 +258,9 @@ export const CommandSchema = Type.Union([
   object({ op: Type.Literal("cancel"), id: text() }),
   object({ op: Type.Literal("reconcile"), id: text() }),
 ]);
+
 export type MergeCommand = Static<typeof CommandSchema>;
+
 const recordValidators = new Map<TSchema, { Check(value: unknown): boolean }>(
   [EntrySchema, ChainSchema, OperationSchema, ReferenceSchema, DependencySchema].map(
     (schema) => [schema, Compile(schema)] as const,
@@ -242,7 +269,10 @@ const recordValidators = new Map<TSchema, { Check(value: unknown): boolean }>(
 export function checked<T extends TSchema>(schema: T, value: unknown): Static<T>;
 export function checked(schema: TSchema, value: unknown): unknown {
   const validator = recordValidators.get(schema);
-  if (!(!validator ? Check(schema, value) : validator.Check(value))) throw new Error("Invalid merge-chain data");
+  if (!(!validator ? Check(schema, value) : validator.Check(value))) {
+    throw new Error("Invalid merge-chain data");
+  }
+
   return value;
 }
 

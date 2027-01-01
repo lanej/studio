@@ -8,9 +8,16 @@ test("review reads private PR messages and preserves source, timestamp and trunc
   const paths: string[] = [];
   const read = asyncFixture((path: string) => {
     paths.push(path);
-    if (path === "repos/owner/repo/pulls/12")
-      return { base: { repo: { private: true } }, title: "Example PR", state: "open", head: { sha: "abc" } };
-    if (path.includes("/reviews?"))
+    if (path === "repos/owner/repo/pulls/12") {
+      return {
+        base: { repo: { private: true } },
+        title: "Example PR",
+        state: "open",
+        head: { sha: "abc" },
+      };
+    }
+
+    if (path.includes("/reviews?")) {
       return [
         {
           id: 1,
@@ -22,7 +29,9 @@ test("review reads private PR messages and preserves source, timestamp and trunc
           html_url: url + "#pullrequestreview-1",
         },
       ];
-    if (path.includes("/pulls/12/comments?"))
+    }
+
+    if (path.includes("/pulls/12/comments?")) {
       return [
         {
           id: 2,
@@ -33,6 +42,8 @@ test("review reads private PR messages and preserves source, timestamp and trunc
           line: 14,
         },
       ];
+    }
+
     return Array.from({ length: 100 }, (_, i) => ({
       id: i + 3,
       user: { login: "author" },
@@ -86,7 +97,9 @@ test("review reads private PR messages and preserves source, timestamp and trunc
 test("a malformed review item fails the read without inventing a message", async () => {
   await assert.rejects(
     readPullRequestDetails(url, undefined, (path) =>
-      Promise.resolve(path === "repos/owner/repo/pulls/12" ? { base: { repo: { private: false } } } : [null]),
+      Promise.resolve(
+        path === "repos/owner/repo/pulls/12" ? { base: { repo: { private: false } } } : [null],
+      ),
     ),
     /invalid review or comment/,
   );

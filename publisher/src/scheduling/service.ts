@@ -5,7 +5,12 @@ import { EventEmitter } from "node:events";
 import type { GitHubResource } from "../github/usage.js";
 import { canonicalPR } from "../github/pr-identity.js";
 import type { PullRequestDetails } from "../github/reviews.js";
-import { RefreshKind, ScheduleState, type ScheduledRefresh, type SchedulerPolicy } from "./contracts.js";
+import {
+  RefreshKind,
+  ScheduleState,
+  type ScheduledRefresh,
+  type SchedulerPolicy,
+} from "./contracts.js";
 import type { ScheduleStore } from "./store.js";
 
 export interface RequestDispatch {
@@ -14,6 +19,7 @@ export interface RequestDispatch {
   defer(resource: GitHubResource, until: number): void;
   deadline(resource: GitHubResource): number;
 }
+
 interface Pending {
   resource: GitHubResource;
   interactive: boolean;
@@ -67,7 +73,9 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
       return this.nextTickAtMs === 0 ? undefined : this.nextTickAtMs;
     });
     this.task.wake();
-    if (this.dashboards > 0) this.heartbeat.wake();
+    if (this.dashboards > 0) {
+      this.heartbeat.wake();
+    }
   }
 
   dashboardInterest(): () => void {
@@ -76,6 +84,7 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
       this.nextTickAtMs = this.now() + this.policy.tickMs;
       this.heartbeat?.at(this.nextTickAtMs);
     }
+
     return () => {
       this.dashboards--;
       if (this.dashboards === 0) {
@@ -86,7 +95,10 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
   }
 
   private changed(): void {
-    if (this.closed) return;
+    if (this.closed) {
+      return;
+    }
+
     this.sequence++;
     this.emit("change");
   }
@@ -95,20 +107,28 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
     let next = Infinity;
     if (!this.busy && this.queue.length > 0) {
       const dispatch = this.store.dispatch();
-      for (const item of this.queue)
-        if (item.signal?.aborted !== true)
+      for (const item of this.queue) {
+        if (item.signal?.aborted !== true) {
           next = Math.min(
             next,
-            Math.max(dispatch.nextAtMs, item.resource === "core" ? dispatch.coreRetryAtMs : dispatch.graphqlRetryAtMs),
+            Math.max(
+              dispatch.nextAtMs,
+              item.resource === "core" ? dispatch.coreRetryAtMs : dispatch.graphqlRetryAtMs,
+            ),
           );
+        }
+      }
     }
-    for (const entry of reviews)
+
+    for (const entry of reviews) {
       if (
         entry.kind === RefreshKind.Reviews &&
         !this.reviews.has(entry.key) &&
         (this.interests.has(entry.subject) || entry.state === ScheduleState.Queued)
-      )
+      ) {
         next = Math.min(next, entry.dueAtMs);
+      }
+    }
     return Number.isFinite(next) ? next : undefined;
   }
 
@@ -123,16 +143,26 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
 
   defer(resource: GitHubResource, until: number): void {
     const state = this.store.dispatch();
-    if (resource === "core") state.coreRetryAtMs = Math.max(state.coreRetryAtMs, until);
-    else state.graphqlRetryAtMs = Math.max(state.graphqlRetryAtMs, until);
+    if (resource === "core") {
+      state.coreRetryAtMs = Math.max(state.coreRetryAtMs, until);
+    } else {
+      state.graphqlRetryAtMs = Math.max(state.graphqlRetryAtMs, until);
+    }
+
     this.store.saveDispatch(state);
     this.task?.wake();
     this.changed();
   }
 
   dispatch<T>(resource: GitHubResource, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    if (this.closed) return Promise.reject(new GitHubRequestCancelledError("GitHub scheduler is stopping"));
-    if (signal?.aborted === true) return Promise.reject(new GitHubRequestCancelledError());
+    if (this.closed) {
+      return Promise.reject(new GitHubRequestCancelledError("GitHub scheduler is stopping"));
+    }
+
+    if (signal?.aborted === true) {
+      return Promise.reject(new GitHubRequestCancelledError());
+    }
+
     return new Promise<T>((resolve, reject) => {
       const cancel = () => {
         this.queue = this.queue.filter((value) => value !== item);
@@ -148,7 +178,10 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
         run: async () => {
           signal?.removeEventListener("abort", cancel);
           try {
-            if (signal?.aborted === true) throw new GitHubRequestCancelledError();
+            if (signal?.aborted === true) {
+              throw new GitHubRequestCancelledError();
+            }
+
             resolve(await work());
           } catch (error) {
             reject(error instanceof Error ? error : new Error("GitHub request failed"));
@@ -167,12 +200,18 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
     this.interests.set(url, (this.interests.get(url) ?? 0) + 1);
     this.ensureReviews(
       url,
-      this.store.view(url) === undefined && this.store.get(`reviews:${url}`)?.lastError === undefined,
+      this.store.view(url) === undefined &&
+        this.store.get(`reviews:${url}`)?.lastError === undefined,
     );
+
     return () => {
       const remaining = (this.interests.get(url) ?? 1) - 1;
-      if (remaining === 0) this.interests.delete(url);
-      else this.interests.set(url, remaining);
+      if (remaining === 0) {
+        this.interests.delete(url);
+      } else {
+        this.interests.set(url, remaining);
+      }
+
       this.task?.wake();
     };
   }
@@ -181,7 +220,7 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
     const url = canonicalPR(raw),
       key = `reviews:${url}`;
     const previous = this.store.get(key);
-    if (!previous)
+    if (!previous) {
       this.store.save({
         key,
         kind: RefreshKind.Reviews,
@@ -190,18 +229,21 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
         intervalMs: 60000,
         state: ScheduleState.Queued,
       });
-    else if (force && previous.state !== ScheduleState.Running)
+    } else if (force && previous.state !== ScheduleState.Running) {
       this.store.save({
         ...previous,
         dueAtMs: this.now(),
         state: ScheduleState.Queued,
       });
+    }
+
     this.task?.wake();
     this.changed();
   }
 
   reviewState(raw: string) {
     const url = canonicalPR(raw);
+
     return {
       details: this.store.view(url),
       schedule: this.store.get(`reviews:${url}`),
@@ -210,9 +252,18 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
 
   private refreshReviews(reviews = this.store.reviews()): void {
     for (const entry of reviews) {
-      if (entry.kind !== RefreshKind.Reviews || this.reviews.has(entry.key)) continue;
-      if (!this.interests.has(entry.subject) && entry.state !== ScheduleState.Queued) continue;
-      if (entry.dueAtMs > this.now()) continue;
+      if (entry.kind !== RefreshKind.Reviews || this.reviews.has(entry.key)) {
+        continue;
+      }
+
+      if (!this.interests.has(entry.subject) && entry.state !== ScheduleState.Queued) {
+        continue;
+      }
+
+      if (entry.dueAtMs > this.now()) {
+        continue;
+      }
+
       const attemptedAt = this.now();
       this.store.save({
         ...entry,
@@ -223,11 +274,15 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
       const work = this.interactive(async () => {
         try {
           const value = await this.readReviews(entry.subject, this.abort.signal);
-          if (this.closed) return;
+          if (this.closed) {
+            return;
+          }
+
           const old = this.store.view(entry.subject);
           const same =
             old !== undefined &&
-            JSON.stringify({ ...old, observedAtMs: 0 }) === JSON.stringify({ ...value, observedAtMs: 0 });
+            JSON.stringify({ ...old, observedAtMs: 0 }) ===
+              JSON.stringify({ ...value, observedAtMs: 0 });
           const intervalMs = same ? Math.min(900000, entry.intervalMs * 2) : 60000;
           this.store.saveView(value);
           const next = {
@@ -240,14 +295,16 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
           delete next.lastError;
           this.store.save(next);
         } catch (error) {
-          if (!this.closed)
+          if (!this.closed) {
             this.store.save({
               ...entry,
               state: ScheduleState.Deferred,
               dueAtMs: this.now() + entry.intervalMs,
               lastAttemptAtMs: attemptedAt,
-              lastError: error instanceof Error ? error.message.slice(0, 2000) : "Review refresh failed",
+              lastError:
+                error instanceof Error ? error.message.slice(0, 2000) : "Review refresh failed",
             });
+          }
         }
       }).finally(() => {
         this.reviews.delete(entry.key);
@@ -259,7 +316,10 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
   }
 
   tick(): void {
-    if (this.closed) return;
+    if (this.closed) {
+      return;
+    }
+
     this.sequence++;
     this.nextTickAtMs = this.now() + this.policy.tickMs;
     this.poll();
@@ -269,16 +329,26 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
   }
 
   private pump(): void {
-    if (this.busy || this.queue.length === 0) return;
+    if (this.busy || this.queue.length === 0) {
+      return;
+    }
+
     const dispatch = this.store.dispatch();
-    if (dispatch.nextAtMs > this.now()) return;
+    if (dispatch.nextAtMs > this.now()) {
+      return;
+    }
+
     const ready = this.queue.filter(
       (item) =>
         item.signal?.aborted !== true &&
-        (item.resource === "core" ? dispatch.coreRetryAtMs : dispatch.graphqlRetryAtMs) <= this.now(),
+        (item.resource === "core" ? dispatch.coreRetryAtMs : dispatch.graphqlRetryAtMs) <=
+          this.now(),
     );
     const item = ready.find((value) => value.interactive !== this.lastInteractive) ?? ready[0];
-    if (!item) return;
+    if (!item) {
+      return;
+    }
+
     this.queue = this.queue.filter((value) => value !== item);
     this.lastInteractive = item.interactive;
     this.busy = true;
@@ -304,6 +374,7 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
 
   status() {
     const state = this.store.dispatch();
+
     return {
       tickMs: this.policy.tickMs,
       requestSpacingMs: this.policy.requestSpacingMs,
@@ -322,7 +393,9 @@ export class GitHubScheduler extends EventEmitter implements RequestDispatch {
     this.task?.close();
     this.heartbeat?.close();
     this.abort.abort();
-    for (const item of this.queue.splice(0)) item.reject(new GitHubRequestCancelledError("GitHub scheduler stopped"));
+    for (const item of this.queue.splice(0)) {
+      item.reject(new GitHubRequestCancelledError("GitHub scheduler stopped"));
+    }
     await Promise.all([...this.reviews.values(), ...(!this.inFlight ? [] : [this.inFlight])]);
   }
 }

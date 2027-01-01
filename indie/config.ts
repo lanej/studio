@@ -12,6 +12,7 @@ export enum StudioProfile {
   Work = "work",
   Personal = "personal",
 }
+
 export const studioProfileSchema = z.enum(StudioProfile).optional();
 
 export enum AgentRole {
@@ -34,6 +35,7 @@ export enum ReasoningLevel {
   High = "high",
   ExtraHigh = "xhigh",
 }
+
 export enum ModelCapability {
   Fast = "fast",
   Standard = "standard",
@@ -51,12 +53,16 @@ const modelIdentity = z.strictObject({
 export const selection = modelIdentity.extend({
   reasoning: z.enum(ReasoningLevel),
 });
+
 export type ModelSelection = z.infer<typeof selection>;
+
 export const taskAssignmentSchema = z.strictObject({
   capability: z.enum(ModelCapability),
   reasoning: z.enum(ReasoningLevel),
 });
+
 export type TaskAssignment = z.infer<typeof taskAssignmentSchema>;
+
 const profile = z
   .object({
     [AgentRole.Lead]: selection,
@@ -79,7 +85,10 @@ const optionalIntegration = (executable: string) =>
       executable: z
         .string()
         .min(1)
-        .refine((value) => !value.includes("/") || isAbsolute(value), "Use an executable name or absolute path")
+        .refine(
+          (value) => !value.includes("/") || isAbsolute(value),
+          "Use an executable name or absolute path",
+        )
         .default(executable),
     })
     .strict();
@@ -107,7 +116,9 @@ const terminalTheme = z.strictObject({
   appearance: z.enum(["dark", "light"]).optional(),
   colors: z.record(z.string(), rgb).default({}),
   vars: z.record(z.string().min(1), rgb).optional(),
-  export: z.strictObject({ pageBg: rgb.optional(), cardBg: rgb.optional(), infoBg: rgb.optional() }).optional(),
+  export: z
+    .strictObject({ pageBg: rgb.optional(), cardBg: rgb.optional(), infoBg: rgb.optional() })
+    .optional(),
 });
 const mermaidAppearance = z.strictObject({
   theme: mermaidPreset.default(defaultMermaidAppearance.theme),
@@ -118,7 +129,10 @@ const mermaidAppearance = z.strictObject({
     .string()
     .trim()
     .min(1)
-    .refine((value) => !value.includes("/") || isAbsolute(value), "Use an executable name or absolute path")
+    .refine(
+      (value) => !value.includes("/") || isAbsolute(value),
+      "Use an executable name or absolute path",
+    )
     .optional(),
 });
 
@@ -158,6 +172,7 @@ export const guidancePolicy = z.strictObject({
     })
     .optional(),
 });
+
 export type GuidancePolicy = z.infer<typeof guidancePolicy>;
 
 export const runtimeProjectSchema = z
@@ -186,7 +201,9 @@ export const configSchema = z
             codemode: z.boolean().default(true),
             web_access: z.boolean().default(true),
             compact_shell_results: z.boolean().default(true),
-            tool_search_routes: z.array(z.string().regex(/^(?:\*|[^/]+\/.+)$/u)).default(defaultToolSearchRoutes),
+            tool_search_routes: z
+              .array(z.string().regex(/^(?:\*|[^/]+\/.+)$/u))
+              .default(defaultToolSearchRoutes),
           })
           .prefault({}),
       })
@@ -215,7 +232,9 @@ export const configSchema = z
         worktrees: optionalIntegration("stagehand")
           .prefault({})
           .transform((integration) =>
-            integration.executable === "worktree" ? { ...integration, executable: "stagehand" } : integration,
+            integration.executable === "worktree"
+              ? { ...integration, executable: "stagehand" }
+              : integration,
           ),
         publisher: optionalIntegration("publisher").optional(),
         octo: optionalIntegration("publisher").optional(),
@@ -225,9 +244,13 @@ export const configSchema = z
       .prefault({})
       .transform(({ publisher, octo, ...integrations }) => {
         const configured = publisher ?? octo ?? { enabled: false, executable: "publisher" };
+
         return {
           ...integrations,
-          publisher: configured.executable === "octo-manager" ? { ...configured, executable: "publisher" } : configured,
+          publisher:
+            configured.executable === "octo-manager"
+              ? { ...configured, executable: "publisher" }
+              : configured,
         };
       }),
     display: z
@@ -242,7 +265,12 @@ export const configSchema = z
             tasks_ms: refreshInterval.default(defaultDisplayRefresh.tasks_ms),
             runtime_status_ms: refreshInterval.default(defaultDisplayRefresh.runtime_status_ms),
             git_footer_ms: refreshInterval.default(defaultDisplayRefresh.git_footer_ms),
-            worker_view_ms: z.number().int().min(500).max(60_000).default(defaultDisplayRefresh.worker_view_ms),
+            worker_view_ms: z
+              .number()
+              .int()
+              .min(500)
+              .max(60_000)
+              .default(defaultDisplayRefresh.worker_view_ms),
             supervision_ms: refreshInterval.default(defaultDisplayRefresh.supervision_ms),
           })
           .prefault({}),
@@ -287,7 +315,9 @@ export const configSchema = z
     idleTrim: z
       .object({
         enabled: z.boolean().default(true),
-        cacheTtlMsByRoute: z.record(z.string().regex(/^[^/]+\/.+$/u), z.number().int().positive()).default({}),
+        cacheTtlMsByRoute: z
+          .record(z.string().regex(/^[^/]+\/.+$/u), z.number().int().positive())
+          .default({}),
       })
       .strict()
       .prefault({}),
@@ -313,10 +343,14 @@ export const configSchema = z
     profile: profile.optional(),
   })
   .strict();
+
 export type StudioConfig = z.infer<typeof configSchema>;
 
 export function requireProfile(config: StudioConfig): NonNullable<StudioConfig["profile"]> {
-  if (!config.profile) throw new Error("Configure the global Studio profile; see indie config --example");
+  if (!config.profile) {
+    throw new Error("Configure the global Studio profile; see indie config --example");
+  }
+
   return config.profile;
 }
 
@@ -325,17 +359,28 @@ export function configuredWorker(
   profile: StudioConfig["profile"],
   assignment?: TaskAssignment,
 ): ModelSelection | undefined {
-  if (!profile || !assignment) return profile?.worker;
+  if (!profile || !assignment) {
+    return profile?.worker;
+  }
+
   const model =
-    assignment.capability === ModelCapability.Standard ? profile.worker : profile.workerModels[assignment.capability];
+    assignment.capability === ModelCapability.Standard
+      ? profile.worker
+      : profile.workerModels[assignment.capability];
   return model && { ...model, reasoning: assignment.reasoning };
 }
 
-export function workerForTask(roles: z.infer<typeof profile>, assignment?: TaskAssignment): ModelSelection {
+export function workerForTask(
+  roles: z.infer<typeof profile>,
+  assignment?: TaskAssignment,
+): ModelSelection {
   const worker = configuredWorker(roles, assignment);
   if (!worker) {
-    throw new Error(`Configure the ${assignment?.capability ?? ModelCapability.Standard} worker model first`);
+    throw new Error(
+      `Configure the ${assignment?.capability ?? ModelCapability.Standard} worker model first`,
+    );
   }
+
   return worker;
 }
 
@@ -345,7 +390,10 @@ export function personalMemoryEligible(): boolean {
 
 export function configPath(): string {
   const explicit = process.env["STUDIO_CONFIG"];
-  if (explicit !== undefined) return explicit;
+  if (explicit !== undefined) {
+    return explicit;
+  }
+
   const { toml, json } = defaultConfigPaths();
   return existsSync(toml) || !existsSync(json) ? toml : json;
 }
@@ -362,14 +410,22 @@ export async function loadConfig(path = configPath()): Promise<StudioConfig> {
     ) {
       return configSchema.parse({});
     }
+
     if (
       error instanceof z.ZodError &&
       error.issues.some((issue) => {
-        if (issue.code !== "unrecognized_keys") return false;
+        if (issue.code !== "unrecognized_keys") {
+          return false;
+        }
+
         const { path } = issue;
+
         return (
           (path.length === 0 && issue.keys.includes("profiles")) ||
-          (path[0] === "runtime" && path[1] === "projects" && path.length === 3 && issue.keys.includes("profile"))
+          (path[0] === "runtime" &&
+            path[1] === "projects" &&
+            path.length === 3 &&
+            issue.keys.includes("profile"))
         );
       })
     ) {
@@ -378,6 +434,7 @@ export async function loadConfig(path = configPath()): Promise<StudioConfig> {
         { cause: error },
       );
     }
+
     throw new Error(
       `Cannot load Studio configuration ${path}: ${error instanceof Error ? error.message : String(error)}`,
     );

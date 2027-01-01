@@ -5,11 +5,13 @@ export enum RefreshKind {
   Tracking = "tracking",
   Reviews = "reviews",
 }
+
 export enum ScheduleState {
   Queued = "queued",
   Running = "running",
   Deferred = "deferred",
 }
+
 export const ScheduleSchema = Type.Object({
   key: Type.String(),
   kind: Type.Enum(RefreshKind),
@@ -24,7 +26,9 @@ export const ScheduleSchema = Type.Object({
   lastError: Type.Optional(Type.String()),
   deferredReason: Type.Optional(Type.String()),
 });
+
 export type ScheduledRefresh = Static<typeof ScheduleSchema>;
+
 const MessageSchema = Type.Object({
   id: Type.String(),
   url: Type.String(),
@@ -55,7 +59,10 @@ export const DispatchSchema = Type.Object({
 export function decode<T extends TSchema>(schema: T, data: string): Static<T>;
 export function decode(schema: TSchema, data: string): unknown {
   const value: unknown = JSON.parse(data);
-  if (!Check(schema, value)) throw new Error("Invalid stored GitHub schedule data");
+  if (!Check(schema, value)) {
+    throw new Error("Invalid stored GitHub schedule data");
+  }
+
   return value;
 }
 
@@ -63,6 +70,7 @@ export interface SchedulerPolicy {
   tickMs: number;
   requestSpacingMs: number;
 }
+
 export const defaultSchedulerPolicy: SchedulerPolicy = {
   tickMs: 5000,
   requestSpacingMs: 2000,

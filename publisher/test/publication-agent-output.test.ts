@@ -17,7 +17,9 @@ test("publisher launch failure keeps agent stdout empty and preserves the failed
       const result = Bun.spawnSync(["git", "-C", directory, ...args], {
         env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
       });
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      if (result.exitCode !== 0) {
+        throw new Error(result.stderr.toString());
+      }
     };
     git("init", "-q", "-b", "feature/example");
     git(
@@ -71,7 +73,10 @@ test("publisher launch failure keeps agent stdout empty and preserves the failed
     const store = new PublicationStore(directory);
     try {
       const receipt = store.list(Number.MAX_SAFE_INTEGER).items[0];
-      if (receipt === undefined) throw new Error("Missing failed receipt");
+      if (receipt === undefined) {
+        throw new Error("Missing failed receipt");
+      }
+
       expect(receipt.state).toBe("failed");
       const failure: unknown = JSON.parse(String(writeError.mock.calls[0]?.[0]));
       expect(failure).toHaveProperty("error.code", "publication_failed");

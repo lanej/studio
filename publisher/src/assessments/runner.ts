@@ -10,7 +10,11 @@ import {
   type AssessmentResult,
 } from "./contracts.js";
 
-export type Assess = (input: AssessmentInput, model: string, signal: AbortSignal) => Promise<AssessmentResult>;
+export type Assess = (
+  input: AssessmentInput,
+  model: string,
+  signal: AbortSignal,
+) => Promise<AssessmentResult>;
 
 export function assessmentRunner(
   workerPath = workerModule("assessment", new URL("./worker.js", import.meta.url).href),
@@ -18,7 +22,10 @@ export function assessmentRunner(
 ): Assess {
   return async (input, model, signal) => {
     signal.throwIfAborted();
-    if (Buffer.byteLength(JSON.stringify(input)) > inputLimit) throw new Error("Oversized assessment input");
+    if (Buffer.byteLength(JSON.stringify(input)) > inputLimit) {
+      throw new Error("Oversized assessment input");
+    }
+
     const child = fork(workerPath, [], {
       cwd: tmpdir(),
       stdio: ["ignore", "ignore", "ignore", "ipc"],
@@ -36,8 +43,11 @@ export function assessmentRunner(
       await new Promise<void>((resolve, reject) => {
         child.once("error", reject);
         child.once("exit", (code) => {
-          if (failure || code !== 0 || !output || signal.aborted) reject(new Error("Assessment unavailable"));
-          else resolve();
+          if (failure || code !== 0 || !output || signal.aborted) {
+            reject(new Error("Assessment unavailable"));
+          } else {
+            resolve();
+          }
         });
         child.on("message", (value: unknown) => {
           if (
@@ -53,6 +63,7 @@ export function assessmentRunner(
             stop();
             return;
           }
+
           try {
             output = result(JSON.parse(value.output));
           } catch {
@@ -60,15 +71,22 @@ export function assessmentRunner(
           }
         });
         child.send({ input, model }, (error) => {
-          if (error !== null) stop();
+          if (error !== null) {
+            stop();
+          }
         });
       });
-      if (!output) throw new Error("Assessment unavailable");
+      if (!output) {
+        throw new Error("Assessment unavailable");
+      }
+
       return output;
     } finally {
       clearTimeout(timer);
       signal.removeEventListener("abort", stop);
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+      }
     }
   };
 }

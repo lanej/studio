@@ -6,7 +6,14 @@ import type { StudioConfig } from "../config.ts";
 import type { Verification } from "../execution/verification-contract.ts";
 import { orderedTasks, draftSchema, TaskDelivery, type LeadDraft } from "../planning/plan.ts";
 import { taskStoreFetch } from "./producer-store.ts";
-import { BeadChanged, beadSchema, ClaimRefused, owner, sameBrief, type NativeBead } from "./service-contracts.ts";
+import {
+  BeadChanged,
+  beadSchema,
+  ClaimRefused,
+  owner,
+  sameBrief,
+  type NativeBead,
+} from "./service-contracts.ts";
 
 let ownsTaskStore = false;
 
@@ -21,7 +28,9 @@ export class TaskBeads extends BeadsHttp {
     super(
       settings.url,
       settings.projectId,
-      ownsTaskStore && settings.tokenFile !== undefined ? readFileSync(settings.tokenFile, "utf8").trim() : undefined,
+      ownsTaskStore && settings.tokenFile !== undefined
+        ? readFileSync(settings.tokenFile, "utf8").trim()
+        : undefined,
       ownsTaskStore ? undefined : taskStoreFetch(settings),
     );
     this.reviewOnly = settings.reviewOnly === true;
@@ -32,13 +41,19 @@ export class TaskBeads extends BeadsHttp {
     const row = beadSchema.parse(
       await this.result(this.client.GET("/v0/beads/issues/{id}", { params: { path: { id } } })),
     );
-    if (row.id !== id) throw new Error("Beads returned a different task identity");
+    if (row.id !== id) {
+      throw new Error("Beads returned a different task identity");
+    }
+
     return row;
   }
 
   /** Check newly approved child intent before allocating or claiming a launch. */
   async requireDeliveryLaunch(bead: NativeBead, lead: boolean): Promise<void> {
-    if (!Object.hasOwn(bead.metadata, "pi.plan_task")) return;
+    if (!Object.hasOwn(bead.metadata, "pi.plan_task")) {
+      return;
+    }
+
     const parsed = z
       .object({
         "pi.plan": z.string().min(1),
@@ -51,10 +66,12 @@ export class TaskBeads extends BeadsHttp {
       !parsed.success ||
       parsed.data["pi.plan_key"] !== parsed.data["pi.plan_task"].key ||
       parsed.data["pi.plan_parent"] === bead.id
-    )
+    ) {
       throw new Error(
         "The approved child delivery record is malformed or mismatched; inspect its parent plan before starting",
       );
+    }
+
     const metadata = parsed.data;
     const parent = await this.get(metadata["pi.plan_parent"]);
     const edges = await this.result(
@@ -66,19 +83,27 @@ export class TaskBeads extends BeadsHttp {
       parent.metadata["pi.plan"] !== metadata["pi.plan"] ||
       edges.missing.length > 0 ||
       !edges.items.some(
-        (edge) => edge.issue_id === bead.id && edge.depends_on_id === parent.id && edge.type === "parent-child",
+        (edge) =>
+          edge.issue_id === bead.id &&
+          edge.depends_on_id === parent.id &&
+          edge.type === "parent-child",
       )
-    )
+    ) {
       throw new Error(
         "The approved child delivery does not match its parent plan; inspect the retained plan before starting",
       );
+    }
+
     const delivery = metadata["pi.plan_task"].delivery ?? TaskDelivery.Local;
-    if (delivery === TaskDelivery.Local && lead)
+    if (delivery === TaskDelivery.Local && lead) {
       throw new Error("This task was approved for local delivery; start it with --worker (no PR)");
-    if (delivery === TaskDelivery.PullRequest && !lead)
+    }
+
+    if (delivery === TaskDelivery.PullRequest && !lead) {
       throw new Error(
         "This task was approved for PR delivery; omit --worker to use the lead verification and publication path",
       );
+    }
   }
 
   async list() {
@@ -96,13 +121,20 @@ export class TaskBeads extends BeadsHttp {
           params: { query: { issue_id: ids } },
         }),
       );
-      if (batch.missing.length > 0) throw new Error("The Beads graph changed while reading tasks. Refresh the tree");
+      if (batch.missing.length > 0) {
+        throw new Error("The Beads graph changed while reading tasks. Refresh the tree");
+      }
+
       for (const edge of batch.items) {
         const edges = relationships.get(edge.issue_id);
-        if (!edges) relationships.set(edge.issue_id, [edge]);
-        else edges.push(edge);
+        if (!edges) {
+          relationships.set(edge.issue_id, [edge]);
+        } else {
+          edges.push(edge);
+        }
       }
     }
+
     return {
       ...page,
       items: page.items.map((task) => ({
@@ -112,7 +144,11 @@ export class TaskBeads extends BeadsHttp {
     };
   }
 
-  private async write(before: NativeBead, attempt: string, patch: components["schemas"]["IssuePatchBody"]) {
+  private async write(
+    before: NativeBead,
+    attempt: string,
+    patch: components["schemas"]["IssuePatchBody"],
+  ) {
     return this.result(
       this.client.PATCH("/v0/beads/issues/{id}", {
         params: { path: { id: before.id } },
@@ -130,7 +166,10 @@ export class TaskBeads extends BeadsHttp {
   }
 
   private async requireReady(before: NativeBead): Promise<void> {
-    if (before.status !== "open" || before.assignee !== "") throw new Error("The bead must be open and unclaimed");
+    if (before.status !== "open" || before.assignee !== "") {
+      throw new Error("The bead must be open and unclaimed");
+    }
+
     const list = (limit: number) =>
       this.result(
         this.client.GET("/v0/beads/ready", {
@@ -146,6 +185,7 @@ export class TaskBeads extends BeadsHttp {
       );
       ready = await list(Math.max(1, count.total));
     }
+
     if (!ready.items.some((item) => item.id === before.id)) {
       throw new Error(
         ready.has_more
@@ -170,6 +210,7 @@ export class TaskBeads extends BeadsHttp {
       if (cause instanceof BeadsError && [400, 401, 403, 404, 409, 422].includes(cause.status)) {
         throw new ClaimRefused(cause.message, { cause });
       }
+
       throw cause;
     });
     const confirmed = await this.get(before.id);
@@ -179,12 +220,19 @@ export class TaskBeads extends BeadsHttp {
       confirmed.metadata["pi.attempt"] !== attempt ||
       !sameBrief(before, confirmed)
     ) {
-      throw new Error("The bead changed during admission. Inspect the recorded claim before dispatch");
+      throw new Error(
+        "The bead changed during admission. Inspect the recorded claim before dispatch",
+      );
     }
+
     return result.revision;
   }
 
-  async requireCurrent(accepted: NativeBead, revision: string, attempt: string): Promise<NativeBead> {
+  async requireCurrent(
+    accepted: NativeBead,
+    revision: string,
+    attempt: string,
+  ): Promise<NativeBead> {
     const current = await this.get(accepted.id);
     if (
       !sameBrief(accepted, current) ||
@@ -197,6 +245,7 @@ export class TaskBeads extends BeadsHttp {
         "The accepted brief, revision or owner changed. Review the result against the current bead",
       );
     }
+
     return current;
   }
 
@@ -207,11 +256,19 @@ export class TaskBeads extends BeadsHttp {
     digest: string,
     draft: LeadDraft,
   ): Promise<{ revision: string; children: Record<string, string> }> {
-    if (this.reviewOnly) throw new Error("This Beads service requires operator-managed changes");
+    if (this.reviewOnly) {
+      throw new Error("This Beads service requires operator-managed changes");
+    }
+
     const current = await this.requireCurrent(accepted, revision, attempt);
-    if (draft.tasks.length === 0) return { revision: current.revision, children: {} };
-    if (current.metadata["pi.plan"] !== undefined)
+    if (draft.tasks.length === 0) {
+      return { revision: current.revision, children: {} };
+    }
+
+    if (current.metadata["pi.plan"] !== undefined) {
       throw new Error("A task breakdown is already recorded. Inspect the Beads tree");
+    }
+
     const items: components["schemas"]["ApplyItem"][] = [
       {
         kind: "update",
@@ -255,7 +312,7 @@ export class TaskBeads extends BeadsHttp {
           },
         },
       );
-      for (const blocker of task.blockedBy)
+      for (const blocker of task.blockedBy) {
         items.push({
           kind: "dep_add",
           dep_add: {
@@ -264,6 +321,7 @@ export class TaskBeads extends BeadsHttp {
             type: "blocks",
           },
         });
+      }
     }
     const result = await this.result(
       this.client.POST("/v0/beads/issues:batchApply", {
@@ -280,10 +338,15 @@ export class TaskBeads extends BeadsHttp {
       patch?.kind !== "update" ||
       patch.issue_id !== current.id ||
       draft.tasks.some((task) => !Object.hasOwn(result.keys, task.key))
-    )
+    ) {
       throw new Error("Beads did not return a complete plan receipt");
+    }
+
     const confirmed = await this.requireCurrent(accepted, patch.revision, attempt);
-    if (confirmed.metadata["pi.plan"] !== digest) throw new Error("Beads did not confirm the approved plan");
+    if (confirmed.metadata["pi.plan"] !== digest) {
+      throw new Error("Beads did not confirm the approved plan");
+    }
+
     return { revision: confirmed.revision, children: result.keys };
   }
 
@@ -304,16 +367,24 @@ export class TaskBeads extends BeadsHttp {
         },
       });
     } catch (cause) {
-      if (cause instanceof BeadsError && cause.status === 409) throw new BeadChanged(cause.message, { cause });
-      if (!(await this.closedWith(accepted.id, attempt, evidence))) throw cause;
+      if (cause instanceof BeadsError && cause.status === 409) {
+        throw new BeadChanged(cause.message, { cause });
+      }
+
+      if (!(await this.closedWith(accepted.id, attempt, evidence))) {
+        throw cause;
+      }
+
       return;
     }
-    if (!(await this.closedWith(accepted.id, attempt, evidence)))
+    if (!(await this.closedWith(accepted.id, attempt, evidence))) {
       throw new Error("Beads has not confirmed closure with this attempt's evidence");
+    }
   }
 
   async closedWith(id: string, attempt: string, evidence: Verification): Promise<boolean> {
     const current = await this.get(id);
+
     return (
       current.status === "closed" &&
       current.metadata["pi.result_attempt"] === attempt &&

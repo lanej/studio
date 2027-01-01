@@ -62,7 +62,9 @@ const properties = z
             coverage: z
               .object({
                 assessments: z.array(
-                  z.object({ propertyId: z.string(), status: z.string(), reason: z.string() }).loose(),
+                  z
+                    .object({ propertyId: z.string(), status: z.string(), reason: z.string() })
+                    .loose(),
                 ),
               })
               .loose(),
@@ -86,15 +88,29 @@ function saved(state: string, query: string, value: string) {
   return properties.parse(JSON.parse(row.record));
 }
 
-function assertMark(terminal: PiTerminal, label: string, mark: string, tone: string, rail = false): void {
+function assertMark(
+  terminal: PiTerminal,
+  label: string,
+  mark: string,
+  tone: string,
+  rail = false,
+): void {
   const start = rail ? terminal.railStart() : 0;
   assert(start !== undefined, terminal.text());
   for (let row = 0; row < terminal.screen.rows; row++) {
     const labelAt = terminal.screen.findText(row, label, start)[0]?.[0];
-    if (labelAt === undefined) continue;
+    if (labelAt === undefined) {
+      continue;
+    }
+
     const x = terminal.screen.findText(row, mark, start, labelAt + 1).at(-1)?.[0];
-    if (x === undefined) continue;
-    if (terminal.screen.cell(row, x).fg.toLowerCase() === terminalColor(tone)) return;
+    if (x === undefined) {
+      continue;
+    }
+
+    if (terminal.screen.cell(row, x).fg.toLowerCase() === terminalColor(tone)) {
+      return;
+    }
   }
   assert.fail(`Missing ${tone} ${mark} before ${label}\n${terminal.text()}`);
 }
@@ -114,7 +130,10 @@ async function checkGraph(terminal: PiTerminal): Promise<void> {
     let cursor = 0;
     for (const part of path) {
       const next = text.indexOf(part, cursor);
-      if (next < 0) return false;
+      if (next < 0) {
+        return false;
+      }
+
       cursor = next + part.length;
     }
     return true;
@@ -139,6 +158,7 @@ async function checkProperties(terminal: PiTerminal): Promise<void> {
     terminal.assertStyledText("Satisfied 9", { fg: "status.success" });
     terminal.assertStyledText("Question and resume are", { fg: "text.muted" });
   }
+
   assert(terminal.railText().includes("Not planned"), terminal.railText());
   terminal.assertStyledText("Specification", { bg: "surface.raised" });
   terminal.assertStyledText("Verification", { bg: "surface.raised" });
@@ -148,10 +168,13 @@ async function checkLeadWrap(terminal: PiTerminal, sentence: string): Promise<vo
   await terminal.wait(
     () => {
       const x = terminal.railStart();
+
       return (
         x !== undefined &&
         flat(
-          terminal.screen.display.map((_, row) => terminal.screen.rowText(row, 0, x).replace(/[ │┃]+$/u, "")).join(" "),
+          terminal.screen.display
+            .map((_, row) => terminal.screen.rowText(row, 0, x).replace(/[ │┃]+$/u, ""))
+            .join(" "),
         ).includes(sentence)
       );
     },
@@ -159,7 +182,10 @@ async function checkLeadWrap(terminal: PiTerminal, sentence: string): Promise<vo
   );
   const x = terminal.railStart();
   assert(
-    x !== undefined && !terminal.screen.display.some((_, row) => terminal.screen.rowText(row, 0, x).includes(sentence)),
+    x !== undefined &&
+      !terminal.screen.display.some((_, row) =>
+        terminal.screen.rowText(row, 0, x).includes(sentence),
+      ),
     terminal.text(),
   );
 }
@@ -167,13 +193,21 @@ async function checkLeadWrap(terminal: PiTerminal, sentence: string): Promise<vo
 async function resumeDiscovery(terminal: PiTerminal, title: string, offset: number): Promise<void> {
   await terminal.send("/discoveries\r");
   await terminal.contains("Select a saved discovery");
-  for (let step = 0; step < offset; step++) await terminal.send("\x1b[B");
+  for (let step = 0; step < offset; step++) {
+    await terminal.send("\x1b[B");
+  }
   await terminal.wait(
-    () => terminal.screen.display.some((line) => line.trimStart().startsWith("→ #") && line.includes(title)),
+    () =>
+      terminal.screen.display.some(
+        (line) => line.trimStart().startsWith("→ #") && line.includes(title),
+      ),
     `Picker did not highlight ${title}`,
   );
   await terminal.send("\r");
-  await terminal.wait(() => !terminal.text().includes("Select a saved discovery"), "Picker did not close");
+  await terminal.wait(
+    () => !terminal.text().includes("Select a saved discovery"),
+    "Picker did not close",
+  );
   await terminal.send("/morris\r");
 }
 
@@ -188,6 +222,7 @@ type TerminalFactory = (
     args?: string[];
   },
 ) => PiTerminal;
+
 type Records = Awaited<ReturnType<typeof seedSocrates>>;
 
 async function checkStatus(
@@ -200,7 +235,10 @@ async function checkStatus(
   const terminal = create(records.session);
   const captureRail = async (name: string, file: string) => {
     await terminal.capture(name);
-    if (output === undefined) return;
+    if (output === undefined) {
+      return;
+    }
+
     const start = terminal.railStart();
     assert(start !== undefined, terminal.text());
     const divider = terminal.screen.findText(0, "│", 0, start).at(-1)?.[0];
@@ -209,13 +247,19 @@ async function checkStatus(
   };
   try {
     await terminal.wait(
-      () => terminal.screen.display.some((line) => line.includes("✦ ~/project") && line.includes("tiny")),
+      () =>
+        terminal.screen.display.some(
+          (line) => line.includes("✦ ~/project") && line.includes("tiny"),
+        ),
       "Studio's native session did not finish initialization",
     );
     await terminal.contains(initialPrompt);
     await checkProperties(terminal);
     await terminal.send("/morris-status min\r");
-    await terminal.wait(() => terminal.railStart() === undefined, "The status command did not collapse the sidebar");
+    await terminal.wait(
+      () => terminal.railStart() === undefined,
+      "The status command did not collapse the sidebar",
+    );
     await terminal.send("/morris\r");
     await checkProperties(terminal);
     await checkLeadWrap(terminal, resumeSentence);
@@ -229,7 +273,9 @@ async function checkStatus(
     await terminal.send("\x1b[D");
     await terminal.send(toggleStatus);
     await terminal.wait(
-      () => terminal.railStart() === undefined && terminal.screen.display.some((line) => line.includes(draft)),
+      () =>
+        terminal.railStart() === undefined &&
+        terminal.screen.display.some((line) => line.includes(draft)),
       "Collapsing the sidebar did not restore the full editor width",
     );
     await terminal.send(toggleStatus);
@@ -240,11 +286,16 @@ async function checkStatus(
     await terminal.wait(
       () =>
         provider.requests.some((request) =>
-          request.messages.some((message) => message.role === "user" && messageText(message).includes(submitted)),
+          request.messages.some(
+            (message) => message.role === "user" && messageText(message).includes(submitted),
+          ),
         ),
       "The submitted prompt lost its contents or cursor position",
     );
-    await terminal.wait(() => provider.reassessment.reached, "Studio did not deliver the operator's guidance");
+    await terminal.wait(
+      () => provider.reassessment.reached,
+      "Studio did not deliver the operator's guidance",
+    );
     await terminal.wait(
       () => terminal.railText().includes("Reviewing new input"),
       "The sidebar did not show that the operator's input is under review",
@@ -272,8 +323,13 @@ async function checkStatus(
     );
     await terminal.contains("What evidence still needs a decision?");
     const compactDock = () =>
-      terminal.screen.display.findIndex((line) => line.includes("Specification") && line.includes("2 open"));
-    await terminal.wait(() => compactDock() >= 0, "The compact dock did not show the specification counts");
+      terminal.screen.display.findIndex(
+        (line) => line.includes("Specification") && line.includes("2 open"),
+      );
+    await terminal.wait(
+      () => compactDock() >= 0,
+      "The compact dock did not show the specification counts",
+    );
     const row = compactDock() + 1;
     await terminal.send(`\x1b[<0;3;${String(row)}M\x1b[<0;3;${String(row)}m`);
     await terminal.send("!");
@@ -287,13 +343,18 @@ async function checkStatus(
     await terminal.contains("share a draft");
     await terminal.contains("What evidence still needs a decision?");
     assert(
-      flat(terminal.text().split("Specification").at(-1)?.split("Implementation")[0] ?? "").includes("share a draft"),
+      flat(
+        terminal.text().split("Specification").at(-1)?.split("Implementation")[0] ?? "",
+      ).includes("share a draft"),
       terminal.text(),
     );
     assertMark(terminal, "Scope", "○", "status.error");
     await terminal.capture("status-narrow-properties");
     await terminal.send(toggleStatus);
-    await terminal.wait(() => compactDock() >= 0, "The configured status shortcut did not collapse the dock");
+    await terminal.wait(
+      () => compactDock() >= 0,
+      "The configured status shortcut did not collapse the dock",
+    );
     await terminal.send("\x15");
     await terminal.send("/morris\r");
     await terminal.contains("share a draft");
@@ -313,7 +374,10 @@ async function checkStatus(
     await terminal.contains("▸ Satisfied 9");
     await terminal.contains("Wave 2");
     await terminal.wait(
-      () => terminal.screen.display.some((line) => line.includes("Specification") && line.includes("Implementation")),
+      () =>
+        terminal.screen.display.some(
+          (line) => line.includes("Specification") && line.includes("Implementation"),
+        ),
       "Wide inspector did not show parallel columns",
     );
     assert(!terminal.text().includes("Problem First"), terminal.text());
@@ -321,8 +385,9 @@ async function checkStatus(
       ["2 open", "status.error"],
       ["2 partial", "status.warning"],
       ["9 satisfied", "status.success"],
-    ] as const)
+    ] as const) {
       terminal.assertStyledText(label, { fg: tone });
+    }
     await terminal.selectRow("Satisfied 9");
     await terminal.send("\r");
     await terminal.contains("Problem First");
@@ -376,13 +441,17 @@ async function checkStatus(
     await terminal.send("\x1b");
     await terminal.contains("Waiting for your answer");
     await terminal.capture("status-dock-question");
-    const savedQuestion = () => saved(state, "SELECT record FROM discoveries WHERE id=?", records.question);
+    const savedQuestion = () =>
+      saved(state, "SELECT record FROM discoveries WHERE id=?", records.question);
     const pending = savedQuestion();
     assert.equal(pending.specification.exchange?.answer, undefined);
     await terminal.send("/morris\r");
     await terminal.contains("Focused native check");
     await terminal.send("\r");
-    await terminal.wait(() => provider.answer.reached, "Native lead did not resume the recorded answer");
+    await terminal.wait(
+      () => provider.answer.reached,
+      "Native lead did not resume the recorded answer",
+    );
     await terminal.contains("Updating the draft");
     await terminal.capture("status-dock-working");
     provider.answer.release();
@@ -413,7 +482,9 @@ async function checkStatus(
         provider.requests
           .slice(beforeResume)
           .some((request) =>
-            request.messages.some((message) => messageText(message).includes("Resume Morris discovery")),
+            request.messages.some((message) =>
+              messageText(message).includes("Resume Morris discovery"),
+            ),
           ),
       "Legacy open properties did not resume discovery",
     );
@@ -442,12 +513,16 @@ async function checkStatus(
       ["Keep the lead available", "◐", "accent", "In progress"],
       ["Record property evidence", "●", "status.success", "Closed"],
     ] as const;
-    for (const [label, mark, tone] of states) assertMark(terminal, label, mark, tone, true);
+    for (const [label, mark, tone] of states) {
+      assertMark(terminal, label, mark, tone, true);
+    }
     await terminal.send("What would unblock verification?");
     await terminal.capture("status-sidebar-linked");
     await terminal.send(toggleStatus);
     await terminal.wait(
-      () => terminal.railStart() === undefined && terminal.screen.display.some((line) => line.includes(linkedSentence)),
+      () =>
+        terminal.railStart() === undefined &&
+        terminal.screen.display.some((line) => line.includes(linkedSentence)),
       "Hiding the sidebar did not restore the transcript to its full width",
     );
     await terminal.contains("What would unblock verification?");
@@ -458,7 +533,9 @@ async function checkStatus(
     for (const [label, mark, tone, status] of states) {
       assertMark(terminal, label, mark, tone);
       assert(
-        terminal.inspectorLines().some((line) => line.includes(label) && line.trimEnd().endsWith(status)),
+        terminal
+          .inspectorLines()
+          .some((line) => line.includes(label) && line.trimEnd().endsWith(status)),
         terminal.text(),
       );
     }
@@ -476,6 +553,7 @@ async function checkStatus(
           terminal.inspectorLines().some((line) => {
             const divider = line.lastIndexOf(" │ ");
             const graph = divider < 0 ? line : line.slice(0, divider);
+
             return (
               graph.trimStart().startsWith("› ") &&
               (graph.trimEnd().endsWith(`  ${title}`) || graph.includes(`  ${title} · `))
@@ -492,7 +570,9 @@ async function checkStatus(
     await terminal.inspectorContains("The selected bead matches the reviewed work.");
     await terminal.inspectorContains("§ Requirements");
     await terminal.inspectorContains("R1 · Show property assessments");
-    await terminal.inspectorContains("Acceptance · Inspect evidence while preserving question state");
+    await terminal.inspectorContains(
+      "Acceptance · Inspect evidence while preserving question state",
+    );
     await terminal.capture("morris-breakdown-with-details");
     const verify = provider.linked["bd-verify"];
     assert(verify !== undefined);
@@ -506,7 +586,10 @@ async function checkStatus(
     await terminal.inspectorContains("The selected bead matches the reviewed work.");
     assert.deepEqual(
       new Set(provider.reads),
-      new Set(["/v0/beads/context", ...Object.keys(provider.linked).map((key) => `/v0/beads/issues/${key}`)]),
+      new Set([
+        "/v0/beads/context",
+        ...Object.keys(provider.linked).map((key) => `/v0/beads/issues/${key}`),
+      ]),
     );
     assert.deepEqual(provider.errors, []);
   } finally {
@@ -529,7 +612,10 @@ async function checkRegular(
     await checkGraph(terminal);
     const transcript = () => {
       const end = terminal.railStart();
-      return terminal.screen.display.map((_, row) => terminal.screen.rowText(row, 0, end)).join("\n");
+
+      return terminal.screen.display
+        .map((_, row) => terminal.screen.rowText(row, 0, end))
+        .join("\n");
     };
     await terminal.wait(
       () =>
@@ -548,7 +634,9 @@ async function checkRegular(
     await checkLeadWrap(terminal, draft);
     await terminal.send(toggleStatus);
     await terminal.wait(
-      () => terminal.railStart() === undefined && terminal.screen.display.some((line) => line.includes(draft)),
+      () =>
+        terminal.railStart() === undefined &&
+        terminal.screen.display.some((line) => line.includes(draft)),
       "Regular mode did not restore the full editor width",
     );
     await terminal.send(toggleStatus);
@@ -574,7 +662,10 @@ async function checkRegular(
     await terminal.resize(wideColumns, wideRows);
     await terminal.waitForRail();
     await terminal.send("/morris-status min\r");
-    await terminal.wait(() => terminal.railStart() === undefined, "The old plan's sidebar did not close");
+    await terminal.wait(
+      () => terminal.railStart() === undefined,
+      "The old plan's sidebar did not close",
+    );
     await terminal.send("/morris --markdown Fresh discovery\r");
     await terminal.waitForRail();
     await terminal.contains("Not planned");
@@ -590,8 +681,11 @@ async function checkRegular(
     await terminal.contains(ownershipQuestion);
     await terminal.contains(ownershipAnswer);
     const fresh = () =>
-      saved(state, "SELECT record FROM discoveries WHERE json_extract(record, '$.title') = ?", "Fresh discovery")
-        .specification;
+      saved(
+        state,
+        "SELECT record FROM discoveries WHERE json_extract(record, '$.title') = ?",
+        "Fresh discovery",
+      ).specification;
     const pending = fresh();
     assert.equal(pending.exchange?.prompt.question, ownershipQuestion);
     assert.equal(pending.exchange.answer, undefined);
@@ -603,11 +697,19 @@ async function checkRegular(
     assert.deepEqual(revised.draft.blockingQuestions, []);
     assert.equal(revised.draft.decisions[0]?.evidence, ownershipAnswer);
     assert.equal(revised.draft.requirements[0]?.acceptance, ownershipCriterion);
-    const before = new Map(pending.draft.coverage.assessments.map((item) => [item.propertyId, item]));
-    const after = new Map(revised.draft.coverage.assessments.map((item) => [item.propertyId, item]));
+    const before = new Map(
+      pending.draft.coverage.assessments.map((item) => [item.propertyId, item]),
+    );
+    const after = new Map(
+      revised.draft.coverage.assessments.map((item) => [item.propertyId, item]),
+    );
     assert.deepEqual(new Set(after.keys()), new Set(before.keys()));
     assert.deepEqual(
-      new Set([...after.keys()].filter((key) => JSON.stringify(before.get(key)) !== JSON.stringify(after.get(key)))),
+      new Set(
+        [...after.keys()].filter(
+          (key) => JSON.stringify(before.get(key)) !== JSON.stringify(after.get(key)),
+        ),
+      ),
       new Set(["scope", "verification"]),
     );
     assert.equal(after.get("scope")?.status, "satisfied");
@@ -635,7 +737,12 @@ async function checkPublication(
   const model = { provider: "openai-codex", model: "local-review", reasoning: "off" };
   await writeJson(join(agent, "models.json"), {
     providers: {
-      fixture: { baseUrl: `${sourceUrl}/v1`, api: "openai-completions", apiKey: "fixture", models: [{ id: "tiny" }] },
+      fixture: {
+        baseUrl: `${sourceUrl}/v1`,
+        api: "openai-completions",
+        apiKey: "fixture",
+        models: [{ id: "tiny" }],
+      },
       "openai-codex": {
         baseUrl: `${sourceUrl}/v1`,
         api: "openai-completions",
@@ -645,7 +752,9 @@ async function checkPublication(
     },
   });
   await writeJson(config, {
-    profile: Object.fromEntries(["lead", "worker", "reviewer", "explorer"].map((role) => [role, model])),
+    profile: Object.fromEntries(
+      ["lead", "worker", "reviewer", "explorer"].map((role) => [role, model]),
+    ),
     runtime: {
       enabled: true,
       projects: [
@@ -676,8 +785,12 @@ async function checkPublication(
   const title = "Approve Event export and guide";
   const frame = () => {
     const geometry = terminal.findAttachedFrame(title);
-    if (geometry === undefined) return [];
+    if (geometry === undefined) {
+      return [];
+    }
+
     const [top, bottom, left, right] = geometry;
+
     return Array.from({ length: bottom - top - 1 }, (_, row) =>
       terminal.screen.rowText(top + 1 + row, left + 2, right - 1),
     );
@@ -696,15 +809,27 @@ async function checkPublication(
   const leadTranscript = "The specification and the five beads are ready for handoff review.";
   const assertModal = () => {
     const { rows, columns } = terminal.screen;
-    assert.deepEqual(terminal.findAttachedFrame(title), [0, rows - 2, 0, columns - 1], terminal.text());
-    assert(terminal.screen.rowText(rows - 1).includes("Alt+M hide to conversation"), terminal.text());
+    assert.deepEqual(
+      terminal.findAttachedFrame(title),
+      [0, rows - 2, 0, columns - 1],
+      terminal.text(),
+    );
+    assert(
+      terminal.screen.rowText(rows - 1).includes("Alt+M hide to conversation"),
+      terminal.text(),
+    );
     assert(!terminal.text().includes(leadTranscript));
     terminal.assertStyledText(title, { fg: sage.colors.borderAccent, bold: true, lines: [0] });
     const bounds = terminal.screen.findText(0, title)[0];
     assert(bounds !== undefined);
     const [start, end] = bounds;
-    for (let column = 0; column < columns; column++)
-      assert.equal(terminal.screen.cell(0, column).reverse, column >= start && column < end, terminal.text());
+    for (let column = 0; column < columns; column++) {
+      assert.equal(
+        terminal.screen.cell(0, column).reverse,
+        column >= start && column < end,
+        terminal.text(),
+      );
+    }
   };
   const assertAction = (label: string, fg: string) => {
     const footer = terminal.screen.rows - 1;
@@ -715,9 +840,9 @@ async function checkPublication(
         terminal.screen
           .findText(row, label)
           .some(([start, end]) =>
-            Array.from({ length: end - start + 2 }, (_, i) => terminal.screen.cell(row, start - 1 + i)).every(
-              (cell) => cell.reverse,
-            ),
+            Array.from({ length: end - start + 2 }, (_, i) =>
+              terminal.screen.cell(row, start - 1 + i),
+            ).every((cell) => cell.reverse),
           ),
       ),
       terminal.text(),
@@ -750,13 +875,16 @@ async function checkPublication(
       "After Define the event schema",
       "R1 Export events using a documented JSON schema",
       "No prerequisites",
-    ])
+    ]) {
       assert(wide.includes(field), wide);
+    }
     const deliveryFrame = terminal.findAttachedFrame(title);
     assert(deliveryFrame !== undefined, terminal.text());
     const [top, bottom, left, right] = deliveryFrame;
     const rows = Array.from({ length: bottom - top - 1 }, (_, row) => top + 1 + row);
-    const column = rows.flatMap((row) => terminal.screen.findText(row, "Delivery", left + 2, right - 1))[0]?.[0];
+    const column = rows.flatMap((row) =>
+      terminal.screen.findText(row, "Delivery", left + 2, right - 1),
+    )[0]?.[0];
     assert(column !== undefined);
     const delivery = rows
       .filter((row) => terminal.screen.cell(row, column - 2).data === "│")
@@ -771,13 +899,19 @@ async function checkPublication(
     terminal.assertStyledText("● 13 satisfied", { fg: sage.colors.success });
     terminal.assertStyledText("R1", { fg: sage.colors.accent });
     await terminal.send("\r");
-    await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not advance");
+    await terminal.wait(
+      () => frame().some((line) => line.includes("▸ Specification")),
+      "Handoff did not advance",
+    );
     const specification = frame();
     await terminal.send("\x1b[109;3:1u\x1b[109;3:3u");
     await terminal.contains(leadTranscript);
     assert.equal(frame().length, 0);
     await terminal.send("\x1b[109;3:1u\x1b[109;3:2u");
-    await terminal.wait(() => frame().some((line) => line.includes("▸ Specification")), "Handoff did not resume");
+    await terminal.wait(
+      () => frame().some((line) => line.includes("▸ Specification")),
+      "Handoff did not resume",
+    );
     assert.deepEqual(frame(), specification);
     await cancel();
     await terminal.contains("Alt+M reopen");
@@ -786,7 +920,10 @@ async function checkPublication(
     await terminal.send("\x1b");
     await terminal.contains("Enter details");
     await terminal.send("\x1b");
-    await terminal.wait(() => !terminal.text().includes("Alt+M hide to conversation"), "Breakdown did not close");
+    await terminal.wait(
+      () => !terminal.text().includes("Alt+M hide to conversation"),
+      "Breakdown did not close",
+    );
     await terminal.waitForRail();
     await terminal.contains(leadTranscript);
     await terminal.resize(60, 24);
@@ -797,7 +934,10 @@ async function checkPublication(
       ["Implementation", "Enter for more"].every((text) => frame().join(" ").includes(text)),
       frame().join("\n"),
     );
-    assert(!frame().some((line) => line.includes("Implementation") && line.includes("Delivery")), frame().join("\n"));
+    assert(
+      !frame().some((line) => line.includes("Implementation") && line.includes("Delivery")),
+      frame().join("\n"),
+    );
     await terminal.capture("socrates-handoff");
     const pages: string[] = [];
     const rulesIn = new Set<string>();
@@ -807,13 +947,26 @@ async function checkPublication(
       const current = visible.join("\n");
       const content = flat(current);
       pages.push(content);
-      if (visible.some((row) => row === "─".repeat(terminal.screen.columns - 4)))
-        for (const tab of ["Specification", "Bead details"]) if (content.includes(`▸ ${tab}`)) rulesIn.add(tab);
-      if (["▸ Specification", "Scope", "Requirements"].every((text) => content.includes(text)))
+      if (visible.some((row) => row === "─".repeat(terminal.screen.columns - 4))) {
+        for (const tab of ["Specification", "Bead details"]) {
+          if (content.includes(`▸ ${tab}`)) {
+            rulesIn.add(tab);
+          }
+        }
+      }
+
+      if (["▸ Specification", "Scope", "Requirements"].every((text) => content.includes(text))) {
         await terminal.capture("socrates-reviewed-specification");
-      if (["standard", "off reasoning", "Owns"].every((text) => content.includes(text)))
+      }
+
+      if (["standard", "off reasoning", "Owns"].every((text) => content.includes(text))) {
         await terminal.capture("socrates-worker-assignment");
-      if (content.includes(finalAction)) break;
+      }
+
+      if (content.includes(finalAction)) {
+        break;
+      }
+
       await terminal.send("\r");
       await terminal.wait(
         () => frame().length > 0 && frame().join("\n") !== current,
@@ -843,9 +996,13 @@ async function checkPublication(
       "• R1 Export events using a documented JSON schema",
       "standard off reasoning",
       "openai-codex/local-review",
-    ])
+    ]) {
       assert(evidence.includes(field), evidence);
-    assert(!/The guide reproduces the example output\.|Controller check|Worker standard/u.test(evidence), evidence);
+    }
+    assert(
+      !/The guide reproduces the example output\.|Controller check|Worker standard/u.test(evidence),
+      evidence,
+    );
     await cancel();
     await terminal.contains("Implementation");
     assert.deepEqual(provider.reads, before);
@@ -876,7 +1033,10 @@ const server = Bun.serve({
 });
 try {
   assert(server.port !== undefined);
-  const { agent, project, env, state } = await fixtureHome(home, { port: server.port, packageRoot });
+  const { agent, project, env, state } = await fixtureHome(home, {
+    port: server.port,
+    packageRoot,
+  });
   env["STUDIO_CONFIG"] = join(home, "config.toml");
   const sourceUrl = `http://127.0.0.1:${String(server.port)}`;
   const source = { url: sourceUrl, projectId: beadsProject, reviewOnly: true };

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { AssistantMessageComponent, getMarkdownTheme, initTheme } from "@earendil-works/pi-coding-agent";
+import {
+  AssistantMessageComponent,
+  getMarkdownTheme,
+  initTheme,
+} from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import {
   loadThemeFromPath,
@@ -39,18 +43,26 @@ await test("expanded thinking preserves Markdown and reflows independently of th
     { type: "text", text: "The answer follows." },
   ]);
   const transformed: { markdown: string; width: number; streaming: boolean }[] = [];
-  const component = new AssistantMessageComponent(undefined, false, getMarkdownTheme(), undefined, 1, [
-    (markdown, { messageType, availableWidth, isStreaming }) => {
-      if (messageType === "assistant-thinking") {
-        transformed.push({
-          markdown,
-          width: availableWidth,
-          streaming: isStreaming,
-        });
-      }
-      return markdown;
-    },
-  ]);
+  const component = new AssistantMessageComponent(
+    undefined,
+    false,
+    getMarkdownTheme(),
+    undefined,
+    1,
+    [
+      (markdown, { messageType, availableWidth, isStreaming }) => {
+        if (messageType === "assistant-thinking") {
+          transformed.push({
+            markdown,
+            width: availableWidth,
+            streaming: isStreaming,
+          });
+        }
+
+        return markdown;
+      },
+    ],
+  );
   component.updateContent(input, true);
   for (const width of [160, 34]) {
     const lines = component.render(width);
@@ -72,6 +84,7 @@ await test("expanded thinking preserves Markdown and reflows independently of th
     if (width === 160) {
       assert.ok(body.some((line) => visibleWidth(line.trimEnd()) > 100));
     }
+
     assert.ok(lines.every((line) => !line.includes("\u001b[3m")));
     assert.ok(plain.some((line) => line.trim() === "The answer follows."));
   }
@@ -177,7 +190,9 @@ await test("thinking metadata follows the response from streaming to completion 
   assert.ok(plain(80).some((line) => line.trim() === "▾ \u{F09D1} high"));
   assert.doesNotMatch(plain(80).join("\n"), /tokens/u);
   component.updateContent(input, false);
-  assert.ok(component.render(80).join("\n").includes(sage.fg("thinkingHigh", "high · 1,280 tokens")));
+  assert.ok(
+    component.render(80).join("\n").includes(sage.fg("thinkingHigh", "high · 1,280 tokens")),
+  );
   for (const width of [80, 24]) {
     const lines = plain(width);
     const text = lines.join("\n");
@@ -189,7 +204,12 @@ await test("thinking metadata follows the response from streaming to completion 
   delete input.providerThinkingLevel;
   const folded = new AssistantMessageComponent(input, true, getMarkdownTheme());
   const foldedLines = folded.render(80).map(stripTerminalSequences);
-  assert.equal(foldedLines.filter((line) => line.trim() === "▸ \u{F09D1} medium · 1,280 tokens").length, 1);
+  assert.equal(
+    foldedLines.filter((line) => line.trim() === "▸ \u{F09D1} medium · 1,280 tokens").length,
+    1,
+  );
   assert.doesNotMatch(foldedLines.join("\n"), /note\./u);
-  assert.ok(folded.render(80).join("\n").includes(sage.fg("thinkingMedium", "medium · 1,280 tokens")));
+  assert.ok(
+    folded.render(80).join("\n").includes(sage.fg("thinkingMedium", "medium · 1,280 tokens")),
+  );
 });

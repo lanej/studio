@@ -10,7 +10,13 @@ import {
 } from "../config.ts";
 import { TaskStatus, knownTaskStatus } from "../tasks/contracts.ts";
 import { HandoffPhase, LocalTaskStatus, type Discovery } from "../discovery/model.ts";
-import { LeadMode, deliveryOutcome, orderedTasks, planDigest, type LeadDraft } from "../planning/plan.ts";
+import {
+  LeadMode,
+  deliveryOutcome,
+  orderedTasks,
+  planDigest,
+  type LeadDraft,
+} from "../planning/plan.ts";
 import { taskWaves } from "../planning/graph.ts";
 import { TaskBeads } from "../tasks/service.ts";
 import { sameBrief, type NativeBead } from "../tasks/service-contracts.ts";
@@ -149,14 +155,19 @@ export function assessmentRevision(source: ImplementationSource): string | null 
     plan.briefRevisionAdvance?.from !== spec.acceptedRevision ||
     plan.briefRevisionAdvance.to !== source.revision ||
     plan.digest !== planDigest(plan.draft)
-  )
+  ) {
     return source.revision;
+  }
+
   return spec.acceptedRevision;
 }
 
 function approvedLink(source: ImplementationSource): Link | undefined {
   const plan = source.leadPlan;
-  if (plan?.draft == null) return undefined;
+  if (plan?.draft == null) {
+    return undefined;
+  }
+
   const digest = planDigest(plan.draft);
   let link: Link;
   if (source.approved !== undefined || source.handoff) {
@@ -171,8 +182,10 @@ function approvedLink(source: ImplementationSource): Link | undefined {
       (source.specification &&
         (source.specification.status !== SpecStatus.Frozen ||
           source.specification.acceptedRevision !== source.revision))
-    )
+    ) {
       return undefined;
+    }
+
     link = {
       authority: handoff.target.source,
       ids: source.graph,
@@ -184,9 +197,12 @@ function approvedLink(source: ImplementationSource): Link | undefined {
       plan.mode !== LeadMode.Implementing ||
       plan.digest !== digest ||
       !source.source ||
-      (plan.specificationVersion !== undefined && plan.specificationVersion !== source.specification?.version)
-    )
+      (plan.specificationVersion !== undefined &&
+        plan.specificationVersion !== source.specification?.version)
+    ) {
       return undefined;
+    }
+
     link = {
       authority: source.source,
       ids: plan.draft.tasks.length === 0 && source.bead ? { root: source.bead.id } : plan.children,
@@ -194,8 +210,10 @@ function approvedLink(source: ImplementationSource): Link | undefined {
       discovery: false,
     };
   }
+
   const keys = plan.draft.tasks.length === 0 ? ["root"] : plan.draft.tasks.map((task) => task.key);
   const ids = keys.map((key) => link.ids[key]);
+
   return keys.some((key) => !Object.hasOwn(link.ids, key)) ||
     ids.some((id) => id === undefined || id.length === 0) ||
     new Set(ids).size !== ids.length
@@ -207,7 +225,10 @@ function approvedLink(source: ImplementationSource): Link | undefined {
 export function implementationRead(source: ImplementationSource): ImplementationRead | undefined {
   const link = approvedLink(source);
   const draft = source.leadPlan?.draft;
-  if (!link || draft == null) return undefined;
+  if (!link || draft == null) {
+    return undefined;
+  }
+
   const keys = draft.tasks.length === 0 ? ["root"] : orderedTasks(draft).map((task) => task.key);
   const keyByBead = new Map(
     keys.flatMap((key) => {
@@ -216,19 +237,31 @@ export function implementationRead(source: ImplementationSource): Implementation
     }),
   );
   const ids = [...keyByBead.keys()];
+
   return {
-    key: JSON.stringify([source.revision, link.digest, link.authority.url, link.authority.projectId, ids]),
+    key: JSON.stringify([
+      source.revision,
+      link.digest,
+      link.authority.url,
+      link.authority.projectId,
+      ids,
+    ]),
     authority: link.authority,
     ids,
     matches(bead) {
       const key = keyByBead.get(bead.id);
-      if (key === undefined) return false;
+      if (key === undefined) {
+        return false;
+      }
+
       if (!link.discovery) {
         return key === "root"
           ? source.bead !== undefined && sameBrief(source.bead, bead)
           : bead.metadata["pi.plan"] === link.digest && bead.metadata["pi.plan_key"] === key;
       }
+
       const task = bead.metadata["studio.task"];
+
       return (
         bead.metadata["studio.graph"] === source.revision &&
         bead.metadata["studio.approval"] === link.digest &&
@@ -243,38 +276,64 @@ export function implementationRead(source: ImplementationSource): Implementation
 
 export function implementationObservationKey(source: ImplementationSource): string | undefined {
   if (source.openSpec?.change !== undefined && source.openSpec.change !== "") {
-    return JSON.stringify(["openspec", source.revision, source.openSpec.project, source.openSpec.change]);
+    return JSON.stringify([
+      "openspec",
+      source.revision,
+      source.openSpec.project,
+      source.openSpec.change,
+    ]);
   }
+
   return implementationRead(source)?.key;
 }
 
 /** No claims, graph mutations, or runtime changes are made while observing. */
-export async function readImplementation(source: ImplementationSource): Promise<ImplementationObservation | undefined> {
+export async function readImplementation(
+  source: ImplementationSource,
+): Promise<ImplementationObservation | undefined> {
   if (source.openSpec?.change !== undefined && source.openSpec.change !== "") {
     const key = implementationObservationKey(source);
-    if (key === undefined) return undefined;
+    if (key === undefined) {
+      return undefined;
+    }
+
     try {
       return { key, state: "native", native: await readOpenSpec(source.openSpec) };
     } catch (error) {
-      return { key, state: "unavailable", message: error instanceof Error ? error.message : String(error) };
+      return {
+        key,
+        state: "unavailable",
+        message: error instanceof Error ? error.message : String(error),
+      };
     }
   }
+
   const request = implementationRead(source);
-  if (!request) return undefined;
+  if (!request) {
+    return undefined;
+  }
+
   try {
     const service = new TaskBeads(request.authority);
     const results = await Promise.allSettled(request.ids.map((id) => service.get(id)));
-    const tasks = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
-    if (tasks.length === 0)
+    const tasks = results.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    if (tasks.length === 0) {
       return {
         key: request.key,
         state: "unavailable",
         message: "Current status could not be read for any linked bead.",
       };
+    }
+
     // The lead observes its assigned children. Its own root can also be in progress.
     const children = request.ids.filter((id) => id !== source.bead?.id);
     const confirmed = tasks.filter(
-      (bead) => bead.id !== source.bead?.id && request.matches(bead) && knownTaskStatus(bead.status) !== undefined,
+      (bead) =>
+        bead.id !== source.bead?.id &&
+        request.matches(bead) &&
+        knownTaskStatus(bead.status) !== undefined,
     );
     const observed = {
       key: request.key,
@@ -286,16 +345,22 @@ export async function readImplementation(source: ImplementationSource): Promise<
           : "Current status could not be confirmed for every linked bead.",
     };
     const active = confirmed.filter(
-      (bead) => knownTaskStatus(bead.status) === TaskStatus.InProgress && bead.assignee.startsWith("pi:"),
+      (bead) =>
+        knownTaskStatus(bead.status) === TaskStatus.InProgress && bead.assignee.startsWith("pi:"),
     );
-    if (active.length === 0) return observed;
+    if (active.length === 0) {
+      return observed;
+    }
+
     const project = request.authority.projectId;
     const owners = active.map((bead) => bead.assignee.slice("pi:".length));
     const evidence = readTaskEvidence(project, undefined, owners);
+
     return {
       ...observed,
       workers: workerAssignments(project, active, evidence),
-      workerEvidenceError: evidence.evidenceError ?? evidence.interactiveEvidenceError ?? observed.workerEvidenceError,
+      workerEvidenceError:
+        evidence.evidenceError ?? evidence.interactiveEvidenceError ?? observed.workerEvidenceError,
     };
   } catch (error) {
     return {
@@ -349,6 +414,7 @@ function nativePresentation(
   if (current?.state !== "native") {
     const change = source.openSpec?.change;
     const hasChange = change !== undefined && change !== "";
+
     return {
       native: true,
       phase: !hasChange
@@ -367,10 +433,12 @@ function nativePresentation(
       counts,
     };
   }
+
   const { apply, tokens } = current.native;
   const rows = apply.tasks.map((task): ImplementationRow => {
     const state = task.done ? ImplementationState.Closed : ImplementationState.Open;
     counts[state]++;
+
     return {
       id: task.id,
       label: task.description,
@@ -391,6 +459,7 @@ function nativePresentation(
       toggleToken: tokens[task.id],
     };
   });
+
   return {
     native: true,
     phase: ImplementationPhase.Local,
@@ -407,7 +476,10 @@ export function implementationPresentation(
   source: ImplementationSource,
   observation?: ImplementationObservation,
 ): ImplementationPresentation {
-  if (source.openSpec) return nativePresentation(source, observation);
+  if (source.openSpec) {
+    return nativePresentation(source, observation);
+  }
+
   const plan = source.leadPlan;
   const draft = plan?.draft;
   const link = approvedLink(source);
@@ -438,12 +510,20 @@ export function implementationPresentation(
     phase = ImplementationPhase.Local;
     label = "Local plan";
     detail = "Local checklist";
-  } else if (source.approved === undefined && !source.handoff && plan?.mode !== LeadMode.Implementing) {
+  } else if (
+    source.approved === undefined &&
+    !source.handoff &&
+    plan?.mode !== LeadMode.Implementing
+  ) {
     phase = ImplementationPhase.Proposed;
     if (!source.bead && source.specification?.status !== SpecStatus.Frozen) {
       label = "Draft";
       detail = "Draft work breakdown";
-    } else if (!source.bead && source.specification && propertyGaps(source.specification, source.revision).length > 0) {
+    } else if (
+      !source.bead &&
+      source.specification &&
+      propertyGaps(source.specification, source.revision).length > 0
+    ) {
       label = "Review properties";
       detail = "Reassess this breakdown before approval.";
     } else {
@@ -467,19 +547,26 @@ export function implementationPresentation(
     label = "Approved";
     detail = "Beads task status";
   }
+
   const version =
     plan?.mode === LeadMode.Implementing || plan?.mode === LeadMode.Applying
       ? plan.specificationVersion
       : source.specification?.version;
-  const observed = new Map(current?.state === "current" ? current.tasks.map((task) => [task.id, task]) : []);
+  const observed = new Map(
+    current?.state === "current" ? current.tasks.map((task) => [task.id, task]) : [],
+  );
   const duplicateIds = new Set<string>();
   if (current?.state === "current") {
     const seen = new Set<string>();
     for (const task of current.tasks) {
-      if (seen.has(task.id)) duplicateIds.add(task.id);
+      if (seen.has(task.id)) {
+        duplicateIds.add(task.id);
+      }
+
       seen.add(task.id);
     }
   }
+
   const tasks: LeadDraft["tasks"] =
     draft == null
       ? []
@@ -500,7 +587,10 @@ export function implementationPresentation(
   const rows = tasks.map((task): ImplementationRow => {
     const beadId = link?.ids[task.key];
     const bead = beadId === undefined ? undefined : observed.get(beadId);
-    let state = phase === ImplementationPhase.Proposed ? ImplementationState.Proposed : ImplementationState.Unknown;
+    let state =
+      phase === ImplementationPhase.Proposed
+        ? ImplementationState.Proposed
+        : ImplementationState.Unknown;
     let issue: string | undefined;
     if (phase === ImplementationPhase.Local) {
       const status =
@@ -509,14 +599,20 @@ export function implementationPresentation(
           : undefined;
       state = localStates[status ?? LocalTaskStatus.Pending];
     } else if (phase === ImplementationPhase.Tracking && bead) {
-      if (request?.matches(bead) !== true || duplicateIds.has(bead.id))
+      if (request?.matches(bead) !== true || duplicateIds.has(bead.id)) {
         issue = "The observed bead no longer identifies this approved task.";
-      else {
+      } else {
         const known = knownTaskStatus(bead.status);
-        if (known === undefined) issue = `Unrecognized Beads status: ${bead.status}`;
-        else state = taskStates[known];
+        if (known === undefined) {
+          issue = `Unrecognized Beads status: ${bead.status}`;
+        } else {
+          state = taskStates[known];
+        }
       }
-    } else if (phase === ImplementationPhase.Tracking) issue = "No current observation for this bead.";
+    } else if (phase === ImplementationPhase.Tracking) {
+      issue = "No current observation for this bead.";
+    }
+
     const unassigned =
       task.delivery === undefined &&
       (phase === ImplementationPhase.Proposed || phase === ImplementationPhase.Local) &&
@@ -525,7 +621,8 @@ export function implementationPresentation(
       ? "To be decided"
       : `${deliveryOutcome(task.delivery)}${task.delivery === undefined ? " (default)" : ""}`;
     // Only a draft follows the active profile. An approved plan belongs to its recorded handoff.
-    const draftWorker = phase === ImplementationPhase.Local || phase === ImplementationPhase.Proposed;
+    const draftWorker =
+      phase === ImplementationPhase.Local || phase === ImplementationPhase.Proposed;
     const recorded = link?.discovery === true ? source.handoff?.workers?.[task.key] : undefined;
     const worker = draftWorker ? configuredWorker(source.workerProfile, task.assignment) : recorded;
     const reasoning = worker?.reasoning ?? task.assignment?.reasoning;
@@ -537,11 +634,15 @@ export function implementationPresentation(
       ...(reasoning === undefined ? [] : [{ label: "Reasoning", value: reasoning } as const]),
       ...field("Model", !worker ? undefined : `${worker.provider}/${worker.model}`),
       ...field(
-        source.specification?.status === SpecStatus.Frozen ? "Requirements" : "Proposed requirements",
+        source.specification?.status === SpecStatus.Frozen
+          ? "Requirements"
+          : "Proposed requirements",
         linkedRequirements(task.requirements, source.specification)
           .flatMap(({ id, outcome, acceptance }) => [
             `${id} · ${outcome.replace(/\s+/gu, " ").trim()}`,
-            ...(acceptance === undefined ? [] : [`Acceptance · ${acceptance.replace(/\s+/gu, " ").trim()}`]),
+            ...(acceptance === undefined
+              ? []
+              : [`Acceptance · ${acceptance.replace(/\s+/gu, " ").trim()}`]),
           ])
           .join("\n"),
       ),
@@ -557,6 +658,7 @@ export function implementationPresentation(
       ),
       ...field("Bead", beadId),
     ];
+
     return {
       id: task.key,
       label: task.title,
@@ -571,7 +673,11 @@ export function implementationPresentation(
       description: task.description,
       fields,
       issue,
-      details: [task.description, fields.map(({ label, value }) => `${label} · ${value}`).join("\n"), issue]
+      details: [
+        task.description,
+        fields.map(({ label, value }) => `${label} · ${value}`).join("\n"),
+        issue,
+      ]
         .filter((part) => part !== undefined)
         .join("\n\n"),
     };
@@ -585,7 +691,10 @@ export function implementationPresentation(
     [ImplementationState.Deferred]: 0,
     [ImplementationState.Closed]: 0,
   };
-  for (const row of rows) counts[row.state]++;
+  for (const row of rows) {
+    counts[row.state]++;
+  }
+
   return {
     phase,
     label,

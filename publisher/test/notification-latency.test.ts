@@ -54,8 +54,14 @@ class Queue implements QueueConnection {
     this.entered();
     this.started.release();
     try {
-      if (this.blocked) await this.unblock.promise;
-      if (this.closed) throw new Error("Controlled queue closed");
+      if (this.blocked) {
+        await this.unblock.promise;
+      }
+
+      if (this.closed) {
+        throw new Error("Controlled queue closed");
+      }
+
       return { busy: false };
     } finally {
       this.exited();
@@ -130,10 +136,14 @@ async function fixture(count: number, options: { now?: () => number; intervalMs?
     },
     connect: (agent) => {
       const queue = queues[agents.findIndex((value) => value.id === agent.id)];
-      if (queue === undefined) throw new Error("Unexpected recipient");
+      if (queue === undefined) {
+        throw new Error("Unexpected recipient");
+      }
+
       return queue;
     },
   });
+
   return {
     store,
     service,
@@ -150,7 +160,10 @@ async function fixture(count: number, options: { now?: () => number; intervalMs?
     },
     notice(index: number) {
       const actor = agents[index];
-      if (actor === undefined) throw new Error("Missing recipient");
+      if (actor === undefined) {
+        throw new Error("Missing recipient");
+      }
+
       const value = store.submissions.request({
         requestId: `notice-${String(++notices)}`,
         repository: "owner/repo",
@@ -174,12 +187,17 @@ async function fixture(count: number, options: { now?: () => number; intervalMs?
       });
       store.submissions.notify(value, actor.id);
       const notice = store.submissions.notices().at(-1);
-      if (notice === undefined) throw new Error("Missing notice");
+      if (notice === undefined) {
+        throw new Error("Missing notice");
+      }
+
       return { id: notice.id, agentId: actor.id };
     },
     async close() {
       scheduler.stop();
-      for (const queue of queues) queue.unblock.release();
+      for (const queue of queues) {
+        queue.unblock.release();
+      }
       await service.close();
       await scheduler.close();
       await tracking.close();
@@ -193,7 +211,10 @@ test("a new recipient progresses while another recipient's queue is stalled", as
   const f = await fixture(2);
   try {
     const [slow, fast] = f.queues;
-    if (slow === undefined || fast === undefined) throw new Error("Missing queues");
+    if (slow === undefined || fast === undefined) {
+      throw new Error("Missing queues");
+    }
+
     slow.blocked = true;
     f.notice(0);
     f.start();
@@ -241,7 +262,9 @@ test("unchanged recipients skip history reads until inputs change", async () => 
   await f.service.flush();
   const reads = spyOn(f.store.tracking.inbox, "list");
   try {
-    for (let i = 0; i < 20; i++) await f.service.flush();
+    for (let i = 0; i < 20; i++) {
+      await f.service.flush();
+    }
     expect(reads).not.toHaveBeenCalled();
     f.notice(0);
     await f.service.flush();
@@ -255,7 +278,10 @@ test("unchanged recipients skip history reads until inputs change", async () => 
 test("legacy messages arriving during queue I/O wait for an independent recovery receipt", async () => {
   const f = await fixture(1);
   const queue = f.queues[0];
-  if (queue === undefined) throw new Error("Missing queue");
+  if (queue === undefined) {
+    throw new Error("Missing queue");
+  }
+
   const db = new DatabaseSync(`${f.store.directory}/jobs.sqlite`);
   try {
     const first = f.notice(0);
@@ -267,18 +293,29 @@ test("legacy messages arriving during queue I/O wait for an independent recovery
     queue.unblock.release();
     await within(flush);
     const active = f.store.digests.active(first.agentId);
-    if (active === undefined) throw new Error("Missing first digest");
-    expect(f.store.digests.revisions(active.id).flatMap((value) => value.messageIds)).not.toContain(late.id);
+    if (active === undefined) {
+      throw new Error("Missing first digest");
+    }
+
+    expect(f.store.digests.revisions(active.id).flatMap((value) => value.messageIds)).not.toContain(
+      late.id,
+    );
     f.service.acknowledge(active.id, active.revision, first.agentId);
     expect(f.store.tracking.inbox.get(late.id)?.acknowledgedAt).toBeUndefined();
     await within(f.service.flush());
     const replacement = f.store.tracking.inbox
       .list(first.agentId, 0, false, true)
       .messages.find((value) => value.id !== late.id);
-    if (replacement === undefined) throw new Error("Missing independent recovery message");
+    if (replacement === undefined) {
+      throw new Error("Missing independent recovery message");
+    }
+
     expect(replacement.notice).toBeDefined();
     const next = f.store.digests.active(first.agentId);
-    if (next === undefined) throw new Error("Missing recovery digest");
+    if (next === undefined) {
+      throw new Error("Missing recovery digest");
+    }
+
     const members = f.store.digests.revisions(next.id).flatMap((value) => value.messageIds);
     expect(members).toContain(replacement.id);
     expect(members).not.toContain(late.id);
@@ -301,7 +338,9 @@ test("prepared inbox lookups avoid recompilation while observing fresh receipts"
     }
     f.store.tracking.acknowledgeMessage(notice.id, notice.agentId);
     expect(f.store.tracking.inbox.get(notice.id)?.acknowledgedAt).toBe(1000);
-    const lookupCompilations = prepare.mock.calls.filter(([sql]) => sql.endsWith("WHERE delivery_id=?"));
+    const lookupCompilations = prepare.mock.calls.filter(([sql]) =>
+      sql.endsWith("WHERE delivery_id=?"),
+    );
     expect(lookupCompilations).toHaveLength(1);
   } finally {
     prepare.mockRestore();
@@ -321,7 +360,9 @@ test("idle discovery reads one revision across a retained cohort and still obser
     await f.service.flush();
     expect(f.revisionReads - before).toBeLessThanOrEqual(2);
     expect(history).not.toHaveBeenCalled();
-    external.prepare("INSERT INTO settings(key,value) VALUES('fixture-external-input','changed')").run();
+    external
+      .prepare("INSERT INTO settings(key,value) VALUES('fixture-external-input','changed')")
+      .run();
     await f.service.flush();
     expect(history).toHaveBeenCalled();
     f.notice(0);
@@ -352,7 +393,10 @@ test("idle digest recipients sleep until an intake event wakes discovery", async
     f.notice(0);
     f.service.wake();
     const queue = f.queues[0];
-    if (queue === undefined) throw new Error("Missing queue");
+    if (queue === undefined) {
+      throw new Error("Missing queue");
+    }
+
     await within(queue.enqueued.promise);
     expect(queue.slots).toHaveLength(1);
   } finally {
@@ -372,13 +416,19 @@ test("queue inspection deadlines reconcile only the due recipient", async () => 
     agents.mockClear();
     active.mockClear();
     const queue = f.queues[0];
-    if (queue === undefined) throw new Error("Missing queue");
+    if (queue === undefined) {
+      throw new Error("Missing queue");
+    }
+
     const before = queue.preparations;
     await new Promise((resolve) => setTimeout(resolve, 35));
     expect(agents).not.toHaveBeenCalled();
     expect(queue.preparations).toBeGreaterThan(before);
     const actor = f.store.tracking.agents().find((agent) => agent.sessionId === "latency-1");
-    if (actor === undefined) throw new Error("Missing idle recipient");
+    if (actor === undefined) {
+      throw new Error("Missing idle recipient");
+    }
+
     expect(active.mock.calls.some(([agentId]) => agentId === actor.id)).toBe(false);
   } finally {
     agents.mockRestore();
@@ -392,13 +442,21 @@ test("digest queries reuse prepared statements while returning current rows", as
   const prepare = spyOn(DatabaseSync.prototype, "prepare");
   try {
     const actor = f.store.tracking.agents()[0];
-    if (actor === undefined) throw new Error("Missing recipient");
+    if (actor === undefined) {
+      throw new Error("Missing recipient");
+    }
+
     expect(f.store.digests.active(actor.id)).toBeUndefined();
     f.notice(0);
     await f.service.flush();
     const digest = f.store.digests.active(actor.id);
-    if (digest === undefined) throw new Error("Missing digest");
-    for (let index = 0; index < 20; index++) expect(f.store.digests.active(actor.id)?.id).toBe(digest.id);
+    if (digest === undefined) {
+      throw new Error("Missing digest");
+    }
+
+    for (let index = 0; index < 20; index++) {
+      expect(f.store.digests.active(actor.id)?.id).toBe(digest.id);
+    }
     expect(
       prepare.mock.calls.filter(([sql]) =>
         sql.startsWith("SELECT data FROM agent_digests WHERE agent_id=? AND state NOT IN"),
@@ -433,7 +491,10 @@ test("a failed scheduled reconciliation backs off instead of retaining an expire
 test("an intake during final queue admission coalesces a follow-up without waiting for housekeeping", async () => {
   const f = await fixture(1, { now: () => 1000, intervalMs: 60000 });
   const queue = f.queues[0];
-  if (queue === undefined) throw new Error("Missing queue");
+  if (queue === undefined) {
+    throw new Error("Missing queue");
+  }
+
   const entered = gate();
   const release = gate();
   const followedUp = gate();
@@ -450,7 +511,10 @@ test("an intake during final queue admission coalesces a follow-up without waiti
       if (number === 1) {
         entered.release();
         await release.promise;
-      } else followedUp.release();
+      } else {
+        followedUp.release();
+      }
+
       return item;
     } finally {
       active--;
@@ -466,7 +530,9 @@ test("an intake during final queue admission coalesces a follow-up without waiti
     const second = f.notice(0);
     f.service.wake();
     const discover = async () => {
-      while (discovery.mock.calls.length === before) await setImmediate();
+      while (discovery.mock.calls.length === before) {
+        await setImmediate();
+      }
       // The one recipient's discovery yields once before it can queue work.
       await setImmediate();
       await setImmediate();
@@ -478,9 +544,15 @@ test("an intake during final queue admission coalesces a follow-up without waiti
     await within(followedUp.promise);
     expect(maximum).toBe(1);
     const digest = f.store.digests.active(first.agentId);
-    if (digest === undefined) throw new Error("Missing follow-up digest");
+    if (digest === undefined) {
+      throw new Error("Missing follow-up digest");
+    }
+
     expect(digest.revision).toBe(2);
-    expect(f.store.digests.version(digest.id, digest.revision).messageIds).toEqual([first.id, second.id]);
+    expect(f.store.digests.version(digest.id, digest.revision).messageIds).toEqual([
+      first.id,
+      second.id,
+    ]);
     expect(queue.slots).toHaveLength(1);
   } finally {
     release.release();

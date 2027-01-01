@@ -28,12 +28,15 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
     coordinator = await createApplicationFixture(directory, {
       trackingOptions: {
         read: () =>
-          offline ? Promise.reject(new Error("GitHub temporarily unavailable")) : Promise.resolve(observation),
+          offline
+            ? Promise.reject(new Error("GitHub temporarily unavailable"))
+            : Promise.resolve(observation),
         connect: () => {
           throw new Error("Unexpected delivery");
         },
       },
     });
+
   async function run(args: string[], agent: boolean, threadId = "controlled-thread") {
     const child = Bun.spawn([process.execPath, "src/cli.ts", ...args, "--state", directory], {
       env: {
@@ -57,20 +60,33 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
     ]);
     return { output, error, code };
   }
+
   try {
     await coordinator.start();
-    const tracked = await run(["track", "--url", "https://github.com/o/r/pull/1", "--thread-id", "owner"], true);
+    const tracked = await run(
+      ["track", "--url", "https://github.com/o/r/pull/1", "--thread-id", "owner"],
+      true,
+    );
     expect(tracked.code).toBe(0);
     expect(tracked.error).toBe("");
     expect(tracked.output.trim().split("\n")).toHaveLength(1);
     const value: unknown = JSON.parse(tracked.output);
-    if (!Check(Result, value)) throw new Error("Missing agent response");
+    if (!Check(Result, value)) {
+      throw new Error("Missing agent response");
+    }
+
     expect(value.pr.url).toBe("https://github.com/o/r/pull/1");
-    const missingOwner = await run(["pr", "ready", value.pr.id, "--head", observation.headSha, "--agent"], false);
+    const missingOwner = await run(
+      ["pr", "ready", value.pr.id, "--head", observation.headSha, "--agent"],
+      false,
+    );
     expect(missingOwner.code).toBe(1);
     expect(missingOwner.output).toBe("");
     const diagnostic: unknown = JSON.parse(missingOwner.error);
-    expect(diagnostic).toHaveProperty("error.message", expect.stringContaining("No agent session ID found."));
+    expect(diagnostic).toHaveProperty(
+      "error.message",
+      expect.stringContaining("No agent session ID found."),
+    );
     const client = schedulerClient(directory);
     await client.refreshTrackedPullRequest({ id: value.pr.id });
     const compact = await run(["pr", "show", value.pr.id], true);
@@ -117,7 +133,10 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
     const commaSeparated = await run([...policyCommand, "--checks", names.join(",")], true);
     expect(commaSeparated.code).toBe(1);
     expect(commaSeparated.error).toContain("Use one --check per name when names contain commas");
-    const mixed = await run([...policyCommand, "--checks", "Linux checks", "--check", "macOS checks"], true);
+    const mixed = await run(
+      [...policyCommand, "--checks", "Linux checks", "--check", "macOS checks"],
+      true,
+    );
     expect(mixed.code).toBe(1);
     expect(mixed.error).toContain("Choose --check or --checks");
     const exact = await run(
@@ -131,7 +150,10 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
     const legacy = await run([...policyCommand, "--checks", "Linux checks,macOS checks"], true);
     expect(legacy.error).toBe("");
     expect(legacy.code).toBe(0);
-    expect(coordinator.store.merging.entry(value.pr.id).checks).toEqual(["Linux checks", "macOS checks"]);
+    expect(coordinator.store.merging.entry(value.pr.id).checks).toEqual([
+      "Linux checks",
+      "macOS checks",
+    ]);
     const failed = await run(["pr", "show", "missing", "--json"], false);
     expect(failed.code).toBe(1);
     expect(failed.output).toBe("");
@@ -155,13 +177,21 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
     expect(erroredResult).toHaveProperty("pr.refreshErrorAtMs");
     await client.setPaused({ paused: true });
     const job = coordinator.store.submit({ kind: "resolve_conflict" }, "events-fixture");
-    for (let index = 0; index < 30; index++)
-      coordinator.store.event(job.id, "fixture_event", `Event ${String(index)} ` + "details ".repeat(100));
+    for (let index = 0; index < 30; index++) {
+      coordinator.store.event(
+        job.id,
+        "fixture_event",
+        `Event ${String(index)} ` + "details ".repeat(100),
+      );
+    }
     const events = await run(["job", "events", job.id, "--after", "0"], true);
     expect(events.code).toBe(0);
     expect(events.output.trim().split("\n")).toHaveLength(1);
     const page: unknown = JSON.parse(events.output);
-    if (!Array.isArray(page)) throw new Error("Invalid event page");
+    if (!Array.isArray(page)) {
+      throw new Error("Invalid event page");
+    }
+
     expect(page.length).toBeGreaterThanOrEqual(30);
     expect(Buffer.byteLength(events.output)).toBeGreaterThan(3000);
     const paused = await run(["pause"], true);
@@ -189,7 +219,10 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
         blockers: [],
       },
     );
-    const template = await run(["history", "policy", "o/r", "--policy-version", "1", "--tier", "routine"], true);
+    const template = await run(
+      ["history", "policy", "o/r", "--policy-version", "1", "--tier", "routine"],
+      true,
+    );
     expect(template.code).toBe(0);
     expect(template.output.trim().split("\n")).toHaveLength(1);
     const policy: unknown = JSON.parse(template.output);
@@ -212,7 +245,10 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
       defaultTrackingConfig(),
     );
     const delivery = coordinator.store.tracking.deliveries()[0];
-    if (delivery === undefined) throw new Error("Missing read fixture");
+    if (delivery === undefined) {
+      throw new Error("Missing read fixture");
+    }
+
     coordinator.store.tracking.inbox.record(delivery.id, "Conflict notice");
     const read = await run(["read", delivery.id, "--agent-id", delivery.recipientAgentId], true);
     expect(read.code, read.error).toBe(0);
@@ -220,12 +256,18 @@ test("real CLI auto-detects agent JSON, retains explicit JSON/full inspection an
     const readResult: unknown = JSON.parse(read.output);
     expect(readResult).toHaveProperty("evidenceWarning");
     expect(readResult).toHaveProperty("message.items.0.acknowledgedAtMs");
-    expect(readResult).toHaveProperty("message.items.0.action.action.conflict.headSha", observation.headSha);
+    expect(readResult).toHaveProperty(
+      "message.items.0.action.action.conflict.headSha",
+      observation.headSha,
+    );
     expect(readResult).not.toHaveProperty("message.recipientAgentId");
     expect(readResult).not.toHaveProperty("message.items.0.action.action.profile");
     expect(readResult).not.toHaveProperty("message.createdAtMs");
     expect(readResult).not.toHaveProperty("data");
-    const fullRead = await run(["read", delivery.id, "--agent-id", delivery.recipientAgentId, "--json"], false);
+    const fullRead = await run(
+      ["read", delivery.id, "--agent-id", delivery.recipientAgentId, "--json"],
+      false,
+    );
     expect(fullRead.code, fullRead.error).toBe(0);
     const fullReadResult: unknown = JSON.parse(fullRead.output);
     expect(fullReadResult).toHaveProperty("message.recipientAgentId", delivery.recipientAgentId);

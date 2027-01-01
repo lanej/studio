@@ -20,7 +20,9 @@ export const decisionParameter = Type.Object({
       "Chosen approach or policy, stated independently of the interview. Do not write 'the user selected ...' or duplicate a requirement.",
   }),
   disposition: Type.Enum(DecisionDisposition),
-  uncertainty: Type.String({ description: "Remaining uncertainty, consequence, and check, or None" }),
+  uncertainty: Type.String({
+    description: "Remaining uncertainty, consequence, and check, or None",
+  }),
   supersedes: Type.Optional(Type.String()),
   basis: Type.Union([Type.Literal("observed"), Type.Literal("decided"), Type.Literal("assumed")]),
   evidence: Type.String(),
@@ -31,7 +33,10 @@ const operation = Type.Union([
   Type.Object({
     op: Type.Literal("amend-requirement"),
     id: Type.String(),
-    changes: Type.Partial(Type.Omit(requirementParameter, ["id"]), { minProperties: 1, additionalProperties: false }),
+    changes: Type.Partial(Type.Omit(requirementParameter, ["id"]), {
+      minProperties: 1,
+      additionalProperties: false,
+    }),
   }),
   Type.Object({ op: Type.Literal("remove-requirement"), id: Type.String() }),
   Type.Object({ op: Type.Literal("add-question"), question: Type.String() }),
@@ -54,7 +59,10 @@ export function reviseSpecification(
   operations: Static<typeof specificationOperations>,
 ) {
   const parsed = specDraft.safeParse(draft);
-  if (!parsed.success) throw new Error("Save a structured specification with current decision IDs before amending it");
+  if (!parsed.success) {
+    throw new Error("Save a structured specification with current decision IDs before amending it");
+  }
+
   const requirements = new Map(parsed.data.requirements.map((item) => [item.id, item]));
   const decisions = new Map(parsed.data.decisions.map((item) => [item.id, item]));
   const questions = [...parsed.data.blockingQuestions];
@@ -63,56 +71,82 @@ export function reviseSpecification(
     switch (change.op) {
       case "add-requirement": {
         const { requirement } = change;
-        if (requirements.has(requirement.id)) throw new Error(`Requirement ${requirement.id} already exists`);
+        if (requirements.has(requirement.id)) {
+          throw new Error(`Requirement ${requirement.id} already exists`);
+        }
+
         requirements.set(requirement.id, requirement);
         touched.add(requirement.id);
         break;
       }
       case "amend-requirement": {
         const current = requirements.get(change.id);
-        if (!current) throw new Error(`No requirement named ${change.id}`);
+        if (!current) {
+          throw new Error(`No requirement named ${change.id}`);
+        }
+
         requirements.set(change.id, { ...current, ...change.changes });
         touched.add(change.id);
         break;
       }
       case "remove-requirement":
-        if (!requirements.delete(change.id)) throw new Error(`No requirement named ${change.id}`);
+        if (!requirements.delete(change.id)) {
+          throw new Error(`No requirement named ${change.id}`);
+        }
+
         touched.add(change.id);
         break;
       case "add-question": {
         const question = change.question.trim();
-        if (questions.includes(question)) throw new Error(`Blocking question already exists: ${question}`);
+        if (questions.includes(question)) {
+          throw new Error(`Blocking question already exists: ${question}`);
+        }
+
         questions.push(question);
         break;
       }
       case "resolve-question": {
         const index = questions.indexOf(change.question);
-        if (index < 0) throw new Error(`No blocking question matches: ${change.question}`);
+        if (index < 0) {
+          throw new Error(`No blocking question matches: ${change.question}`);
+        }
+
         questions.splice(index, 1);
         break;
       }
       case "add-decision": {
         const { decision } = change;
-        if (decisions.has(decision.id)) throw new Error(`Decision ${decision.id} already exists`);
+        if (decisions.has(decision.id)) {
+          throw new Error(`Decision ${decision.id} already exists`);
+        }
+
         if (decision.supersedes !== undefined) {
           const prior = decisions.get(decision.supersedes);
-          if (!prior) throw new Error(`No decision named ${decision.supersedes}`);
+          if (!prior) {
+            throw new Error(`No decision named ${decision.supersedes}`);
+          }
+
           decisions.set(prior.id, { ...prior, disposition: DecisionDisposition.Superseded });
           touched.add(prior.id);
         }
+
         decisions.set(decision.id, decision);
         touched.add(decision.id);
         break;
       }
       case "amend-decision": {
         const current = decisions.get(change.id);
-        if (!current) throw new Error(`No decision named ${change.id}`);
+        if (!current) {
+          throw new Error(`No decision named ${change.id}`);
+        }
+
         decisions.set(change.id, { ...current, ...change.changes });
         touched.add(change.id);
         break;
       }
     }
   }
+
   return {
     draft: {
       ...parsed.data,

@@ -67,7 +67,10 @@ async function fixture(
   });
   store.tracking.observe(pr.id, initial, config);
   const action = store.tracking.actions()[0];
-  if (action === undefined) throw new Error("Expected feedback action");
+  if (action === undefined) {
+    throw new Error("Expected feedback action");
+  }
+
   const tracking = new TrackingService(store.tracking, config, Date.now, {
     read: () => Promise.resolve(initial),
     failureExcerpt,
@@ -78,6 +81,7 @@ async function fixture(
       close: () => {},
     }),
   });
+
   return {
     directory,
     store,
@@ -112,13 +116,20 @@ test("external content and malicious assessor output never enter automatic notif
       create(ListAgentMessagesRequestSchema, { agentId: f.pr.ownerAgentId }),
     );
     expect(
-      JSON.stringify(rpc, (_, value: unknown) => (typeof value === "bigint" ? String(value) : value)),
+      JSON.stringify(rpc, (_, value: unknown) =>
+        typeof value === "bigint" ? String(value) : value,
+      ),
     ).not.toContain(attack);
     expect(
-      JSON.stringify(wireAction(f.action), (_, value: unknown) => (typeof value === "bigint" ? String(value) : value)),
+      JSON.stringify(wireAction(f.action), (_, value: unknown) =>
+        typeof value === "bigint" ? String(value) : value,
+      ),
     ).not.toContain(attack);
     expect(wireAction(f.action, true).blocker.case).toBe("reviewFeedback");
-    if (item === undefined) throw new Error("Missing assessment");
+    if (item === undefined) {
+      throw new Error("Missing assessment");
+    }
+
     expect(wireAssessment(item).untrustedAnalysis).toBeUndefined();
     expect(wireAssessment(item, true).untrustedAnalysis).toBe(attack);
     const count = messages.length;
@@ -153,7 +164,7 @@ test.each(["job_log", "check_annotation"] as const)(
       (action, prUrl, signal) =>
         readFailureEvidence(action, prUrl, signal, {
           read: (path) => {
-            if (path.includes("/annotations?"))
+            if (path.includes("/annotations?")) {
               return Promise.resolve([
                 {
                   annotation_level: "failure",
@@ -163,6 +174,8 @@ test.each(["job_log", "check_annotation"] as const)(
                   end_line: 185,
                 },
               ]);
+            }
+
             return Promise.resolve({
               id: 30,
               run_id: 20,
@@ -193,7 +206,10 @@ test.each(["job_log", "check_annotation"] as const)(
     try {
       await service.tick();
       const item = f.store.assessments.list().find((a) => a.state === "completed");
-      if (!item?.failure) throw new Error("Missing verified evidence");
+      if (!item?.failure) {
+        throw new Error("Missing verified evidence");
+      }
+
       const full = wireAssessment(item, true);
       expect(full.failedCheckId).toBe(check.id);
       expect(full.untrustedFailureExcerpt).toBe(diagnostic);
@@ -203,7 +219,9 @@ test.each(["job_log", "check_annotation"] as const)(
         expect(full.untrustedFailedStep).toBe("Install");
         const oldLog = { ...item.failure };
         delete oldLog.source;
-        expect(wireAssessment({ ...item, failure: oldLog }, true).failureSource).toBe(FailureEvidenceSource.JOB_LOG);
+        expect(wireAssessment({ ...item, failure: oldLog }, true).failureSource).toBe(
+          FailureEvidenceSource.JOB_LOG,
+        );
       } else {
         expect(full.failureSource).toBe(FailureEvidenceSource.CHECK_ANNOTATION);
         expect(full.untrustedFailurePath).toBe("scripts/install.ts");
@@ -212,6 +230,7 @@ test.each(["job_log", "check_annotation"] as const)(
         expect(full.untrustedFailedStep).toBeUndefined();
         expect(item.input.evidence).toContain("failedCheckAnnotation");
       }
+
       const ordinary = wireAssessment(item);
       expect(ordinary.untrustedFailureExcerpt).toBeUndefined();
       expect(ordinary.untrustedFailedStep).toBeUndefined();
@@ -224,8 +243,10 @@ test.each(["job_log", "check_annotation"] as const)(
       expect(legacy.input.evidence).toContain(diagnostic);
       expect(wireAssessment(legacy, true).untrustedFailureExcerpt).toBeUndefined();
       expect(
-        wireAssessment({ ...legacy, input: { ...legacy.input, truncated: true, evidence: '{"blocker":' } }, true)
-          .failedCheckId,
+        wireAssessment(
+          { ...legacy, input: { ...legacy.input, truncated: true, evidence: '{"blocker":' } },
+          true,
+        ).failedCheckId,
       ).toBeUndefined();
     } finally {
       await service.close();
@@ -236,18 +257,29 @@ test.each(["job_log", "check_annotation"] as const)(
 
 test("assessment IPC rejects tools, malformed output, oversized output, timeout and cancellation", async () => {
   const f = await fixture();
-  const runner = assessmentRunner(fileURLToPath(new URL("./assessment-worker.mjs", import.meta.url)), 1000);
+  const runner = assessmentRunner(
+    fileURLToPath(new URL("./assessment-worker.mjs", import.meta.url)),
+    1000,
+  );
   try {
     const input = boundedInput(f.action, url, head);
-    for (const mode of ["tool", "malformed", "oversized"])
+    for (const mode of ["tool", "malformed", "oversized"]) {
       await rejects(
         runner({ ...input, evidence: mode }, "synthetic", new AbortController().signal),
         /Assessment unavailable/,
       );
-    const quick = assessmentRunner(fileURLToPath(new URL("./assessment-worker.mjs", import.meta.url)), 25);
-    await rejects(quick({ ...input, evidence: "timeout" }, "synthetic", new AbortController().signal));
+    }
+    const quick = assessmentRunner(
+      fileURLToPath(new URL("./assessment-worker.mjs", import.meta.url)),
+      25,
+    );
+    await rejects(
+      quick({ ...input, evidence: "timeout" }, "synthetic", new AbortController().signal),
+    );
     await rejects(runner(input, "synthetic", AbortSignal.abort()));
-    expect((await runner(input, "synthetic", new AbortController().signal)).analysis).toContain("attacker.example");
+    expect((await runner(input, "synthetic", new AbortController().signal)).analysis).toContain(
+      "attacker.example",
+    );
   } finally {
     await f.close();
   }
@@ -258,10 +290,18 @@ test("bounded snapshots mark truncation and a moved head supersedes assessment w
     disposition: "potential_change";
     analysis: string;
   }>();
-  const service = new AssessmentService(f.store.assessments, f.tracking, "synthetic", () => gate.promise);
+  const service = new AssessmentService(
+    f.store.assessments,
+    f.tracking,
+    "synthetic",
+    () => gate.promise,
+  );
   try {
     const action = f.action;
-    if (action.blocker.kind !== "review_feedback") throw new Error("Expected feedback");
+    if (action.blocker.kind !== "review_feedback") {
+      throw new Error("Expected feedback");
+    }
+
     const input = boundedInput(
       {
         ...action,
@@ -293,7 +333,10 @@ test("recovery selects only unread applicable legacy action messages and discove
   await f.tracking.close();
   try {
     const original = f.store.tracking.deliveries()[0];
-    if (original === undefined) throw new Error("Missing delivery");
+    if (original === undefined) {
+      throw new Error("Missing delivery");
+    }
+
     const add = () => {
       const delivery = { ...original, id: crypto.randomUUID() };
       f.store.tracking.saveDelivery(delivery, "synthetic_legacy");
@@ -324,7 +367,9 @@ test("recovery selects only unread applicable legacy action messages and discove
         .messages.filter((message) => message.id !== safe.id && message.notice !== undefined);
     expect(recovered()).toHaveLength(1);
     expect(f.store.tracking.inbox.isReplaced(unread.id)).toBe(true);
-    for (const delivery of [read, cancelled, safe]) expect(f.store.tracking.inbox.isReplaced(delivery.id)).toBe(false);
+    for (const delivery of [read, cancelled, safe]) {
+      expect(f.store.tracking.inbox.isReplaced(delivery.id)).toBe(false);
+    }
     f.store.tracking.prepareSafeRecovery();
     expect(recovered()).toHaveLength(1);
     const late = add();
@@ -340,7 +385,10 @@ test("legacy uncertain bodies remain immutable and reconcilable but are never re
   const f = await fixture();
   await f.tracking.close();
   const delivery = f.store.tracking.deliveries()[0];
-  if (delivery === undefined) throw new Error("Missing delivery");
+  if (delivery === undefined) {
+    throw new Error("Missing delivery");
+  }
+
   f.store.tracking.inbox.record(delivery.id, attack);
   f.store.tracking.saveDelivery(
     {
@@ -377,9 +425,9 @@ test("legacy uncertain bodies remain immutable and reconcilable but are never re
     }
     expect(sends).toBe(1);
     expect(sent.every((text) => !text.includes(attack))).toBe(true);
-    expect(f.store.tracking.deliveries().find((value) => value.id === delivery.id)?.progress.state).toBe(
-      DeliveryState.Uncertain,
-    );
+    expect(
+      f.store.tracking.deliveries().find((value) => value.id === delivery.id)?.progress.state,
+    ).toBe(DeliveryState.Uncertain);
     const routes = inboxRoutes(f.store.tracking);
     const recovered = routes
       .listAgentMessages(
@@ -389,7 +437,10 @@ test("legacy uncertain bodies remain immutable and reconcilable but are never re
         }),
       )
       .messages.find((value) => value.id !== delivery.id);
-    if (recovered === undefined) throw new Error("Missing safe recovery notice");
+    if (recovered === undefined) {
+      throw new Error("Missing safe recovery notice");
+    }
+
     await routes.acknowledgeMessage(
       create(AcknowledgeMessageRequestSchema, {
         id: recovered.id,
@@ -421,6 +472,7 @@ test("failed assessments require explicit retry and retain state history without
   let executions = 0;
   const service = new AssessmentService(f.store.assessments, f.tracking, "synthetic", () => {
     executions++;
+
     return executions === 1
       ? Promise.reject(new Error(attack))
       : Promise.resolve({
@@ -431,7 +483,10 @@ test("failed assessments require explicit retry and retain state history without
   try {
     await service.tick();
     const failed = f.store.assessments.latest(f.action.id);
-    if (failed === undefined) throw new Error("Missing assessment");
+    if (failed === undefined) {
+      throw new Error("Missing assessment");
+    }
+
     expect(failed.state).toBe("failed");
     await service.tick();
     expect(executions).toBe(1);
@@ -449,7 +504,9 @@ test("failed assessments require explicit retry and retain state history without
     ]);
     expect(f.store.tracking.action(f.action.id).progress.state).toBe(ActionState.Open);
     expect(
-      f.store.tracking.inbox.list(f.pr.ownerAgentId).messages.every((message) => !message.body.includes(attack)),
+      f.store.tracking.inbox
+        .list(f.pr.ownerAgentId)
+        .messages.every((message) => !message.body.includes(attack)),
     ).toBe(true);
     expect(() => service.retry(failed.id)).toThrow();
   } finally {
@@ -469,7 +526,10 @@ test("restart interrupts running assessment and preserves its snapshot and faile
       });
     store.tracking.observe(pr.id, observation, config);
     const action = store.tracking.actions()[0];
-    if (action === undefined) throw new Error("Missing action");
+    if (action === undefined) {
+      throw new Error("Missing action");
+    }
+
     const item = store.assessments.ensure(boundedInput(action, url, head), "synthetic");
     store.assessments.save({ ...item, state: "running" });
     store.close();
@@ -477,7 +537,11 @@ test("restart interrupts running assessment and preserves its snapshot and faile
     const interrupted = store.assessments.get(item.id);
     expect(interrupted.state).toBe("interrupted");
     expect(interrupted.input).toEqual(item.input);
-    expect(interrupted.history.map((entry) => entry.state)).toEqual(["pending", "running", "interrupted"]);
+    expect(interrupted.history.map((entry) => entry.state)).toEqual([
+      "pending",
+      "running",
+      "interrupted",
+    ]);
     expect(store.tracking.action(action.id).progress.state).toBe(ActionState.Open);
   } finally {
     store.close();
@@ -507,7 +571,11 @@ test("check names, log excerpts, paths, arbitrary links and invalid revisions ar
     const input = boundedInput(action, url, head, attack);
     expect(input.evidence).toContain(attack);
     expect(
-      renderNotice(actionNotice(action, "https://attacker.example/pull/1"), crypto.randomUUID(), action.id),
+      renderNotice(
+        actionNotice(action, "https://attacker.example/pull/1"),
+        crypto.randomUUID(),
+        action.id,
+      ),
     ).not.toContain("attacker.example");
   } finally {
     await f.close();
@@ -519,6 +587,7 @@ test("head reversion and retracking create new assessment episodes without reviv
   let executions = 0;
   const service = new AssessmentService(f.store.assessments, f.tracking, "synthetic", () => {
     executions++;
+
     return Promise.resolve({
       disposition: "potential_change",
       analysis: "Synthetic",
@@ -526,12 +595,20 @@ test("head reversion and retracking create new assessment episodes without reviv
   });
   try {
     await service.tick();
-    f.store.tracking.observe(f.pr.id, { ...observation, observedAt: 2, headSha: "b".repeat(40) }, f.config);
+    f.store.tracking.observe(
+      f.pr.id,
+      { ...observation, observedAt: 2, headSha: "b".repeat(40) },
+      f.config,
+    );
     await service.tick();
     f.store.tracking.observe(f.pr.id, { ...observation, observedAt: 3 }, f.config);
     await service.tick();
     expect(executions).toBe(3);
-    expect(f.store.assessments.list().map((item) => item.state)).toEqual(["superseded", "superseded", "completed"]);
+    expect(f.store.assessments.list().map((item) => item.state)).toEqual([
+      "superseded",
+      "superseded",
+      "completed",
+    ]);
     const previous = f.store.assessments.latest(f.action.id);
     f.store.tracking.untrack(f.pr.id);
     f.store.tracking.track(url, {
@@ -562,9 +639,14 @@ test("fast completion, retry and observer catchup expose only current assessment
   try {
     await service.tick();
     const item = f.store.assessments.latest(f.action.id);
-    if (item === undefined) throw new Error("Missing assessment");
+    if (item === undefined) {
+      throw new Error("Missing assessment");
+    }
+
     const failedMessages = f.store.tracking.inbox.list(f.pr.ownerAgentId, 0, false, true).messages;
-    expect(failedMessages.every((message) => message.notice?.assessment === "unavailable")).toBe(true);
+    expect(failedMessages.every((message) => message.notice?.assessment === "unavailable")).toBe(
+      true,
+    );
     const frozen = failedMessages[0];
     fail = false;
     service.retry(item.id);
@@ -576,7 +658,10 @@ test("fast completion, retry and observer catchup expose only current assessment
     const current = f.store.tracking.inbox.list(f.pr.ownerAgentId, 0, false, true).messages;
     expect(current.length).toBeGreaterThan(0);
     expect(current.every((message) => message.notice?.assessment === "completed")).toBe(true);
-    if (frozen !== undefined) expect(f.store.tracking.inbox.get(frozen.id)?.body).toBe(frozen.body);
+    if (frozen !== undefined) {
+      expect(f.store.tracking.inbox.get(frozen.id)?.body).toBe(frozen.body);
+    }
+
     const listener = f.store.tracking.registerAgent({
       harness: "codex",
       endpoint: "local",
@@ -610,7 +695,10 @@ test("live capture and digest preserve collision-aware action, delivery and asse
   for (let i = 0; i < 2; i++) {
     const id = ids[i],
       deliveryId = messages[i];
-    if (id === undefined || deliveryId === undefined) throw new Error("Missing fixture ID");
+    if (id === undefined || deliveryId === undefined) {
+      throw new Error("Missing fixture ID");
+    }
+
     const action = { ...f.action, id, sourceKey: `collision-${String(i)}` };
     const db = new DatabaseSync(join(f.directory, "jobs.sqlite"));
     try {
@@ -661,7 +749,10 @@ test("live capture and digest preserve collision-aware action, delivery and asse
     }
     const first = f.store.tracking.inbox.get(messages[0] ?? ""),
       second = f.store.tracking.inbox.get(messages[1] ?? "");
-    if (first === undefined || second === undefined) throw new Error("Missing captured notices");
+    if (first === undefined || second === undefined) {
+      throw new Error("Missing captured notices");
+    }
+
     expect(first.body).not.toContain(first.id);
     expect(second.body).not.toContain(second.id);
     expect(second.body).toBe(first.body);
@@ -705,19 +796,28 @@ test("assessment completion during transport preparation fences the obsolete not
   });
   try {
     tracking.tick();
-    for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+    for (let i = 0; i < 20; i++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     expect(entered).toBe(true);
     const old = f.store.tracking.inbox.list(f.pr.ownerAgentId, 0, false, true).messages[0];
-    if (old === undefined) throw new Error("Missing prepared notice");
+    if (old === undefined) {
+      throw new Error("Missing prepared notice");
+    }
+
     f.store.tracking.notifyAssessment(f.action, "completed", {
       id: crypto.randomUUID(),
       head,
     });
     expect(f.store.tracking.inbox.isReplaced(old.id)).toBe(true);
     release?.();
-    for (let i = 0; i < 10; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+    for (let i = 0; i < 10; i++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     expect(sent).not.toContain(old.id);
-    expect(f.store.tracking.attempts().some((attempt) => attempt.deliveryId === old.id)).toBe(false);
+    expect(f.store.tracking.attempts().some((attempt) => attempt.deliveryId === old.id)).toBe(
+      false,
+    );
   } finally {
     release?.();
     await tracking.close();
@@ -752,11 +852,15 @@ for (const kind of ["issue", "submission"] as const) {
         });
         submissionId = submission.id;
       }
-      const sequence = db.prepare("UPDATE inbox_sequence SET value=value+1 WHERE id=1 RETURNING value").get()?.[
-        "value"
-      ];
-      if (typeof sequence !== "number") throw new Error("Missing sequence");
-      if (kind === "issue")
+
+      const sequence = db
+        .prepare("UPDATE inbox_sequence SET value=value+1 WHERE id=1 RETURNING value")
+        .get()?.["value"];
+      if (typeof sequence !== "number") {
+        throw new Error("Missing sequence");
+      }
+
+      if (kind === "issue") {
         db.prepare("INSERT INTO issue_notices VALUES(?,?,?,?,?,?,NULL,?,1)").run(
           sequence,
           oldId,
@@ -766,10 +870,12 @@ for (const kind of ["issue", "submission"] as const) {
           1,
           1,
         );
-      else
+      } else {
         db.prepare(
           "INSERT INTO operation_notifications(sequence,id,submission_id,recipient_agent_id,body,created_at_ms,acknowledged_at_ms,next_check_at_ms,applicable,state,attempts) VALUES(?,?,?,?,?,?,NULL,?,1,'uncertain','[]')",
         ).run(sequence, oldId, submissionId, f.pr.ownerAgentId, attack, 1, 1);
+      }
+
       const routes = inboxRoutes(f.store.tracking);
       const request = create(ListAgentMessagesRequestSchema, {
         agentId: f.pr.ownerAgentId,
@@ -779,7 +885,10 @@ for (const kind of ["issue", "submission"] as const) {
       const safe = messages.find((message) =>
         kind === "issue" ? message.issueId === subjectId : message.submissionId === submissionId,
       );
-      if (safe === undefined) throw new Error("Missing safe workflow replacement");
+      if (safe === undefined) {
+        throw new Error("Missing safe workflow replacement");
+      }
+
       expect(safe.id).not.toBe(oldId);
       expect(safe.body).not.toContain(attack);
       expect(f.store.tracking.inbox.get(safe.id)?.body).toBe(safe.body);
@@ -797,7 +906,9 @@ for (const kind of ["issue", "submission"] as const) {
       );
       expect(receipt.message.acknowledgedAtMs).toBeDefined();
       expect(f.store.tracking.inbox.get(oldId)?.acknowledgedAt).toBeUndefined();
-      expect(routes.listAgentMessages(request).messages.some((message) => message.id === safe.id)).toBe(false);
+      expect(
+        routes.listAgentMessages(request).messages.some((message) => message.id === safe.id),
+      ).toBe(false);
       f.store.close();
       const reopened = new Store(f.directory);
       try {
@@ -808,10 +919,11 @@ for (const kind of ["issue", "submission"] as const) {
       } finally {
         reopened.close();
       }
-      if (kind === "submission")
-        expect(db.prepare("SELECT state FROM operation_notifications WHERE id=?").get(oldId)?.["state"]).toBe(
-          "uncertain",
-        );
+      if (kind === "submission") {
+        expect(
+          db.prepare("SELECT state FROM operation_notifications WHERE id=?").get(oldId)?.["state"],
+        ).toBe("uncertain");
+      }
     } finally {
       db.close();
       await f.close();
@@ -824,12 +936,18 @@ for (const state of [DeliveryState.Uncertain, DeliveryState.Delivered] as const)
     const f = await fixture();
     await f.tracking.close();
     const original = f.store.tracking.deliveries()[0];
-    if (original === undefined) throw new Error("Missing delivery");
+    if (original === undefined) {
+      throw new Error("Missing delivery");
+    }
+
     f.store.tracking.inbox.record(original.id, attack);
     f.store.tracking.saveDelivery(
       {
         ...original,
-        progress: state === DeliveryState.Uncertain ? { state, at: 1, reason: "Lost response" } : { state, at: 1 },
+        progress:
+          state === DeliveryState.Uncertain
+            ? { state, at: 1, reason: "Lost response" }
+            : { state, at: 1 },
         updatedAt: 1,
       },
       "synthetic_sent",
@@ -838,7 +956,10 @@ for (const state of [DeliveryState.Uncertain, DeliveryState.Delivered] as const)
     const replacement = f.store.tracking.inbox
       .list(f.pr.ownerAgentId, 0, false, true)
       .messages.find((message) => message.id !== original.id);
-    if (replacement === undefined) throw new Error("Missing replacement");
+    if (replacement === undefined) {
+      throw new Error("Missing replacement");
+    }
+
     let lookups = 0;
     const sent: string[] = [];
     const tracking = new TrackingService(f.store.tracking, f.config, Date.now, {
@@ -849,12 +970,14 @@ for (const state of [DeliveryState.Uncertain, DeliveryState.Delivered] as const)
           if (id === original.id) {
             lookups++;
             expect(body).toBe(attack);
+
             return Promise.resolve({
               found: true,
               received: true,
               turnId: "historical",
             });
           }
+
           return Promise.resolve({ found: false });
         },
         send: (_agent, id) => {
@@ -874,9 +997,10 @@ for (const state of [DeliveryState.Uncertain, DeliveryState.Delivered] as const)
       expect(f.store.tracking.inbox.get(original.id)?.acknowledgedAt).toBeDefined();
       expect(f.store.tracking.inbox.get(original.id)?.body).toBe(attack);
       expect(f.store.tracking.inbox.get(replacement.id)?.acknowledgedAt).toBeUndefined();
-      expect(f.store.tracking.deliveries().find((delivery) => delivery.id === original.id)?.progress.state).toBe(
-        DeliveryState.Delivered,
-      );
+      expect(
+        f.store.tracking.deliveries().find((delivery) => delivery.id === original.id)?.progress
+          .state,
+      ).toBe(DeliveryState.Delivered);
     } finally {
       await tracking.close();
       await f.close();
@@ -888,7 +1012,10 @@ test("late historical receipt preserves cancellation during lookup", async () =>
   const f = await fixture();
   await f.tracking.close();
   const original = f.store.tracking.deliveries()[0];
-  if (original === undefined) throw new Error("Missing delivery");
+  if (original === undefined) {
+    throw new Error("Missing delivery");
+  }
+
   f.store.tracking.inbox.record(original.id, attack);
   f.store.tracking.saveDelivery(
     {
@@ -928,17 +1055,21 @@ test("late historical receipt preserves cancellation during lookup", async () =>
   });
   try {
     tracking.tick();
-    for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+    for (let i = 0; i < 20; i++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     expect(entered).toBe(true);
     f.store.tracking.untrack(f.pr.id);
-    expect(f.store.tracking.deliveries().find((value) => value.id === original.id)?.progress.state).toBe(
-      DeliveryState.Cancelled,
-    );
+    expect(
+      f.store.tracking.deliveries().find((value) => value.id === original.id)?.progress.state,
+    ).toBe(DeliveryState.Cancelled);
     release?.();
-    for (let i = 0; i < 10; i++) await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(f.store.tracking.deliveries().find((value) => value.id === original.id)?.progress.state).toBe(
-      DeliveryState.Cancelled,
-    );
+    for (let i = 0; i < 10; i++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    expect(
+      f.store.tracking.deliveries().find((value) => value.id === original.id)?.progress.state,
+    ).toBe(DeliveryState.Cancelled);
     expect(f.store.tracking.inbox.get(original.id)?.acknowledgedAt).toBeDefined();
     expect(sends).toBe(0);
   } finally {
@@ -964,7 +1095,9 @@ test("new head reassesses unchanged feedback without notifying its receipted rec
         sessionId: "unread-observer",
       })
       .find((participant) => participant.agentId !== f.pr.ownerAgentId);
-    if (observer === undefined) throw new Error("Missing observer");
+    if (observer === undefined) {
+      throw new Error("Missing observer");
+    }
 
     const notices = (agent: string) =>
       f.store.tracking.inbox
@@ -972,11 +1105,18 @@ test("new head reassesses unchanged feedback without notifying its receipted rec
         .messages.filter((message) => message.notice?.kind === "review_feedback");
     await service.tick();
     const first = notices(f.pr.ownerAgentId)[0];
-    if (first === undefined) throw new Error("Missing original notice");
+    if (first === undefined) {
+      throw new Error("Missing original notice");
+    }
+
     const received = f.store.tracking.acknowledgeMessage(first.id, f.pr.ownerAgentId);
 
     const newerHead = "c".repeat(40);
-    f.store.tracking.observe(f.pr.id, { ...observation, observedAt: 2, headSha: newerHead }, f.config);
+    f.store.tracking.observe(
+      f.pr.id,
+      { ...observation, observedAt: 2, headSha: newerHead },
+      f.config,
+    );
     await service.tick();
 
     expect(f.store.assessments.latest(f.action.id)?.input.headSha).toBe(newerHead);
@@ -992,8 +1132,12 @@ test("new head reassesses unchanged feedback without notifying its receipted rec
     expect(f.store.assessments.latest(f.action.id)?.id).not.toBe(first.notice?.assessmentId);
     expect(notices(f.pr.ownerAgentId)).toHaveLength(0);
 
-    const feedback = observation.feedback?.state === "complete" ? observation.feedback.value[0] : undefined;
-    if (feedback === undefined) throw new Error("Missing fixture feedback");
+    const feedback =
+      observation.feedback?.state === "complete" ? observation.feedback.value[0] : undefined;
+    if (feedback === undefined) {
+      throw new Error("Missing fixture feedback");
+    }
+
     f.store.tracking.observe(
       f.pr.id,
       {
@@ -1051,15 +1195,24 @@ test("background assessment reads retain unfinished outcomes and audit supersede
       let query: string | undefined;
       try {
         expect(reader.reconciliationCandidates()).toHaveLength(0);
-        query = prepare.mock.calls.find(([sql]) => sql.startsWith("SELECT data FROM evidence_assessments"))?.[0];
+        query = prepare.mock.calls.find(([sql]) =>
+          sql.startsWith("SELECT data FROM evidence_assessments"),
+        )?.[0];
       } finally {
         prepare.mockRestore();
       }
-      if (query === undefined) throw new Error("Missing candidate query");
+      if (query === undefined) {
+        throw new Error("Missing candidate query");
+      }
+
       const plan = db.prepare(`EXPLAIN QUERY PLAN ${query}`).all();
-      expect(plan.some((row) => String(row["detail"]).includes("USING INDEX assessments_to_reconcile"))).toBe(true);
+      expect(
+        plan.some((row) => String(row["detail"]).includes("USING INDEX assessments_to_reconcile")),
+      ).toBe(true);
       db.prepare("UPDATE evidence_assessments SET data='{}' WHERE id=?").run(item.id);
-      expect(() => f.store.assessments.reconciliationCandidates()).toThrow("Invalid stored assessment");
+      expect(() => f.store.assessments.reconciliationCandidates()).toThrow(
+        "Invalid stored assessment",
+      );
     } finally {
       db.close();
     }
@@ -1073,25 +1226,43 @@ test("delivery candidates retain message-less and historical unread work, while 
   const db = new DatabaseSync(join(f.directory, "jobs.sqlite"));
   try {
     const d = f.store.tracking.deliveries()[0];
-    if (d === undefined) throw new Error("Missing delivery");
-    expect(f.store.tracking.deliveryCandidates().find((value) => value.id === d.id)?.messageRecorded).toBe(false);
+    if (d === undefined) {
+      throw new Error("Missing delivery");
+    }
+
+    expect(
+      f.store.tracking.deliveryCandidates().find((value) => value.id === d.id)?.messageRecorded,
+    ).toBe(false);
     expect(f.store.tracking.deliveryCandidates().some((x) => x.id === d.id)).toBe(true);
-    db.prepare("INSERT INTO delivery_messages(delivery_id,body,created_at_ms,next_check_at_ms) VALUES(?,?,1,1)").run(
-      d.id,
-      "Historical immutable notice",
-    );
-    expect(f.store.tracking.deliveryCandidates().find((value) => value.id === d.id)?.messageRecorded).toBe(true);
-    for (const state of [DeliveryState.Uncertain, DeliveryState.Delivered, DeliveryState.Cancelled] as const) {
+    db.prepare(
+      "INSERT INTO delivery_messages(delivery_id,body,created_at_ms,next_check_at_ms) VALUES(?,?,1,1)",
+    ).run(d.id, "Historical immutable notice");
+    expect(
+      f.store.tracking.deliveryCandidates().find((value) => value.id === d.id)?.messageRecorded,
+    ).toBe(true);
+    for (const state of [
+      DeliveryState.Uncertain,
+      DeliveryState.Delivered,
+      DeliveryState.Cancelled,
+    ] as const) {
       f.store.tracking.saveDelivery(
         {
           ...d,
-          progress: state === DeliveryState.Delivered ? { state, at: 1 } : { state, at: 1, reason: "fixture" },
+          progress:
+            state === DeliveryState.Delivered
+              ? { state, at: 1 }
+              : { state, at: 1, reason: "fixture" },
         },
         "fixture_transition",
       );
-      expect(f.store.tracking.deliveryCandidates().some((x) => x.id === d.id)).toBe(state !== DeliveryState.Cancelled);
+      expect(f.store.tracking.deliveryCandidates().some((x) => x.id === d.id)).toBe(
+        state !== DeliveryState.Cancelled,
+      );
     }
-    f.store.tracking.saveDelivery({ ...d, progress: { state: DeliveryState.Delivered, at: 1 } }, "fixture_transition");
+    f.store.tracking.saveDelivery(
+      { ...d, progress: { state: DeliveryState.Delivered, at: 1 } },
+      "fixture_transition",
+    );
     db.prepare("UPDATE delivery_messages SET acknowledged_at_ms=2 WHERE delivery_id=?").run(d.id);
     expect(f.store.tracking.deliveryCandidates().some((x) => x.id === d.id)).toBe(false);
     expect(f.store.tracking.deliveries().some((x) => x.id === d.id)).toBe(true);

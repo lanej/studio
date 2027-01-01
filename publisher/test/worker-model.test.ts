@@ -69,14 +69,22 @@ test("serve uses the retained worker model and an explicit CLI model takes prece
         task: { kind: { case: "resolveConflict", value: {} } },
       });
       const job = submitted.job;
-      if (job === undefined) throw new Error("No submitted job");
+      if (job === undefined) {
+        throw new Error("No submitted job");
+      }
+
       const deadline = Date.now() + 10000;
       let result = (await client.getJob({ id: job.id })).job;
-      if (result === undefined) throw new Error("No job result");
+      if (result === undefined) {
+        throw new Error("No job result");
+      }
+
       while (result.status !== JobStatus.FAILED && Date.now() < deadline) {
         await Bun.sleep(20);
         result = (await client.getJob({ id: job.id })).job;
-        if (result === undefined) throw new Error("No job result");
+        if (result === undefined) {
+          throw new Error("No job result");
+        }
       }
       assert.equal(result.status, JobStatus.FAILED);
       assert.match(
@@ -89,6 +97,7 @@ test("serve uses the retained worker model and an explicit CLI model takes prece
         child.kill();
         await exit;
       }
+
       await rm(directory, { recursive: true, force: true });
     }
   }
@@ -122,8 +131,9 @@ test("the real worker selects Bedrock before looking up its model and does not r
           (message.type === "done" || message.type === "failure") &&
           "attempt" in message &&
           message.attempt === 1
-        )
+        ) {
           child.send({ type: "result_ack", attempt: 1 }, () => {});
+        }
       });
       child.once("error", (error) => {
         clearTimeout(deadline);
@@ -131,8 +141,11 @@ test("the real worker selects Bedrock before looking up its model and does not r
       });
       child.once("exit", (code) => {
         clearTimeout(deadline);
-        if (code === 0) resolve();
-        else reject(new Error(`Worker exited ${String(code)}`));
+        if (code === 0) {
+          resolve();
+        } else {
+          reject(new Error(`Worker exited ${String(code)}`));
+        }
       });
       child.send({
         type: "start",
@@ -162,7 +175,10 @@ test("the real worker selects Bedrock before looking up its model and does not r
     );
     assert.deepEqual(await readdir(directory), []);
   } finally {
-    if (child.exitCode === null) child.kill();
+    if (child.exitCode === null) {
+      child.kill();
+    }
+
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -179,11 +195,18 @@ test("Bedrock uses the SDK runtime without requiring or writing ChatGPT credenti
     });
     assert.equal(source, "aws");
     assert.equal(runtime.hasConfiguredAuth("amazon-bedrock"), true);
-    assert.notEqual(runtime.getModel("amazon-bedrock", "us.anthropic.claude-opus-4-6-v1"), undefined);
+    assert.notEqual(
+      runtime.getModel("amazon-bedrock", "us.anthropic.claude-opus-4-6-v1"),
+      undefined,
+    );
     assert.deepEqual(await readdir(directory), []);
   } finally {
-    if (previous === undefined) delete process.env["AWS_BEARER_TOKEN_BEDROCK"];
-    else process.env["AWS_BEARER_TOKEN_BEDROCK"] = previous;
+    if (previous === undefined) {
+      delete process.env["AWS_BEARER_TOKEN_BEDROCK"];
+    } else {
+      process.env["AWS_BEARER_TOKEN_BEDROCK"] = previous;
+    }
+
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -199,8 +222,12 @@ test("missing Bedrock configuration fails without creating credentials or fallin
     "AWS_CONTAINER_CREDENTIALS_FULL_URI",
     "AWS_WEB_IDENTITY_TOKEN_FILE",
   ];
-  const previous = new Map<string, string | undefined>(names.map((name) => [name, process.env[name]]));
-  for (const name of names) Reflect.deleteProperty(process.env, name);
+  const previous = new Map<string, string | undefined>(
+    names.map((name) => [name, process.env[name]]),
+  );
+  for (const name of names) {
+    Reflect.deleteProperty(process.env, name);
+  }
   try {
     await assert.rejects(
       createWorkerRuntime({
@@ -213,8 +240,11 @@ test("missing Bedrock configuration fails without creating credentials or fallin
     assert.deepEqual(await readdir(directory), []);
   } finally {
     for (const [name, value] of previous) {
-      if (value === undefined) Reflect.deleteProperty(process.env, name);
-      else process.env[name] = value;
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = value;
+      }
     }
     await rm(directory, { recursive: true, force: true });
   }

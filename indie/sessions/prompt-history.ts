@@ -9,11 +9,17 @@ const maxPromptBytes = 64 * 1024;
 const promptRow = z.object({ prompt: z.string() });
 
 export function recentPrompts(path: string): string[] {
-  if (statSync(path, { throwIfNoEntry: false }) === undefined) return [];
+  if (statSync(path, { throwIfNoEntry: false }) === undefined) {
+    return [];
+  }
+
   const db = new Database(path, { readonly: true });
   try {
     db.run("PRAGMA busy_timeout = 250");
-    if (db.query("SELECT 1 FROM sqlite_schema WHERE name = 'prompts'").get() === null) return [];
+    if (db.query("SELECT 1 FROM sqlite_schema WHERE name = 'prompts'").get() === null) {
+      return [];
+    }
+
     return db
       .query("SELECT prompt FROM prompts ORDER BY id DESC LIMIT ?")
       .all(retainedPrompts)
@@ -25,17 +31,30 @@ export function recentPrompts(path: string): string[] {
 
 export function rememberPrompt(path: string, input: string): void {
   const prompt = input.trim();
-  if (prompt === "" || Buffer.byteLength(prompt) > maxPromptBytes || /(?![\n\t\r])\p{Cc}/u.test(prompt)) return;
+  if (
+    prompt === "" ||
+    Buffer.byteLength(prompt) > maxPromptBytes ||
+    /(?![\n\t\r])\p{Cc}/u.test(prompt)
+  ) {
+    return;
+  }
+
   closeSync(openSync(path, "a", 0o600));
   const db = new Database(path, { readwrite: true });
   try {
     db.run("PRAGMA busy_timeout = 250");
     db.transaction(() => {
-      db.run("CREATE TABLE IF NOT EXISTS prompts (id INTEGER PRIMARY KEY, prompt TEXT NOT NULL UNIQUE)");
-      db.run("INSERT INTO prompts (prompt) VALUES (?) ON CONFLICT(prompt) DO UPDATE SET id = excluded.id", [prompt]);
-      db.run("DELETE FROM prompts WHERE id <= (SELECT id FROM prompts ORDER BY id DESC LIMIT 1 OFFSET ?)", [
-        retainedPrompts,
-      ]);
+      db.run(
+        "CREATE TABLE IF NOT EXISTS prompts (id INTEGER PRIMARY KEY, prompt TEXT NOT NULL UNIQUE)",
+      );
+      db.run(
+        "INSERT INTO prompts (prompt) VALUES (?) ON CONFLICT(prompt) DO UPDATE SET id = excluded.id",
+        [prompt],
+      );
+      db.run(
+        "DELETE FROM prompts WHERE id <= (SELECT id FROM prompts ORDER BY id DESC LIMIT 1 OFFSET ?)",
+        [retainedPrompts],
+      );
     }).immediate();
   } finally {
     db.close();
@@ -74,26 +93,44 @@ export function createPromptSearch(prompts: readonly string[]) {
       batch = [];
       length = 0;
     }
+
     batch.push(candidate);
     length += candidate.label.length;
   }
   batches.push(batch);
   let finder: Fzf<PromptMatch[]> | undefined;
+
   return {
     recent,
     async find(query: string, signal: AbortSignal): Promise<readonly PromptMatch[]> {
       const trimmed = query.trim();
-      if (trimmed === "") return recent;
-      if (trimmed.length > historyQueryLimit) return [];
+      if (trimmed === "") {
+        return recent;
+      }
+
+      if (trimmed.length > historyQueryLimit) {
+        return [];
+      }
+
       const results: FzfResultItem<PromptMatch>[] = [];
       for (const items of batches) {
         await setImmediate();
-        if (signal.aborted) return [];
-        if (batches.length === 1) finder ??= createFinder(items);
+        if (signal.aborted) {
+          return [];
+        }
+
+        if (batches.length === 1) {
+          finder ??= createFinder(items);
+        }
+
         const batchFinder = finder ?? createFinder(items);
-        for (const result of batchFinder.find(trimmed)) results.push(result);
+        for (const result of batchFinder.find(trimmed)) {
+          results.push(result);
+        }
       }
-      results.sort((a, b) => (a.score === b.score ? a.item.label.length - b.item.label.length : b.score - a.score));
+      results.sort((a, b) =>
+        a.score === b.score ? a.item.label.length - b.item.label.length : b.score - a.score,
+      );
       return results.map(({ item, positions }) => ({ ...item, positions: [...positions] }));
     },
   };

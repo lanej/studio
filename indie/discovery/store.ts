@@ -41,6 +41,7 @@ export class Discoveries {
     supervisionSession?: string,
   ): Discovery {
     const approval = bindHandoffApproval(expected);
+
     return this.change(
       approval.id,
       (row) => {
@@ -53,9 +54,13 @@ export class Discoveries {
         });
         if (specificationApprovalAt !== undefined) {
           const review = prepareSpecificationFreeze(row, "discovery");
-          if (review.kind !== "ready") throw new Error("The specification is no longer ready for approval");
+          if (review.kind !== "ready") {
+            throw new Error("The specification is no longer ready for approval");
+          }
+
           row.specification = freezeReviewedSpecification(review, row, specificationApprovalAt);
         }
+
         const supervision =
           row.handoff?.supervision ??
           (supervisionSession === undefined
@@ -85,10 +90,18 @@ export class Discoveries {
   }
   get(id: string): Discovery {
     const record = this.find(id);
-    if (!record) throw new Error(`Unknown discovery: ${id}`);
+    if (!record) {
+      throw new Error(`Unknown discovery: ${id}`);
+    }
+
     return record;
   }
-  create(project: string, conversation: string, title: string, openSpec?: Discovery["openSpec"]): Discovery {
+  create(
+    project: string,
+    conversation: string,
+    title: string,
+    openSpec?: Discovery["openSpec"],
+  ): Discovery {
     const record: Discovery = {
       id: randomUUID(),
       title,
@@ -112,8 +125,10 @@ export class Discoveries {
         previous.approved === undefined ||
         specification?.status !== SpecStatus.Frozen ||
         root === undefined
-      )
+      ) {
         throw new Error("Select a completed handoff with an approved specification to revise");
+      }
+
       const existing = this.list(previous.project).find(
         (record) =>
           record.revises?.discovery === previous.id &&
@@ -121,8 +136,12 @@ export class Discoveries {
           record.handoff === undefined &&
           record.approved === undefined,
       );
-      if (existing !== undefined) return existing;
+      if (existing !== undefined) {
+        return existing;
+      }
+
       const revision = randomUUID();
+
       return this.insert({
         id: randomUUID(),
         title: `${previous.title} · revision ${String(specification.version + 1)}`,
@@ -146,7 +165,9 @@ export class Discoveries {
   private insert(record: Discovery): Discovery {
     const checked = discoverySchema.parse(record);
     seedRevision(checked, this.directory);
-    this.db.query("INSERT INTO discoveries VALUES (?,?,?)").run(checked.id, checked.project, JSON.stringify(checked));
+    this.db
+      .query("INSERT INTO discoveries VALUES (?,?,?)")
+      .run(checked.id, checked.project, JSON.stringify(checked));
     return checked;
   }
   change(id: string, update: (record: Discovery) => void, handoff = false): Discovery {
@@ -159,19 +180,27 @@ export class Discoveries {
     update: (record: Discovery) => void,
     result: (record: Discovery) => string,
   ): OperationWitness {
-    return commitOperation(this.db, id, operationId, command, () => result(this.update(id, update)));
+    return commitOperation(this.db, id, operationId, command, () =>
+      result(this.update(id, update)),
+    );
   }
   private update(id: string, update: (record: Discovery) => void, handoff = false): Discovery {
     const record = this.get(id);
-    if (!handoff && record.handoff && record.handoff.phase !== HandoffPhase.Complete)
-      throw new Error("The approved handoff is pending or uncertain; reconcile it before editing this discovery");
+    if (!handoff && record.handoff && record.handoff.phase !== HandoffPhase.Complete) {
+      throw new Error(
+        "The approved handoff is pending or uncertain; reconcile it before editing this discovery",
+      );
+    }
+
     const native = record.openSpec;
     const retained = record.handoff !== undefined || record.approved !== undefined;
     const previous = record.specification;
     const status = previous?.status;
     const source = previous?.markdown;
     const coverage = previous?.coverageRevision;
-    const previousDraft = record.localProgress ? structuredClone(record.leadPlan.draft) : record.leadPlan.draft;
+    const previousDraft = record.localProgress
+      ? structuredClone(record.leadPlan.draft)
+      : record.leadPlan.draft;
     update(record);
     if (
       !retained &&
@@ -184,8 +213,12 @@ export class Discoveries {
     ) {
       assertCurrentFiles(record, this.directory);
     }
+
     const checked = discoverySchema.parse(record);
-    if (native && !checked.openSpec) throw new Error("Native discovery binding cannot be silently removed");
+    if (native && !checked.openSpec) {
+      throw new Error("Native discovery binding cannot be silently removed");
+    }
+
     if (
       checked.openSpec &&
       (checked.specification ||
@@ -196,8 +229,11 @@ export class Discoveries {
         checked.graph ||
         checked.openSpec.project !== checked.project)
     ) {
-      throw new Error("Native OpenSpec discoveries cannot maintain a parallel Studio plan or handoff");
+      throw new Error(
+        "Native OpenSpec discoveries cannot maintain a parallel Studio plan or handoff",
+      );
     }
+
     reconcileLocalProgress(checked, previousDraft);
     this.db.query("UPDATE discoveries SET record=? WHERE id=?").run(JSON.stringify(checked), id);
     return checked;

@@ -5,6 +5,7 @@ import type { GitHubScheduler } from "./service.js";
 
 export function wireScheduler(service: GitHubScheduler) {
   const value = service.status();
+
   return {
     ...value,
     tickMs: BigInt(value.tickMs),
@@ -24,17 +25,24 @@ const states: Record<ScheduleState, RefreshState> = {
 };
 
 export function wireRefresh(value: ScheduledRefresh | undefined) {
-  if (!value) return undefined;
+  if (!value) {
+    return undefined;
+  }
+
   return {
     state: states[value.state],
     dueAtMs: BigInt(value.dueAtMs),
-    lastAttemptAtMs: value.lastAttemptAtMs === undefined ? undefined : BigInt(value.lastAttemptAtMs),
+    lastAttemptAtMs:
+      value.lastAttemptAtMs === undefined ? undefined : BigInt(value.lastAttemptAtMs),
     lastError: value.lastError ?? "",
   };
 }
 
 export function wireDetails(value: PullRequestDetails | undefined) {
-  if (!value) return undefined;
+  if (!value) {
+    return undefined;
+  }
+
   return {
     ...value,
     observedAtMs: BigInt(value.observedAtMs),

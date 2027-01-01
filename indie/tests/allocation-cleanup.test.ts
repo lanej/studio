@@ -3,7 +3,10 @@ import { test } from "node:test";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { finishAllocationFixture, settleOwnedAllocationGroup } from "./helpers/allocation-cleanup.ts";
+import {
+  finishAllocationFixture,
+  settleOwnedAllocationGroup,
+} from "./helpers/allocation-cleanup.ts";
 
 for (const fault of ["probe", "signal"] as const) {
   await test(`allocation cleanup retains uncertain evidence and drains resources after ${fault} failure`, async () => {
@@ -26,7 +29,10 @@ for (const fault of ["probe", "signal"] as const) {
             settleOwnedAllocationGroup({
               probe: () => {
                 order.push("probe");
-                if (fault === "probe") throw failure;
+                if (fault === "probe") {
+                  throw failure;
+                }
+
                 return true;
               },
               verify: () => {
@@ -54,8 +60,12 @@ for (const fault of ["probe", "signal"] as const) {
           },
           dispose: async (safe) => {
             order.push(`dispose:${String(safe)}`);
-            if (!safe)
-              throw new Error(`Retained allocation fixture at ${directory}: process settlement is unconfirmed`);
+            if (!safe) {
+              throw new Error(
+                `Retained allocation fixture at ${directory}: process settlement is unconfirmed`,
+              );
+            }
+
             await rm(directory, { recursive: true, force: true });
           },
         });
@@ -66,16 +76,32 @@ for (const fault of ["probe", "signal"] as const) {
         order,
         fault === "probe"
           ? ["abort", "probe", "drain", "reader", "store", "dispose:false"]
-          : ["abort", "probe", "verify owned group", "signal owned group", "drain", "reader", "store", "dispose:false"],
+          : [
+              "abort",
+              "probe",
+              "verify owned group",
+              "signal owned group",
+              "drain",
+              "reader",
+              "store",
+              "dispose:false",
+            ],
       );
       assert.ok(caught instanceof AggregateError);
       const errors: unknown[] = caught.errors;
-      if (fault === "probe") assert.equal(errors[0], primary);
-      else assert.equal(errors.length, 2, "Cleanup-only failures must fail the test too");
+      if (fault === "probe") {
+        assert.equal(errors[0], primary);
+      } else {
+        assert.equal(errors.length, 2, "Cleanup-only failures must fail the test too");
+      }
+
       assert.ok(errors.some((error) => error instanceof Error && error.cause === failure));
       assert.ok(
         errors.some(
-          (error) => error instanceof Error && error.cause instanceof Error && error.cause.message.includes(directory),
+          (error) =>
+            error instanceof Error &&
+            error.cause instanceof Error &&
+            error.cause.message.includes(directory),
         ),
       );
       assert.equal(await readFile(evidence, "utf8"), "retained evidence");

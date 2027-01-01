@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { acceptedResearchReceipt, interrogationContinuation } from "../discovery/interrogation-continuation.ts";
+import {
+  acceptedResearchReceipt,
+  interrogationContinuation,
+} from "../discovery/interrogation-continuation.ts";
 
 const open = { hasGaps: true, postFreeze: false };
 
@@ -31,10 +34,14 @@ describe("Morris turn continuation", () => {
   });
 
   test("does not continue when all gaps are resolved", () => {
-    expect(interrogationContinuation({ ...open, hasGaps: false, hasProgress: true })).toBe("complete");
+    expect(interrogationContinuation({ ...open, hasGaps: false, hasProgress: true })).toBe(
+      "complete",
+    );
   });
 
   test("permits one post-freeze follow-up without a draft mutation", () => {
-    expect(interrogationContinuation({ ...open, hasProgress: false, postFreeze: true })).toBe("continue");
+    expect(interrogationContinuation({ ...open, hasProgress: false, postFreeze: true })).toBe(
+      "continue",
+    );
   });
 });

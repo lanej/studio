@@ -7,7 +7,11 @@ import type { Amendment, Artifact } from "./morris-refinement.ts";
 
 export function structured(artifacts: Record<Artifact, string>) {
   const spec = parseMorrisSpec(artifacts["spec.md"]);
-  return { spec: spec.draft, plan: parseMorrisPlan(artifacts["plan.md"], spec, ReasoningLevel.Off) };
+
+  return {
+    spec: spec.draft,
+    plan: parseMorrisPlan(artifacts["plan.md"], spec, ReasoningLevel.Off),
+  };
 }
 
 export const initialCoverage = coverageSchema.parse({
@@ -31,12 +35,17 @@ export function editArtifacts(artifacts: Record<Artifact, string>, edits: Amendm
   return next;
 }
 
-export function structuredChanges(before: ReturnType<typeof structured>, after: ReturnType<typeof structured>) {
+export function structuredChanges(
+  before: ReturnType<typeof structured>,
+  after: ReturnType<typeof structured>,
+) {
   const plan = after.plan.tasks.flatMap(({ key, ...task }) => {
     const prior = before.plan.tasks.find((entry) => entry.key === key);
     assert(prior !== undefined, key);
     const changes = Object.fromEntries(
-      Object.entries(task).filter(([field, value]) => !isDeepStrictEqual(Reflect.get(prior, field), value)),
+      Object.entries(task).filter(
+        ([field, value]) => !isDeepStrictEqual(Reflect.get(prior, field), value),
+      ),
     );
     return Object.keys(changes).length === 0 ? [] : [{ op: "amend", key, changes }];
   });

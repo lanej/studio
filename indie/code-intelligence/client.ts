@@ -27,12 +27,14 @@ export enum ServerState {
   Failed = "failed",
   Stopped = "stopped",
 }
+
 export interface ServerSpec {
   name: string;
   command: string;
   args: string[];
   languageId: string;
 }
+
 const scriptLanguages: Record<string, string> = {
   ".js": "javascript",
   ".jsx": "javascriptreact",
@@ -40,10 +42,12 @@ const scriptLanguages: Record<string, string> = {
   ".cjs": "javascript",
   ".tsx": "typescriptreact",
 };
+
 interface Document {
   text: string;
   version: number;
 }
+
 export interface Diagnostics {
   version: number;
   freshness: "versioned" | "unversioned";
@@ -83,25 +87,36 @@ export class LspClient {
       this.fail(error.message);
     });
     this.process.on("exit", (code) => {
-      if (this.state !== ServerState.Stopped) this.fail(`Server exited (${String(code)}). ${this.stderr}`);
+      if (this.state !== ServerState.Stopped) {
+        this.fail(`Server exited (${String(code)}). ${this.stderr}`);
+      }
     });
     this.connection.onError(([error]) => {
       this.fail(error.message);
     });
     this.connection.onClose(() => {
-      if (this.state !== ServerState.Stopped) this.fail("Server connection closed");
+      if (this.state !== ServerState.Stopped) {
+        this.fail("Server connection closed");
+      }
     });
     this.connection.onNotification(PublishDiagnosticsNotification.type, (event) => {
       const document = this.documents.get(event.uri);
-      if (!document || (event.version !== undefined && event.version !== document.version)) return;
+      if (!document || (event.version !== undefined && event.version !== document.version)) {
+        return;
+      }
+
       const diagnostics: Diagnostics = {
         version: document.version,
         freshness: event.version === undefined ? "unversioned" : "versioned",
         items: event.diagnostics,
       };
       this.diagnostics.set(event.uri, diagnostics);
-      for (const observer of this.observers) observer(fileURLToPath(event.uri), diagnostics);
-      for (const listener of this.listeners) listener();
+      for (const observer of this.observers) {
+        observer(fileURLToPath(event.uri), diagnostics);
+      }
+      for (const listener of this.listeners) {
+        listener();
+      }
     });
     this.connection.onRequest("workspace/configuration", (params: { items: unknown[] }) =>
       params.items.map(() => ({})),
@@ -118,6 +133,7 @@ export class LspClient {
 
   onDiagnostics(observer: (path: string, diagnostics: Diagnostics) => void): () => void {
     this.observers.add(observer);
+
     return () => {
       this.observers.delete(observer);
     };
@@ -125,7 +141,10 @@ export class LspClient {
 
   private terminate(signal: NodeJS.Signals): void {
     const pid = this.process.pid;
-    if (pid === undefined) return;
+    if (pid === undefined) {
+      return;
+    }
+
     try {
       process.kill(-pid, signal);
     } catch {
@@ -134,7 +153,10 @@ export class LspClient {
   }
 
   private fail(message: string): void {
-    if (this.state === ServerState.Stopped || this.state === ServerState.Failed) return;
+    if (this.state === ServerState.Stopped || this.state === ServerState.Failed) {
+      return;
+    }
+
     this.state = ServerState.Failed;
     this.failure = `${this.spec.command}: ${message}`;
     this.connection.dispose();
@@ -167,9 +189,17 @@ export class LspClient {
           token,
         ),
       );
-      if (response.capabilities.positionEncoding !== undefined && response.capabilities.positionEncoding !== "utf-16")
+      if (
+        response.capabilities.positionEncoding !== undefined &&
+        response.capabilities.positionEncoding !== "utf-16"
+      ) {
         throw new Error("Server did not negotiate UTF-16 positions");
-      if (this.state === ServerState.Stopped) throw new Error("Server stopped during initialization");
+      }
+
+      if (this.state === ServerState.Stopped) {
+        throw new Error("Server stopped during initialization");
+      }
+
       this.capabilities = response.capabilities;
       await this.connection.sendNotification(InitializedNotification.type, {});
       this.state = ServerState.Ready;
@@ -200,27 +230,40 @@ export class LspClient {
             reject(new Error(`LSP request timed out after ${String(timeoutMs)}ms`));
           }, timeoutMs);
           signal?.addEventListener("abort", abort, { once: true });
-          if (signal?.aborted === true) abort();
+          if (signal?.aborted === true) {
+            abort();
+          }
         }),
       ]);
     } finally {
       clearTimeout(timer);
-      if (abort) signal?.removeEventListener("abort", abort);
+      if (abort) {
+        signal?.removeEventListener("abort", abort);
+      }
+
       cancellation.dispose();
     }
   }
 
   async sync(path: string): Promise<{ uri: string; version: number }> {
     await this.ready;
-    if (this.state !== ServerState.Ready) throw new Error(this.failure ?? "Server stopped");
+    if (this.state !== ServerState.Ready) {
+      throw new Error(this.failure ?? "Server stopped");
+    }
+
     const uri = pathToFileURL(path).href;
     const text = await readFile(path, "utf8");
     const previous = this.documents.get(uri);
-    if (previous?.text === text) return { uri, version: previous.version };
+    if (previous?.text === text) {
+      return { uri, version: previous.version };
+    }
+
     const sync = this.capabilities.textDocumentSync;
     const kind = typeof sync === "number" ? sync : sync?.change;
-    if (previous && (kind === TextDocumentSyncKind.None || kind === undefined))
+    if (previous && (kind === TextDocumentSyncKind.None || kind === undefined)) {
       throw new Error("Server does not support document synchronization");
+    }
+
     const version = (previous?.version ?? 0) + 1;
     this.documents.set(uri, { text, version });
     this.diagnostics.delete(uri);
@@ -258,11 +301,14 @@ export class LspClient {
         contentChanges,
       });
     }
-    if (typeof sync === "object" && sync.save !== undefined && sync.save !== false)
+
+    if (typeof sync === "object" && sync.save !== undefined && sync.save !== false) {
       await this.connection.sendNotification(DidSaveTextDocumentNotification.type, {
         textDocument: { uri },
         ...(typeof sync.save === "object" && sync.save.includeText === true ? { text } : {}),
       });
+    }
+
     return { uri, version };
   }
 
@@ -270,21 +316,35 @@ export class LspClient {
     for (const uri of this.documents.keys()) {
       const path = fileURLToPath(uri);
       try {
-        if ((await realpath(path)) !== path) throw new Error("An opened LSP document became a symbolic link");
+        if ((await realpath(path)) !== path) {
+          throw new Error("An opened LSP document became a symbolic link");
+        }
+
         await this.sync(path);
       } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+          throw error;
+        }
+
         this.documents.delete(uri);
         this.diagnostics.delete(uri);
-        await this.connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } });
+        await this.connection.sendNotification(DidCloseTextDocumentNotification.type, {
+          textDocument: { uri },
+        });
       }
     }
   }
 
   async request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
     await this.ready;
-    if (this.state !== ServerState.Ready) throw new Error(this.failure ?? "Server stopped");
-    return this.bounded((token) => this.connection.sendRequest<unknown>(method, params, token), signal);
+    if (this.state !== ServerState.Ready) {
+      throw new Error(this.failure ?? "Server stopped");
+    }
+
+    return this.bounded(
+      (token) => this.connection.sendRequest<unknown>(method, params, token),
+      signal,
+    );
   }
 
   supports(capability: keyof ServerCapabilities): boolean {
@@ -295,13 +355,23 @@ export class LspClient {
   async documentOutline(path: string): Promise<{ text: string; symbols: unknown } | undefined> {
     const uri = pathToFileURL(path).href;
     const document = this.documents.get(uri);
-    if (!document || document.text.length > 1024 * 1024 || !this.supports("documentSymbolProvider")) return undefined;
+    if (
+      !document ||
+      document.text.length > 1024 * 1024 ||
+      !this.supports("documentSymbolProvider")
+    ) {
+      return undefined;
+    }
+
     const symbols = await this.request(
       "textDocument/documentSymbol",
       { textDocument: { uri } },
       AbortSignal.timeout(300),
     );
-    if (this.documents.get(uri) !== document) return undefined;
+    if (this.documents.get(uri) !== document) {
+      return undefined;
+    }
+
     return { text: document.text, symbols };
   }
 
@@ -310,7 +380,10 @@ export class LspClient {
     if (!this.diagnostics.has(uri)) {
       await new Promise<void>((resolve) => {
         const finish = () => {
-          if (this.diagnostics.get(uri)?.version !== version) return;
+          if (this.diagnostics.get(uri)?.version !== version) {
+            return;
+          }
+
           clearTimeout(timer);
           this.listeners.delete(finish);
           resolve();
@@ -322,16 +395,24 @@ export class LspClient {
         this.listeners.add(finish);
       });
     }
+
     return this.diagnostics.get(uri);
   }
 
   async stop(): Promise<void> {
-    if (this.state === ServerState.Stopped) return;
+    if (this.state === ServerState.Stopped) {
+      return;
+    }
+
     const ready = this.state === ServerState.Ready;
     this.state = ServerState.Stopped;
     try {
       if (ready) {
-        await this.bounded((token) => this.connection.sendRequest(ShutdownRequest.type, token), undefined, 2000);
+        await this.bounded(
+          (token) => this.connection.sendRequest(ShutdownRequest.type, token),
+          undefined,
+          2000,
+        );
         await this.connection.sendNotification(ExitNotification.type);
       }
     } catch {
@@ -339,7 +420,11 @@ export class LspClient {
     } finally {
       this.connection.dispose();
       this.terminate("SIGTERM");
-      if (this.process.pid !== undefined && this.process.exitCode === null && this.process.signalCode === null) {
+      if (
+        this.process.pid !== undefined &&
+        this.process.exitCode === null &&
+        this.process.signalCode === null
+      ) {
         await new Promise<void>((resolve) => {
           const finished = () => {
             clearTimeout(timer);
@@ -350,6 +435,7 @@ export class LspClient {
           this.process.once("exit", finished);
         });
       }
+
       // Complete cleanup before Pi exits, including children whose server parent has stopped.
       this.terminate("SIGKILL");
     }

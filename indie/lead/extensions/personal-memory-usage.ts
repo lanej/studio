@@ -4,6 +4,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 
 const counts = "provider, model, attempts, reported, total, input, output, cache_read, cache_write";
+
 type UsageRow = {
   provider: string;
   model: string;
@@ -18,15 +19,23 @@ type UsageRow = {
 
 export function hasReportedUsage(usage: Usage): boolean {
   const values = [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
-  return usage.totalTokens > 0 && values.every((value) => Number.isSafeInteger(value) && value >= 0);
+
+  return (
+    usage.totalTokens > 0 && values.every((value) => Number.isSafeInteger(value) && value >= 0)
+  );
 }
 
 function readLegacyUsage(directory: string): UsageRow[] {
   const path = join(directory, "sessions.db");
   try {
-    if (!lstatSync(path).isFile()) return [];
+    if (!lstatSync(path).isFile()) {
+      return [];
+    }
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return [];
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
+      return [];
+    }
+
     throw error;
   }
   const legacy = new Database(path, { readwrite: true });
@@ -34,11 +43,15 @@ function readLegacyUsage(directory: string): UsageRow[] {
     legacy.run("PRAGMA query_only = ON");
     if (
       legacy
-        .query<unknown, []>("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'studio_memory_usage'")
+        .query<
+          unknown,
+          []
+        >("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'studio_memory_usage'")
         .get() === null
     ) {
       return [];
     }
+
     return legacy.query<UsageRow, []>(`SELECT ${counts} FROM studio_memory_usage`).all();
   } finally {
     legacy.close();
@@ -50,7 +63,10 @@ export class PersonalMemoryUsage {
   private closed = false;
 
   initialize(directory: string): void {
-    if (this.closed || this.database) return;
+    if (this.closed || this.database) {
+      return;
+    }
+
     const database = new Database(join(directory, "usage.db"), { create: true });
     try {
       database.run("PRAGMA busy_timeout = 5000");
@@ -72,7 +88,10 @@ export class PersonalMemoryUsage {
       database
         .transaction(() => {
           const version = database.query<{ user_version: number }, []>("PRAGMA user_version").get();
-          if (version?.user_version !== 0) return;
+          if (version?.user_version !== 0) {
+            return;
+          }
+
           const rows = readLegacyUsage(directory);
           const insert = database.query(`
           INSERT INTO studio_memory_usage (${counts}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -81,15 +100,27 @@ export class PersonalMemoryUsage {
             total = total + excluded.total, input = input + excluded.input, output = output + excluded.output,
             cache_read = cache_read + excluded.cache_read, cache_write = cache_write + excluded.cache_write
         `);
-          for (const { provider, model, attempts, reported, total, input, output, cache_read, cache_write } of rows) {
+          for (const {
+            provider,
+            model,
+            attempts,
+            reported,
+            total,
+            input,
+            output,
+            cache_read,
+            cache_write,
+          } of rows) {
             const values = [attempts, reported, total, input, output, cache_read, cache_write];
             if (
               typeof provider !== "string" ||
               typeof model !== "string" ||
               reported > attempts ||
               !values.every((value) => Number.isSafeInteger(value) && value >= 0)
-            )
+            ) {
               continue;
+            }
+
             insert.run(provider, model, ...values);
           }
           database.run("PRAGMA user_version = 1");
@@ -101,7 +132,10 @@ export class PersonalMemoryUsage {
   }
 
   recordAttempt(provider: string, model: string): boolean {
-    if (!this.database) return false;
+    if (!this.database) {
+      return false;
+    }
+
     this.database
       .query(
         `
@@ -114,8 +148,17 @@ export class PersonalMemoryUsage {
   }
 
   recordUsage(provider: string, model: string, usage: Usage): void {
-    if (!hasReportedUsage(usage)) return;
-    const values = [usage.totalTokens, usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
+    if (!hasReportedUsage(usage)) {
+      return;
+    }
+
+    const values = [
+      usage.totalTokens,
+      usage.input,
+      usage.output,
+      usage.cacheRead,
+      usage.cacheWrite,
+    ];
     this.database
       ?.query(
         `
@@ -129,7 +172,10 @@ export class PersonalMemoryUsage {
   }
 
   describe(): string {
-    if (!this.database) return "Background memory usage: unavailable.";
+    if (!this.database) {
+      return "Background memory usage: unavailable.";
+    }
+
     const rows = this.database
       .query<UsageRow, []>(
         `
@@ -137,7 +183,10 @@ export class PersonalMemoryUsage {
     `,
       )
       .all();
-    if (rows.length === 0) return "Background memory usage: no requests recorded.";
+    if (rows.length === 0) {
+      return "Background memory usage: no requests recorded.";
+    }
+
     const lines = rows.map((row) => {
       const tokens =
         row.reported === 0

@@ -26,16 +26,21 @@ export function createCallout(
   const heading = selectorText(content.heading).replace(/\s+/gu, " ").trim();
   const symbol = selectorText(content.symbol ?? "").trim();
   const body = new Markdown(selectorText(content.text), 0, 0, theme.markdown);
+
   return {
     invalidate() {
       body.invalidate();
     },
     render(width) {
-      if (width <= 0) return [];
+      if (width <= 0) {
+        return [];
+      }
+
       const rule = width >= 4 ? `${theme.accent("▎")} ` : "";
       const inner = width - visibleWidth(rule);
       const withSymbol = symbol === "" ? heading : `${symbol} ${heading}`;
       const title = visibleWidth(withSymbol) <= inner ? withSymbol : heading;
+
       return [
         ...wrapTextWithAnsi(theme.accent(theme.bold(title)), inner),
         ...body.render(inner),

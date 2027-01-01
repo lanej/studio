@@ -40,12 +40,16 @@ function specificationRows(
           ? property.recorded && !basisCurrent
           : (basisCurrent || !property.recorded) && conditionStates[property.status] === state,
       ).length;
-      if (total === 0) continue;
+      if (total === 0) {
+        continue;
+      }
+
       const mark = stale ? conditionMark({ stale: true }) : conditionMark({ state });
       const color = mark.tone === "review" ? "thinkingHigh" : mark.tone;
       badges.push(theme.fg(color, `${mark.glyph} ${String(total)} ${mark.label.toLowerCase()}`));
     }
   }
+
   const status = !spec
     ? "No saved specification"
     : `${spec.status === SpecStatus.Frozen ? "◆ Frozen" : "◇ Draft"} · v${String(spec.version)}`;
@@ -54,21 +58,36 @@ function specificationRows(
     objective === undefined
       ? renderPlanSummary(draft.summary, width)
       : wrapTextWithAnsi(theme.fg("text", inline(objective)), width);
-  return [...wrapTextWithAnsi([heading(theme, "Specification", status), ...badges].join("   "), width), ...lines];
+
+  return [
+    ...wrapTextWithAnsi([heading(theme, "Specification", status), ...badges].join("   "), width),
+    ...lines,
+  ];
 }
 
 export function beadNames(draft: LeadDraft): ReadonlyMap<string, string> {
   const titles = draft.tasks.map(({ title }) => inline(title));
+
   return new Map(
     draft.tasks.map(({ key }, index) => {
       const title = titles[index] ?? key;
-      return [key, titles.indexOf(title) === titles.lastIndexOf(title) ? title : `${title} (${inline(key)})`];
+
+      return [
+        key,
+        titles.indexOf(title) === titles.lastIndexOf(title) ? title : `${title} (${inline(key)})`,
+      ];
     }),
   );
 }
 
-export function reviewBullet(theme: ReviewTheme, width: number, text: string, id?: string): string[] {
+export function reviewBullet(
+  theme: ReviewTheme,
+  width: number,
+  text: string,
+  id?: string,
+): string[] {
   const label = id === undefined ? "" : `${theme.fg("accent", theme.bold(selectorText(id)))}  `;
+
   return wrapTextWithAnsi(label + selectorText(text), width - 2).map(
     (line, index) => (index === 0 ? theme.fg("muted", "• ") : "  ") + line,
   );
@@ -95,7 +114,8 @@ function graphRows(
     const order =
       task.blockedBy.length === 0
         ? theme.fg("muted", "No prerequisites")
-        : theme.fg("accent", "After  ") + task.blockedBy.map((key) => names.get(key) ?? inline(key)).join(" · ");
+        : theme.fg("accent", "After  ") +
+          task.blockedBy.map((key) => names.get(key) ?? inline(key)).join(" · ");
     rows.push(
       "",
       ...wrap(`${theme.bold(inline(task.title))}  ${theme.fg("muted", inline(task.key))}`),
@@ -123,13 +143,19 @@ function deliveryRows(
   for (const { publisher, local } of groups) {
     published.add(publisher.key);
     rows.push(
-      ...wrapTextWithAnsi(theme.fg("text", theme.bold(names.get(publisher.key) ?? inline(publisher.key))), width),
+      ...wrapTextWithAnsi(
+        theme.fg("text", theme.bold(names.get(publisher.key) ?? inline(publisher.key))),
+        width,
+      ),
     );
     if (local.length > 0) {
-      for (const task of local) published.add(task.key);
+      for (const task of local) {
+        published.add(task.key);
+      }
       rows.push(
         ...wrapTextWithAnsi(
-          theme.fg("muted", "  Also includes ") + local.map(({ key }) => names.get(key) ?? inline(key)).join(", "),
+          theme.fg("muted", "  Also includes ") +
+            local.map(({ key }) => names.get(key) ?? inline(key)).join(", "),
           width,
         ),
       );
@@ -139,8 +165,14 @@ function deliveryRows(
   if (staying.length > 0) {
     rows.push("");
     rows.push(...wrapTextWithAnsi(theme.fg("text", theme.bold("Stays local")), width));
-    rows.push(...wrapTextWithAnsi(staying.map(({ key }) => names.get(key) ?? inline(key)).join(", "), width));
+    rows.push(
+      ...wrapTextWithAnsi(
+        staying.map(({ key }) => names.get(key) ?? inline(key)).join(", "),
+        width,
+      ),
+    );
   }
+
   const rule =
     draft.pullRequestMerge === "manual"
       ? "Manual approval"
@@ -157,11 +189,17 @@ export function handoffOverview(
   draft: LeadDraft,
   specification: LeadSpecification | undefined,
 ): string[] {
-  if (width < 1) return [];
+  if (width < 1) {
+    return [];
+  }
+
   const summary = specificationRows(theme, width, draft, specification);
   const groups = publicationGroups(draft);
-  if (groups.length === 0) return [...summary, "", ...graphRows(theme, width, draft, specification, true)];
-  if (width < 88)
+  if (groups.length === 0) {
+    return [...summary, "", ...graphRows(theme, width, draft, specification, true)];
+  }
+
+  if (width < 88) {
     return [
       ...summary,
       "",
@@ -169,13 +207,21 @@ export function handoffOverview(
       "",
       ...deliveryRows(theme, width, draft, groups),
     ];
+  }
+
   const leftWidth = Math.floor((width - 3) * 0.64);
   const left = graphRows(theme, leftWidth, draft, specification);
   const right = deliveryRows(theme, width - leftWidth - 3, draft, groups);
   const divider = theme.fg("borderMuted", " │ ");
   const body = Array.from({ length: Math.max(left.length, right.length) }, (_, index) => {
     const line = left[index] ?? "";
-    return line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) + divider + (right[index] ?? "");
+
+    return (
+      line +
+      " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) +
+      divider +
+      (right[index] ?? "")
+    );
   });
   return [...summary, "", ...body];
 }

@@ -20,6 +20,7 @@ const authoritySchema = z.looseObject({
   controllerSession: z.string().optional(),
   controllerSessionFile: z.string().optional(),
 });
+
 export interface BackgroundAuthority {
   target: string;
   process: {
@@ -38,12 +39,20 @@ export interface BackgroundAuthority {
 
 function ownerUid(): number {
   const uid = process.getuid?.();
-  if (uid === undefined) throw new Error("Native background runtime inspection requires a Unix owner");
+  if (uid === undefined) {
+    throw new Error("Native background runtime inspection requires a Unix owner");
+  }
+
   return uid;
 }
 
-function processBinding(record: z.infer<typeof authoritySchema>): BackgroundAuthority["process"] | undefined {
-  if (record.pid === undefined || record.started === undefined) return undefined;
+function processBinding(
+  record: z.infer<typeof authoritySchema>,
+): BackgroundAuthority["process"] | undefined {
+  if (record.pid === undefined || record.started === undefined) {
+    return undefined;
+  }
+
   const result = spawnSync("ps", ["-p", String(record.pid), "-o", "uid=,lstart="], {
     encoding: "utf8",
     env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
@@ -52,15 +61,24 @@ function processBinding(record: z.infer<typeof authoritySchema>): BackgroundAuth
     try {
       process.kill(record.pid, 0);
     } catch (error) {
-      if (z.object({ code: z.literal("ESRCH") }).safeParse(error).success) return null;
+      if (z.object({ code: z.literal("ESRCH") }).safeParse(error).success) {
+        return null;
+      }
     }
     return undefined;
   }
+
   const match = result.stdout.trim().match(/^(\d+)\s+(.+)$/u);
-  if (match?.[2] === undefined || Number(match[1]) !== ownerUid()) return undefined;
+  if (match?.[2] === undefined || Number(match[1]) !== ownerUid()) {
+    return undefined;
+  }
+
   if (match[2] !== record.started) {
-    return /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/u.test(record.started) ? null : undefined;
+    return /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/u.test(record.started)
+      ? null
+      : undefined;
   } // Both values use this owner's UTC OS start scheme.
+
   return {
     pid: record.pid,
     start_identity: record.started,
@@ -68,11 +86,15 @@ function processBinding(record: z.infer<typeof authoritySchema>): BackgroundAuth
     owner_verified: true,
   };
 }
+
 /** Read the owning runtime ledger without creating, draining, cancelling or recovering it. */
 export function backgroundAuthorities(): BackgroundAuthority[] {
   const directory = stateDirectory();
   const path = join(directory, "runtime.sqlite");
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) {
+    return [];
+  }
+
   const parent = lstatSync(directory);
   const info = lstatSync(path);
   if (
@@ -81,21 +103,31 @@ export function backgroundAuthorities(): BackgroundAuthority[] {
     (parent.mode & 0o077) !== 0 ||
     !info.isFile() ||
     info.uid !== ownerUid()
-  )
+  ) {
     throw new Error("Native runtime ledger is not private and owned");
+  }
+
   const database = new Database(path, { readonly: true });
   try {
     database.run("PRAGMA busy_timeout=1000");
     const rows = database
-      .query("SELECT kind,id,record FROM records WHERE kind IN ('supervisor','allocation','attempt')")
+      .query(
+        "SELECT kind,id,record FROM records WHERE kind IN ('supervisor','allocation','attempt')",
+      )
       .all();
     const authorities: BackgroundAuthority[] = [];
     for (const value of rows) {
       const row = rowSchema.parse(value);
       const record = authoritySchema.parse(JSON.parse(row.record));
-      if (row.kind === "attempt" && record.phase === "complete" && record.launchSettled === true) continue;
+      if (row.kind === "attempt" && record.phase === "complete" && record.launchSettled === true) {
+        continue;
+      }
+
       const process = processBinding(record);
-      if (process === null && row.kind !== "attempt") continue;
+      if (process === null && row.kind !== "attempt") {
+        continue;
+      }
+
       authorities.push({
         target: `runtime:${row.kind}:${record.id}`,
         process: process ?? null,

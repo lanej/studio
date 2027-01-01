@@ -5,7 +5,11 @@ import {
   DomainMergeOverviewOperationsItemState as OperationState,
   type DomainMergeOverviewOperationsItem as Operation,
 } from "../gen/octomanager/v2/domain_pb.js";
-import { GitHubForecastState, RefreshState, type GitHubRateBudget } from "../gen/octomanager/v2/github_pb.js";
+import {
+  GitHubForecastState,
+  RefreshState,
+  type GitHubRateBudget,
+} from "../gen/octomanager/v2/github_pb.js";
 import { IssueStage, IssueWaiting } from "../gen/octomanager/v2/issues_pb.js";
 import { RepairState } from "../gen/octomanager/v2/repairs_pb.js";
 import {
@@ -29,13 +33,24 @@ import { dashboardLink, markdownReference, type DashboardLink } from "./links.js
 import type { DashboardGlyph } from "./theme.js";
 
 export const primary = ["Attention", "Deliveries", "Activity"] as const;
-export const diagnostics = ["Reviews", "Output", "Runtime", "Tracking", "GitHub", "Issues"] as const;
+export const diagnostics = [
+  "Reviews",
+  "Output",
+  "Runtime",
+  "Tracking",
+  "GitHub",
+  "Issues",
+] as const;
+
 export type Screen = (typeof primary)[number] | (typeof diagnostics)[number];
+
 export type StatusTone = "neutral" | "info" | "success" | "warning" | "danger" | "accent";
+
 type DetailFact = {
   label: string;
   value: string;
 };
+
 export type DetailLine =
   | string
   | (DetailFact & { kind: "pill"; tone: StatusTone; glyph?: DashboardGlyph })
@@ -53,6 +68,7 @@ export interface DeliveryPresentation {
   authority: DetailLine[];
   feedback: DetailLine[];
 }
+
 export interface RecordView {
   id: string;
   label: string;
@@ -68,18 +84,31 @@ export interface RecordView {
 }
 
 export function safeText(value: string): string {
-  return value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, (character) => (character === "\n" ? "\n" : " "));
+  return value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, (character) =>
+    character === "\n" ? "\n" : " ",
+  );
 }
 
 export function enumName(names: Partial<Record<number, string>>, value?: number): string {
-  return value === undefined ? "unknown" : (names[value]?.toLowerCase().replaceAll("_", " ") ?? "unknown");
+  return value === undefined
+    ? "unknown"
+    : (names[value]?.toLowerCase().replaceAll("_", " ") ?? "unknown");
 }
 
-function field(name: string, value: string | bigint | number | undefined, fallback = "Unknown"): string {
+function field(
+  name: string,
+  value: string | bigint | number | undefined,
+  fallback = "Unknown",
+): string {
   return `${name}: ${value === undefined || value === "" ? fallback : String(value)}`;
 }
 
-function pill(label: string, value: string | undefined, tone: StatusTone, glyph?: DashboardGlyph): DetailLine {
+function pill(
+  label: string,
+  value: string | undefined,
+  tone: StatusTone,
+  glyph?: DashboardGlyph,
+): DetailLine {
   return {
     kind: "pill",
     label,
@@ -91,8 +120,16 @@ function pill(label: string, value: string | undefined, tone: StatusTone, glyph?
 
 function reference(label: string, url: string): DetailLine {
   const link = dashboardLink(url);
-  if (!link) return field(label, url === "" ? undefined : "Unsupported URL");
-  const line: Extract<DetailLine, { kind: "link" }> = { kind: "link", label, value: link.label, link };
+  if (!link) {
+    return field(label, url === "" ? undefined : "Unsupported URL");
+  }
+
+  const line: Extract<DetailLine, { kind: "link" }> = {
+    kind: "link",
+    label,
+    value: link.label,
+    link,
+  };
   return line;
 }
 
@@ -128,8 +165,14 @@ function enumTone(tones: Partial<Record<number, StatusTone>>, value?: number): S
 }
 
 function prStateTone(state: string | undefined): StatusTone {
-  if (state === "merged") return "success";
-  if (state === "open") return "info";
+  if (state === "merged") {
+    return "success";
+  }
+
+  if (state === "open") {
+    return "info";
+  }
+
   return "neutral";
 }
 
@@ -159,7 +202,10 @@ export function prLabel(url: string): string {
 }
 
 export function browserURL(value: string): string | undefined {
-  if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/u.test(value)) return value;
+  if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/u.test(value)) {
+    return value;
+  }
+
   return undefined;
 }
 
@@ -170,12 +216,18 @@ function jobURL(job: Snapshot["jobs"][number]): string | undefined {
 
 function subjectRecords(snapshot: Snapshot, trackedOnly: boolean) {
   const subjects = new Map<string, TrackedPullRequest | undefined>();
-  for (const pr of snapshot.tracking?.prs ?? []) subjects.set(pr.url, pr);
-  if (!trackedOnly)
+  for (const pr of snapshot.tracking?.prs ?? []) {
+    subjects.set(pr.url, pr);
+  }
+  if (!trackedOnly) {
     for (const job of snapshot.jobs) {
       const url = jobURL(job);
-      if (url !== undefined && !subjects.has(url)) subjects.set(url, undefined);
+      if (url !== undefined && !subjects.has(url)) {
+        subjects.set(url, undefined);
+      }
     }
+  }
+
   return subjects;
 }
 
@@ -206,68 +258,163 @@ function prRecord(
   const repairs = snapshot.repairs.filter((repair) => repair.prId === pr?.id);
   const activeRepair = latest(
     repairs.filter((repair) => {
-      if (repair.state === RepairState.UNCERTAIN) return true;
+      if (repair.state === RepairState.UNCERTAIN) {
+        return true;
+      }
+
       const head = observation?.headSha ?? "";
       const originalHead = repair.originalHead ?? "";
-      if (head !== "" && originalHead !== "" && originalHead !== head && repair.resultHead !== head) return false;
-      if (repair.state !== RepairState.FAILED && repair.state !== RepairState.BLOCKED) return true;
+      if (
+        head !== "" &&
+        originalHead !== "" &&
+        originalHead !== head &&
+        repair.resultHead !== head
+      ) {
+        return false;
+      }
+
+      if (repair.state !== RepairState.FAILED && repair.state !== RepairState.BLOCKED) {
+        return true;
+      }
+
       const target = observation?.targetBase;
+
       return [
         [repair.targetSha, target?.sha],
         [repair.targetRef, target?.ref],
-      ].every(([previous = "", observed = ""]) => previous === "" || observed === "" || previous === observed);
+      ].every(
+        ([previous = "", observed = ""]) =>
+          previous === "" || observed === "" || previous === observed,
+      );
     }),
   );
   const conditions: Condition[] = [];
-  if (pr === undefined) conditions.push([60, "Not enrolled for tracking", "Enroll from the owning session."]);
-  if (merge?.state === "merged" || observation?.lifecycle === "merged")
-    conditions.push([-2, "Merge confirmed", "Inspect the delivery receipt. Task acceptance is separate."]);
-  if (observation?.lifecycle === "closed") conditions.push([-1, "PR closed", "Inspect retained delivery history."]);
-  if (merge?.state === "uncertain")
-    conditions.push([0, "Merge outcome unknown", "Reconcile the saved merge operation in Activity."]);
-  if (merge?.chainState === "cancelled" && merge.state !== "cancelled")
+  if (pr === undefined) {
+    conditions.push([60, "Not enrolled for tracking", "Enroll from the owning session."]);
+  }
+
+  if (merge?.state === "merged" || observation?.lifecycle === "merged") {
+    conditions.push([
+      -2,
+      "Merge confirmed",
+      "Inspect the delivery receipt. Task acceptance is separate.",
+    ]);
+  }
+
+  if (observation?.lifecycle === "closed") {
+    conditions.push([-1, "PR closed", "Inspect retained delivery history."]);
+  }
+
+  if (merge?.state === "uncertain") {
+    conditions.push([
+      0,
+      "Merge outcome unknown",
+      "Reconcile the saved merge operation in Activity.",
+    ]);
+  }
+
+  if (merge?.chainState === "cancelled" && merge.state !== "cancelled") {
     conditions.push([1, "Stopped with reconciliation pending", "Confirm the in-flight outcome."]);
-  if (activeRepair?.state === RepairState.UNCERTAIN)
+  }
+
+  if (activeRepair?.state === RepairState.UNCERTAIN) {
     conditions.push([2, "Repair outcome unknown", "Inspect the saved repair before retrying."]);
+  }
+
   if (
     pr !== undefined &&
-    (!pr.enabled || pr.trackingState === TrackingState.ARCHIVED || pr.trackingState === TrackingState.DISABLED)
-  )
+    (!pr.enabled ||
+      pr.trackingState === TrackingState.ARCHIVED ||
+      pr.trackingState === TrackingState.DISABLED)
+  ) {
     conditions.push([50, "Monitoring stopped", "Inspect enrollment and retained evidence."]);
-  if (merge?.chainState === "paused") conditions.push([40, "Merge chain paused", "Inspect the chain before resuming."]);
-  if (merge?.state === "cancelled")
-    conditions.push([45, "Automatic merge stopped", "Inspect the open PR before authorizing further work."]);
-  if (pr?.ownerAgentId === "") conditions.push([20, "Responsible owner missing", "Assign the owning session."]);
-  if (activeRepair?.state === RepairState.FAILED || activeRepair?.state === RepairState.BLOCKED)
-    conditions.push([25, "Repair needs attention", "Inspect the retained blocker and repair attempt."]);
-  if (merge?.state === "blocked") conditions.push([30, "Merge blocked", "Inspect the coordinator's reported blocker."]);
+  }
+
+  if (merge?.chainState === "paused") {
+    conditions.push([40, "Merge chain paused", "Inspect the chain before resuming."]);
+  }
+
+  if (merge?.state === "cancelled") {
+    conditions.push([
+      45,
+      "Automatic merge stopped",
+      "Inspect the open PR before authorizing further work.",
+    ]);
+  }
+
+  if (pr?.ownerAgentId === "") {
+    conditions.push([20, "Responsible owner missing", "Assign the owning session."]);
+  }
+
+  if (activeRepair?.state === RepairState.FAILED || activeRepair?.state === RepairState.BLOCKED) {
+    conditions.push([
+      25,
+      "Repair needs attention",
+      "Inspect the retained blocker and repair attempt.",
+    ]);
+  }
+
+  if (merge?.state === "blocked") {
+    conditions.push([30, "Merge blocked", "Inspect the coordinator's reported blocker."]);
+  }
+
   const actionDetails = actions.flatMap((action): DetailLine[] => {
     const routes = tracking?.deliveries.filter((delivery) => delivery.actionId === action.id) ?? [];
-    const ownerDelivery = latest(routes.filter((delivery) => delivery.recipientAgentId === pr?.ownerAgentId));
-    const current = action.evidenceHeadSha === "" || action.evidenceHeadSha === observation?.headSha;
+    const ownerDelivery = latest(
+      routes.filter((delivery) => delivery.recipientAgentId === pr?.ownerAgentId),
+    );
+    const current =
+      action.evidenceHeadSha === "" || action.evidenceHeadSha === observation?.headSha;
     if (current && action.state === ActionState.OPEN && action.blocker.case !== "checkResults") {
-      if (ownerDelivery?.state === DeliveryState.UNCERTAIN)
-        conditions.push([10, "Feedback delivery uncertain", "Reconcile before sending the feedback again."]);
-      if (ownerDelivery?.state === DeliveryState.UNAVAILABLE || ownerDelivery?.state === DeliveryState.CANCELLED)
-        conditions.push([20, "Owner delivery unavailable", "Inspect the responsible session and delivery outcome."]);
-      if (ownerDelivery?.state === DeliveryState.DELIVERED)
+      if (ownerDelivery?.state === DeliveryState.UNCERTAIN) {
+        conditions.push([
+          10,
+          "Feedback delivery uncertain",
+          "Reconcile before sending the feedback again.",
+        ]);
+      }
+
+      if (
+        ownerDelivery?.state === DeliveryState.UNAVAILABLE ||
+        ownerDelivery?.state === DeliveryState.CANCELLED
+      ) {
+        conditions.push([
+          20,
+          "Owner delivery unavailable",
+          "Inspect the responsible session and delivery outcome.",
+        ]);
+      }
+
+      if (ownerDelivery?.state === DeliveryState.DELIVERED) {
         conditions.push([
           101,
-          ownerDelivery.acknowledgedAtMs === undefined ? "Feedback delivered" : "Owner received feedback",
+          ownerDelivery.acknowledgedAtMs === undefined
+            ? "Feedback delivered"
+            : "Owner received feedback",
           "Await owner assessment.",
         ]);
+      }
     }
-    if (current && (action.state === ActionState.WORKING || action.state === ActionState.ACKNOWLEDGED))
+
+    if (
+      current &&
+      (action.state === ActionState.WORKING || action.state === ActionState.ACKNOWLEDGED)
+    ) {
       conditions.push([
         100,
         `Owner ${enumName(ActionState, action.state)}`,
         "Await disposition and observed resolution.",
       ]);
+    }
+
     return [
       "",
       `• ${action.summary}`,
       ...(action.blocker.case === "reviewFeedback"
-        ? [field("Review source", action.blocker.value.source), field("Reviewer", action.blocker.value.author)]
+        ? [
+            field("Review source", action.blocker.value.source),
+            field("Reviewer", action.blocker.value.author),
+          ]
         : []),
       field("Evidence head", action.evidenceHeadSha),
       reference("Evidence", action.evidenceUrl),
@@ -277,7 +424,11 @@ function prRecord(
           tracking?.agents.find((agent) => agent.id === delivery.recipientAgentId)?.target?.label ??
             delivery.recipientAgentId,
         ),
-        pill("Transport", enumName(DeliveryState, delivery.state), enumTone(transportTones, delivery.state)),
+        pill(
+          "Transport",
+          enumName(DeliveryState, delivery.state),
+          enumTone(transportTones, delivery.state),
+        ),
         delivery.acknowledgedAtMs !== undefined
           ? pill("Receipt", "Acknowledged", "success")
           : delivery.messageSequence === undefined
@@ -287,50 +438,70 @@ function prRecord(
           ? []
           : [field("Receipt recorded", time(delivery.acknowledgedAtMs))]),
       ]),
-      pill("Owner disposition", enumName(ActionState, action.state), enumTone(dispositionTones, action.state)),
-    ];
-  });
-  if (pr?.refreshError !== undefined)
-    conditions.push([102, "Observation refresh failed", "Retained evidence may be stale."]);
-  if (observation === undefined)
-    conditions.push([110, "Awaiting first observation", "Wait for coordinator observation."]);
-  if (merge !== undefined && merge.state !== "")
-    conditions.push([105, `Merge ${merge.state.replaceAll("_", " ")}`, merge.detail]);
-  conditions.push([190, "Monitoring PR", "Await feedback or a guarded merge decision."]);
-  const [rank, condition, next] = conditions.toSorted((a, b) => a[0] - b[0])[0] ?? [190, "Unknown", ""];
-  const owner = tracking?.agents.find((agent) => agent.id === pr?.ownerAgentId);
-  const evidence = [observation?.checks, observation?.workflows].flatMap((value, index): DetailLine[] => {
-    const variant = value?.variant;
-    const label = index === 0 ? "Checks" : "Workflows";
-    if (variant?.case !== "variant1" && variant?.case !== "variant2")
-      return [pill(label, !variant ? undefined : "Incomplete", "neutral")];
-    const complete = variant.case === "variant1";
-    const items = variant.value.value?.items ?? [];
-    const head = observation?.headSha;
-    const passed =
-      complete &&
-      head !== undefined &&
-      head !== "" &&
-      items.length > 0 &&
-      items.every(
-        (check) =>
-          check.headSha === head &&
-          (check.status === "completed" || check.status === "success") &&
-          check.conclusion === "success",
-      );
-    return [
       pill(
-        label,
-        passed ? "passed" : complete ? "complete" : "partial",
-        passed ? "success" : complete ? "info" : "warning",
-        passed ? "checksPassed" : undefined,
+        "Owner disposition",
+        enumName(ActionState, action.state),
+        enumTone(dispositionTones, action.state),
       ),
-      ...(variant.value.value?.items.map(
-        (check) =>
-          `  ${check.name ?? "Unknown check"} · ${check.conclusion ?? check.status ?? "unknown"} · ${check.headSha === undefined || check.headSha === "" ? "unpinned" : check.headSha === observation?.headSha ? "current head" : "different head"}`,
-      ) ?? []),
     ];
   });
+  if (pr?.refreshError !== undefined) {
+    conditions.push([102, "Observation refresh failed", "Retained evidence may be stale."]);
+  }
+
+  if (observation === undefined) {
+    conditions.push([110, "Awaiting first observation", "Wait for coordinator observation."]);
+  }
+
+  if (merge !== undefined && merge.state !== "") {
+    conditions.push([105, `Merge ${merge.state.replaceAll("_", " ")}`, merge.detail]);
+  }
+
+  conditions.push([190, "Monitoring PR", "Await feedback or a guarded merge decision."]);
+  const [rank, condition, next] = conditions.toSorted((a, b) => a[0] - b[0])[0] ?? [
+    190,
+    "Unknown",
+    "",
+  ];
+  const owner = tracking?.agents.find((agent) => agent.id === pr?.ownerAgentId);
+  const evidence = [observation?.checks, observation?.workflows].flatMap(
+    (value, index): DetailLine[] => {
+      const variant = value?.variant;
+      const label = index === 0 ? "Checks" : "Workflows";
+      if (variant?.case !== "variant1" && variant?.case !== "variant2") {
+        return [pill(label, !variant ? undefined : "Incomplete", "neutral")];
+      }
+
+      const complete = variant.case === "variant1";
+      const items = variant.value.value?.items ?? [];
+      const head = observation?.headSha;
+      const passed =
+        complete &&
+        head !== undefined &&
+        head !== "" &&
+        items.length > 0 &&
+        items.every(
+          (check) =>
+            check.headSha === head &&
+            (check.status === "completed" || check.status === "success") &&
+            check.conclusion === "success",
+        );
+
+      return [
+        pill(
+          label,
+          passed ? "passed" : complete ? "complete" : "partial",
+          passed ? "success" : complete ? "info" : "warning",
+          passed ? "checksPassed" : undefined,
+        ),
+        ...(variant.value.value?.items.map(
+          (check) =>
+            `  ${check.name ?? "Unknown check"} · ${check.conclusion ?? check.status ?? "unknown"} · ${check.headSha === undefined || check.headSha === "" ? "unpinned" : check.headSha === observation?.headSha ? "current head" : "different head"}`,
+        ) ?? []),
+      ];
+    },
+  );
+
   return {
     rank: rank < 0 ? 200 : rank,
     record: {
@@ -347,7 +518,11 @@ function prRecord(
         observed: time(observation?.observedAtMs),
         identity: [
           field("Owner", owner?.target?.label ?? pr?.ownerAgentId, "Unassigned"),
-          pill("Monitoring", enumName(TrackingState, pr?.trackingState), enumTone(monitoringTones, pr?.trackingState)),
+          pill(
+            "Monitoring",
+            enumName(TrackingState, pr?.trackingState),
+            enumTone(monitoringTones, pr?.trackingState),
+          ),
           pill(
             "PR state",
             observation?.lifecycle,
@@ -358,7 +533,11 @@ function prRecord(
           field("PR base", observation?.baseSha),
           observation?.targetBase?.ref === undefined || observation.targetBase.ref === ""
             ? field("Target branch", undefined)
-            : pill("Target branch", observation.targetBase.ref.replace(/^refs\/heads\//u, ""), "accent"),
+            : pill(
+                "Target branch",
+                observation.targetBase.ref.replace(/^refs\/heads\//u, ""),
+                "accent",
+              ),
           field("Target head", observation?.targetBase?.sha),
         ],
         verification: [
@@ -375,7 +554,11 @@ function prRecord(
           field("Refresh error", pr?.refreshError, "None reported"),
         ],
         authority: [
-          pill("Auto merge", merge?.autoMerge === true ? "On" : "Off", merge?.autoMerge === true ? "info" : "neutral"),
+          pill(
+            "Auto merge",
+            merge?.autoMerge === true ? "On" : "Off",
+            merge?.autoMerge === true ? "info" : "neutral",
+          ),
           field("Authority source", merge?.autoMergeSource),
           pill(
             "Coordinator progress",
@@ -395,7 +578,10 @@ function prRecord(
           ),
           ...(merge?.prerequisiteUrls.map((address) => reference("Requires merge", address)) ?? []),
         ],
-        feedback: actionDetails.length === 0 ? ["No retained actions for this PR."] : actionDetails.slice(1),
+        feedback:
+          actionDetails.length === 0
+            ? ["No retained actions for this PR."]
+            : actionDetails.slice(1),
       },
       detail: [
         ...repairs.flatMap((repair) => [
@@ -413,6 +599,7 @@ function prRecord(
               evidence?.case === "variant1" || evidence?.case === "variant2"
                 ? evidence.value.value?.items.length
                 : undefined;
+
             return [
               "",
               field("Check watch", watch.id),
@@ -421,7 +608,11 @@ function prRecord(
               field("Generation", watch.generation),
               field(
                 "Coverage",
-                evidence?.case === "variant1" ? "Complete" : evidence?.case === "variant2" ? "Partial" : "Unavailable",
+                evidence?.case === "variant1"
+                  ? "Complete"
+                  : evidence?.case === "variant2"
+                    ? "Partial"
+                    : "Unavailable",
               ),
               field("Observed checks", count),
               field("Replacement head", watch.replacementHeadSha),
@@ -455,6 +646,7 @@ export function activityRecords(
       operation.state === OperationState.UNCERTAIN &&
       ((operation.kind === OperationKind.MERGE && operation.phase === OperationPhase.MERGING) ||
         (operation.kind === OperationKind.PREPARE && operation.phase === OperationPhase.PUSHING));
+
     return {
       id: `operation:${operation.id ?? operation.requestId ?? "unknown"}`,
       label: `${enumName(OperationKind, operation.kind)} · ${enumName(OperationState, operation.state)}`,
@@ -479,6 +671,7 @@ export function activityRecords(
   });
   const reports = (page?.activities ?? []).map((activity) => {
     const report = activity.report;
+
     return {
       sequence: activity.sequence,
       id: `report:${String(activity.sequence)}`,
@@ -505,8 +698,13 @@ export function activityRecords(
 }
 
 function quota(name: string, budget: GitHubRateBudget | undefined, sampledAt: bigint, time: Time) {
-  if (budget === undefined) return field(name, "Awaiting quota evidence");
-  const filled = budget.limit === 0 ? 0 : Math.min(28, Math.ceil((budget.remaining / budget.limit) * 28));
+  if (budget === undefined) {
+    return field(name, "Awaiting quota evidence");
+  }
+
+  const filled =
+    budget.limit === 0 ? 0 : Math.min(28, Math.ceil((budget.remaining / budget.limit) * 28));
+
   return [
     name + " quota",
     field(
@@ -524,17 +722,25 @@ function minuteChart(minutes: NonNullable<Snapshot["githubUsage"]>["minutes"]): 
   const levels = "▁▂▃▄▅▆▇█";
   const metrics = ["rest", "graphql", "cacheReuses"] as const;
   const maximum = minutes.reduce(
-    (peak, minute) => metrics.reduce((value, metric) => (minute[metric] > value ? minute[metric] : value), peak),
+    (peak, minute) =>
+      metrics.reduce((value, metric) => (minute[metric] > value ? minute[metric] : value), peak),
     0n,
   );
-  if (minutes.length === 0 || maximum === 0n) return ["No minute traffic recorded"];
+  if (minutes.length === 0 || maximum === 0n) {
+    return ["No minute traffic recorded"];
+  }
+
   return [
     field("Scale", `0–${String(maximum)} per minute · oldest → newest`),
     ...metrics.map(
       (metric) =>
-        (metric === "cacheReuses" ? "Cache:" : metric === "graphql" ? "GraphQL:" : "REST:").padEnd(10) +
+        (metric === "cacheReuses" ? "Cache:" : metric === "graphql" ? "GraphQL:" : "REST:").padEnd(
+          10,
+        ) +
         minutes
-          .map((minute) => (minute[metric] === 0n ? "·" : levels.at(Number((minute[metric] * 7n) / maximum))))
+          .map((minute) =>
+            minute[metric] === 0n ? "·" : levels.at(Number((minute[metric] * 7n) / maximum)),
+          )
           .join(""),
     ),
   ];
@@ -543,7 +749,10 @@ function minuteChart(minutes: NonNullable<Snapshot["githubUsage"]>["minutes"]): 
 function githubRows(snapshot: Snapshot, time: Time, hours: number): RecordView[] {
   const usage = snapshot.githubUsage;
   const schedule = snapshot.githubScheduler;
-  if (usage === undefined) return [];
+  if (usage === undefined) {
+    return [];
+  }
+
   return [
     {
       id: "github",
@@ -589,10 +798,21 @@ function githubRows(snapshot: Snapshot, time: Time, hours: number): RecordView[]
   ];
 }
 
-export function records(screen: Screen, snapshot: Snapshot, time: Time, hours: number): RecordView[] {
-  if (screen === "Activity") return [];
-  if (screen === "GitHub") return githubRows(snapshot, time, hours);
-  if (screen === "Issues")
+export function records(
+  screen: Screen,
+  snapshot: Snapshot,
+  time: Time,
+  hours: number,
+): RecordView[] {
+  if (screen === "Activity") {
+    return [];
+  }
+
+  if (screen === "GitHub") {
+    return githubRows(snapshot, time, hours);
+  }
+
+  if (screen === "Issues") {
     return snapshot.issues.map((issue) => ({
       id: issue.id,
       label: `${issue.title} · ${enumName(IssueStage, issue.stage)}`,
@@ -618,7 +838,9 @@ export function records(screen: Screen, snapshot: Snapshot, time: Time, hours: n
         ...(issue.assignment?.evidence ?? []),
       ].join("\n"),
     }));
-  if ((screen === "Output" || screen === "Runtime") && snapshot.jobs.length === 0)
+  }
+
+  if ((screen === "Output" || screen === "Runtime") && snapshot.jobs.length === 0) {
     return [
       {
         id: "worker",
@@ -630,14 +852,19 @@ export function records(screen: Screen, snapshot: Snapshot, time: Time, hours: n
         ].join("\n"),
       },
     ];
-  if (screen === "Output" || screen === "Runtime")
+  }
+
+  if (screen === "Output" || screen === "Runtime") {
     return snapshot.jobs.map((job) => {
       const url = jobURL(job);
+
       return {
         id: job.id,
         jobId: job.id,
         ...(url === undefined ? {} : { url }),
-        ...(screen === "Output" && job.resultMarkdown !== undefined ? { markdown: job.resultMarkdown } : {}),
+        ...(screen === "Output" && job.resultMarkdown !== undefined
+          ? { markdown: job.resultMarkdown }
+          : {}),
         log: snapshot.recentEvents
           .filter((event) => event.jobId === job.id)
           .slice(-500)
@@ -668,6 +895,8 @@ export function records(screen: Screen, snapshot: Snapshot, time: Time, hours: n
         ].join("\n"),
       };
     });
+  }
+
   return [...subjectRecords(snapshot, screen === "Tracking")]
     .map(([url, pr]) => prRecord(snapshot, url, pr, time))
     .filter(({ rank }) => screen !== "Attention" || rank < 100)
@@ -677,6 +906,7 @@ export function records(screen: Screen, snapshot: Snapshot, time: Time, hours: n
 
 export function refreshDetail(frame: WatchDashboardResponse | undefined, time: Time) {
   const status = frame?.refresh;
+
   return [
     field("Refresh", enumName(RefreshState, status?.state)),
     field("Next eligible", time(status?.dueAtMs)),
@@ -685,11 +915,19 @@ export function refreshDetail(frame: WatchDashboardResponse | undefined, time: T
   ].join("\n");
 }
 
-export function reviewDetail(frame: WatchDashboardResponse | undefined, record: RecordView, time: Time) {
+export function reviewDetail(
+  frame: WatchDashboardResponse | undefined,
+  record: RecordView,
+  time: Time,
+) {
   const review = frame?.pullRequest?.url === record.url ? frame?.pullRequest : undefined;
   const trackedHead = record.observedHead ?? "";
   const differentRevision =
-    review !== undefined && trackedHead !== "" && review.headSha !== "" && trackedHead !== review.headSha;
+    review !== undefined &&
+    trackedHead !== "" &&
+    review.headSha !== "" &&
+    trackedHead !== review.headSha;
+
   return [
     refreshDetail(frame, time),
     review === undefined
@@ -709,7 +947,9 @@ export function reviewDetail(frame: WatchDashboardResponse | undefined, record: 
             `${message.author} · ${message.kind} · ${message.state} · ${time(message.atMs)}`,
             field("Source", markdownReference(message.url)),
             field("Revision", message.commitSha),
-            message.path === "" ? "" : field("Location", `${message.path}:${String(message.line ?? "?")}`),
+            message.path === ""
+              ? ""
+              : field("Location", `${message.path}:${String(message.line ?? "?")}`),
             message.bodyMarkdown,
             ...(message.bodyTruncated ? ["Source body was truncated."] : []),
           ]),

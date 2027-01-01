@@ -24,8 +24,16 @@ export function initializeUsage(db: Database): void {
 }
 
 export function recordUsage(db: Database, time: number, total: number, output: number): void {
-  if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(output) || output < 0 || output > total)
+  if (
+    !Number.isSafeInteger(total) ||
+    total <= 0 ||
+    !Number.isSafeInteger(output) ||
+    output < 0 ||
+    output > total
+  ) {
     return;
+  }
+
   const minute = Math.floor(time / minuteMs);
   db.query(
     "INSERT INTO token_usage VALUES (?, ?, ?) ON CONFLICT(minute) DO UPDATE SET total=total+excluded.total, output=output+excluded.output",
@@ -34,8 +42,12 @@ export function recordUsage(db: Database, time: number, total: number, output: n
 }
 
 export function readUsageSnapshot(db: Database, time: number): UsageSnapshot {
-  if (db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='token_usage'").get() === null)
+  if (
+    db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='token_usage'").get() === null
+  ) {
     return { usage: null, tokenHistory: null };
+  }
+
   const current = Math.floor(time / minuteMs);
   const firstDayMinute = current - retentionMinutes + 1;
   const firstHourMinute = current - hourMinutes + 1;
@@ -46,7 +58,10 @@ export function readUsageSnapshot(db: Database, time: number): UsageSnapshot {
         .query("SELECT minute, total, output FROM token_usage WHERE minute BETWEEN ? AND ?")
         .all(firstDayMinute, current),
     );
-  if (rows.length === 0) return { usage: null, tokenHistory: null };
+  if (rows.length === 0) {
+    return { usage: null, tokenHistory: null };
+  }
+
   const hourBins = Array<number>(retentionMinutes / hourMinutes).fill(0);
   const minuteBins = Array<number>(hourMinutes).fill(0);
   const bins = Array<number>(hourMinutes / rateMinutes).fill(0);
@@ -56,24 +71,37 @@ export function readUsageSnapshot(db: Database, time: number): UsageSnapshot {
   for (const row of rows) {
     const hour = Math.floor((row.minute - firstDayMinute) / hourMinutes);
     hourBins[hour] = (hourBins[hour] ?? 0) + row.total;
-    if (row.minute < firstHourMinute) continue;
+    if (row.minute < firstHourMinute) {
+      continue;
+    }
+
     const minute = row.minute - firstHourMinute;
     minuteBins[minute] = row.total;
     const index = Math.floor(minute / rateMinutes);
     bins[index] = (bins[index] ?? 0) + row.total;
     total += row.total;
     output += row.output;
-    if (row.minute > current - rateMinutes) recent += row.total;
+    if (row.minute > current - rateMinutes) {
+      recent += row.total;
+    }
   }
+
   return {
-    usage: total > 0 ? { tokensPerMinute: Math.round(recent / rateMinutes), total, output, bins } : null,
+    usage:
+      total > 0 ? { tokensPerMinute: Math.round(recent / rateMinutes), total, output, bins } : null,
     tokenHistory: { minuteBins, hourBins },
   };
 }
 
-export function watchUsage(session: AgentSession, save: (now: number, total: number, output: number) => void) {
+export function watchUsage(
+  session: AgentSession,
+  save: (now: number, total: number, output: number) => void,
+) {
   return session.subscribe((event) => {
-    if (event.type !== "message_end" || event.message.role !== "assistant") return;
+    if (event.type !== "message_end" || event.message.role !== "assistant") {
+      return;
+    }
+
     const { totalTokens, output } = event.message.usage;
     try {
       save(Date.now(), totalTokens, output);

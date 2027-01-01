@@ -23,7 +23,11 @@ import type { ObservationInput } from "../src/tracking/types.js";
 const owner = { harness: "codex", endpoint: "local", sessionId: "owner" };
 const url = "https://github.com/owner/repo/pull/1";
 
-function observation(at: number, lifecycle: "open" | "closed" = "open", status = "completed"): ObservationInput {
+function observation(
+  at: number,
+  lifecycle: "open" | "closed" = "open",
+  status = "completed",
+): ObservationInput {
   return {
     observedAt: at,
     headSha: "a".repeat(40),
@@ -55,6 +59,7 @@ async function fixture() {
   let now = 1000;
   const config = defaultTrackingConfig();
   let store = new Store(directory, () => now);
+
   return {
     directory,
     config,
@@ -86,7 +91,10 @@ test("closed PR drains, archives after a final refresh and retains unread final 
     f.store.tracking.observe(pr.id, observation(f.now, "closed"), f.config);
     expect(f.store.tracking.pr(pr.id).state).toBe(TrackingState.Draining);
     const delivery = f.store.tracking.deliveries().at(-1);
-    if (delivery === undefined) throw new Error("No final failure");
+    if (delivery === undefined) {
+      throw new Error("No final failure");
+    }
+
     const inbox = f.store.tracking.inbox;
     const action = f.store.tracking.action(delivery.actionId);
     const notice = f.store.tracking.noticeForAction(action, delivery.recipientAgentId);
@@ -94,7 +102,10 @@ test("closed PR drains, archives after a final refresh and retains unread final 
     const direct = inbox.render(delivery.id, notice);
     inbox.record(delivery.id, direct);
     const message = inbox.get(delivery.id);
-    if (message === undefined) throw new Error("Missing final failure notice");
+    if (message === undefined) {
+      throw new Error("Missing final failure notice");
+    }
+
     const expected = `Checks failed · [owner/repo #1](${url})`;
     expect(direct).toBe(expected);
     expect(renderDigest([message]).body).toBe(expected);
@@ -203,7 +214,9 @@ test("notifications retain cursor on failure, honor conditional reads and reject
   );
   expect(parsed.pollSeconds).toBe(120);
   expect(parsed.updates[0]?.prUrl).toBeUndefined();
-  expect(parseNotificationResponse("HTTP/2.0 304 Not Modified\nX-Poll-Interval: 60\n\n").notModified).toBe(true);
+  expect(
+    parseNotificationResponse("HTTP/2.0 304 Not Modified\nX-Poll-Interval: 60\n\n").notModified,
+  ).toBe(true);
   expect(() => parseNotificationResponse("HTTP/2.0 200 OK\n\n{}")).toThrow();
 });
 test("failed notification pagination resumes its cursor, deduplicates updates and respects rate backoff", async () => {
@@ -211,18 +224,25 @@ test("failed notification pagination resumes its cursor, deduplicates updates an
   let service: NotificationService | undefined, tracking: TrackingService | undefined;
   try {
     const pr = f.store.tracking.track(url, owner);
-    for (let i = 0; i < 2; i++) f.store.tracking.observe(pr.id, observation(f.now, "closed"), f.config);
+    for (let i = 0; i < 2; i++) {
+      f.store.tracking.observe(pr.id, observation(f.now, "closed"), f.config);
+    }
     let fail = true;
     const pages: number[] = [];
     tracking = new TrackingService(f.store.tracking, f.config, () => f.now, {
       read: () =>
-        fail ? Promise.reject(new Error("PR metadata offline")) : Promise.resolve(observation(f.now, "closed")),
+        fail
+          ? Promise.reject(new Error("PR metadata offline"))
+          : Promise.resolve(observation(f.now, "closed")),
     });
     const reader: NotificationReader = {
       identity: () => Promise.resolve("github.com/owner"),
       page: (query) => {
         pages.push(query.page);
-        if (query.page === 2 && fail) return Promise.reject(new Error("Page unavailable"));
+        if (query.page === 2 && fail) {
+          return Promise.reject(new Error("Page unavailable"));
+        }
+
         return Promise.resolve({
           updates: [{ id: "thread", updatedAt: 1000, prUrl: url }],
           more: query.page === 1,
@@ -269,6 +289,7 @@ test("manual disable and retrack fence an already running observation", async ()
     tracking = new TrackingService(f.store.tracking, f.config, () => f.now, {
       read: () => {
         calls++;
+
         return calls === 1
           ? new Promise<ObservationInput>((done) => {
               resolve = done;
@@ -280,7 +301,10 @@ test("manual disable and retrack fence an already running observation", async ()
     f.store.tracking.untrack(pr.id);
     f.store.tracking.track(url, owner);
     const second = tracking.refresh(pr.id);
-    if (resolve === undefined) throw new Error("Read did not begin");
+    if (resolve === undefined) {
+      throw new Error("Read did not begin");
+    }
+
     resolve(observation(f.now, "closed"));
     await Promise.all([first, second]);
     expect(calls).toBe(2);
@@ -295,7 +319,9 @@ test("manual disable and retrack fence an already running observation", async ()
 test("notification access failures retain server retry deadlines", () => {
   const response =
     "HTTP/2 403 Forbidden\r\nDate: Thu, 12 Nov 2026 00:00:00 GMT\r\nRetry-After: 120\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 1794441900\r\n\r\n{}";
-  expect(notificationAccessError(response).retryAt).toBe(Math.max(Date.parse("2026-11-12T00:02:00Z"), 1794441901000));
+  expect(notificationAccessError(response).retryAt).toBe(
+    Math.max(Date.parse("2026-11-12T00:02:00Z"), 1794441901000),
+  );
   expect(notificationAccessError("HTTP/2 401 Unauthorized\r\n\r\n{}").retryAt).toBeUndefined();
 });
 
@@ -306,6 +332,7 @@ test("retirement deadlines expire locally during a shared GitHub cooldown withou
   const service = new TrackingService(f.store.tracking, f.config, () => f.now, {
     read: () => {
       reads++;
+
       return reads === 1
         ? Promise.reject(new GitHubRateLimitError(retryAt))
         : Promise.resolve(observation(f.now, "closed"));
@@ -355,7 +382,11 @@ test("startup retains draining PRs whose cached checks are still running", async
   const f = await fixture();
   try {
     const pr = f.store.tracking.track(url, owner);
-    f.store.tracking.observe(pr.id, { ...observation(f.now, "open", "in_progress"), lifecycle: "merged" }, f.config);
+    f.store.tracking.observe(
+      pr.id,
+      { ...observation(f.now, "open", "in_progress"), lifecycle: "merged" },
+      f.config,
+    );
     f.reopen();
     expect(f.store.tracking.pr(pr.id).state).toBe(TrackingState.Draining);
   } finally {
@@ -373,6 +404,7 @@ test("SDK notification cooldown survives coordinator restart", async () => {
       new GitHubReads(
         (request) => {
           calls++;
+
           return Promise.resolve(
             request.path === "user"
               ? {
@@ -451,7 +483,7 @@ test("queued manual refresh can revisit archived enrollment without restarting a
   }
 });
 
-for (const terminal of ["closed", "merged"] as const)
+for (const terminal of ["closed", "merged"] as const) {
   test(`${terminal} pending review drains through restart; submitted feedback survives archive without replaying pre-closure actions`, async () => {
     const f = await fixture();
     try {
@@ -476,8 +508,13 @@ for (const terminal of ["closed", "merged"] as const)
         },
         f.config,
       );
-      const prior = f.store.tracking.actions().find((action) => action.blocker.kind === "review_feedback");
-      if (prior === undefined) throw new Error("Missing original review action");
+      const prior = f.store.tracking
+        .actions()
+        .find((action) => action.blocker.kind === "review_feedback");
+      if (prior === undefined) {
+        throw new Error("Missing original review action");
+      }
+
       const pending: ObservationInput = {
         ...observation(f.now),
         lifecycle: terminal,
@@ -527,21 +564,35 @@ for (const terminal of ["closed", "merged"] as const)
       expect(f.store.tracking.pr(pr.id).state).toBe(TrackingState.Archived);
       const late = f.store.tracking
         .actions()
-        .find((action) => action.blocker.kind === "review_feedback" && action.blocker.feedback.id === "2");
-      if (late === undefined) throw new Error("Missing late review action");
+        .find(
+          (action) =>
+            action.blocker.kind === "review_feedback" && action.blocker.feedback.id === "2",
+        );
+      if (late === undefined) {
+        throw new Error("Missing late review action");
+      }
+
       const delivery = f.store.tracking.deliveries().find((item) => item.actionId === late.id);
-      if (delivery === undefined) throw new Error("Missing late review delivery");
+      if (delivery === undefined) {
+        throw new Error("Missing late review delivery");
+      }
+
       f.store.tracking.inbox.record(delivery.id, "Late submitted review");
       f.store.tracking.observe(pr.id, submitted, f.config);
       f.reopen();
       expect(f.store.tracking.action(late.id).progress.state).toBe(ActionState.Open);
       expect(f.store.tracking.inbox.get(delivery.id)?.applicable).toBe(true);
-      expect(f.store.tracking.actions().filter((action) => action.blocker.kind === "review_feedback")).toHaveLength(2);
-      expect(f.store.tracking.deliveries().filter((item) => item.actionId === late.id)).toHaveLength(1);
+      expect(
+        f.store.tracking.actions().filter((action) => action.blocker.kind === "review_feedback"),
+      ).toHaveLength(2);
+      expect(
+        f.store.tracking.deliveries().filter((item) => item.actionId === late.id),
+      ).toHaveLength(1);
     } finally {
       await f.close();
     }
   });
+}
 
 test("a pending review cannot extend the original drain deadline", async () => {
   const f = await fixture();

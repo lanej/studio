@@ -15,6 +15,7 @@ export const allocation = z.object({
   owner_id: z.string(),
   state: z.literal("active"),
 });
+
 export enum State {
   Allocating = "allocating",
   Ready = "ready",
@@ -24,6 +25,7 @@ export enum State {
   Cancelled = "cancelled",
   Uncertain = "uncertain",
 }
+
 export const nameSchema = z
   .string()
   .trim()
@@ -61,6 +63,7 @@ export const recordSchema = z.object({
   session: z.string().optional(),
   sessionFile: z.string().optional(),
 });
+
 export type Attempt = z.infer<typeof recordSchema>;
 
 export const textResult = (text: string) => ({

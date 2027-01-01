@@ -29,11 +29,13 @@ export interface VerificationSandbox {
   assertSourceUnchanged(): Promise<void>;
   close(): Promise<void>;
 }
+
 export interface VerificationSnapshot {
   projectRoot: string;
   tree: string;
   branch: string;
 }
+
 const beneath = (path: string, root: string): boolean => {
   const local = relative(root, path);
   return local === "" || (local !== ".." && !local.startsWith("../") && !isAbsolute(local));
@@ -54,7 +56,10 @@ export async function verificationSandbox(
     await mkdir(workspace);
     const dependencies: string[] = [];
     const execute = (args: string[], env?: NodeJS.ProcessEnv) => {
-      if (!snapshot) throw new Error("A source snapshot is required");
+      if (!snapshot) {
+        throw new Error("A source snapshot is required");
+      }
+
       return safeGit(snapshot.projectRoot, checkout, ["--work-tree", workspace, ...args], {
         ...(env?.["GIT_INDEX_FILE"] === undefined ? {} : { indexFile: env["GIT_INDEX_FILE"] }),
       });
@@ -86,7 +91,10 @@ export async function verificationSandbox(
           ])
             .then(() => true)
             .catch((error: unknown) => {
-              if (processFailure(error).code === 1) return false;
+              if (processFailure(error).code === 1) {
+                return false;
+              }
+
               throw error;
             });
           if (ignored) {
@@ -95,15 +103,21 @@ export async function verificationSandbox(
             // A directory-only ignore such as node_modules/ does not ignore a symlink.
             // Retain the directory shape while sharing its read-only dependency entries.
             await mkdir(destination);
-            for (const entry of await readdir(dependency))
+            for (const entry of await readdir(dependency)) {
               await symlink(join(dependency, entry), join(destination, entry));
+            }
           }
         }
-        for (const entry of await readdir(directory, { withFileTypes: true }))
-          if (entry.isDirectory() && entry.name !== "node_modules") await addDependencies(join(directory, entry.name));
+
+        for (const entry of await readdir(directory, { withFileTypes: true })) {
+          if (entry.isDirectory() && entry.name !== "node_modules") {
+            await addDependencies(join(directory, entry.name));
+          }
+        }
       };
       await addDependencies(workspace);
     }
+
     const protectedPaths = await Promise.all(
       [
         stateDirectory(),
@@ -119,19 +133,34 @@ export async function verificationSandbox(
       !snapshot
         ? run("/usr/bin/git", args, {
             cwd: checkout,
-            env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+            env: Object.fromEntries(
+              Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+            ),
           })
         : safeGit(snapshot.projectRoot, checkout, args);
-    const gitDirectory = (await metadata(["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
-    const gitWorktree = (await metadata(["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
-    const cleanEnvironment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
-    const packageMetadata = await run("/usr/bin/git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
-      cwd: packageRoot,
-      env: cleanEnvironment,
-    })
+    const gitDirectory = (
+      await metadata(["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    ).trim();
+    const gitWorktree = (
+      await metadata(["rev-parse", "--path-format=absolute", "--git-dir"])
+    ).trim();
+    const cleanEnvironment = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+    );
+    const packageMetadata = await run(
+      "/usr/bin/git",
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      {
+        cwd: packageRoot,
+        env: cleanEnvironment,
+      },
+    )
       .then((text) => realpath(text.trim()))
       .catch((error: unknown) => {
-        if (processFailure(error).code === 128) return undefined;
+        if (processFailure(error).code === 128) {
+          return undefined;
+        }
+
         throw error;
       });
     const metadataPaths = [
@@ -143,18 +172,27 @@ export async function verificationSandbox(
         ...(packageMetadata === undefined ? [] : [packageMetadata]),
       ]),
     ].filter(
-      (path, index, paths) => !paths.some((parent, parentIndex) => parentIndex !== index && beneath(path, parent)),
+      (path, index, paths) =>
+        !paths.some((parent, parentIndex) => parentIndex !== index && beneath(path, parent)),
     );
     const explicitReadPaths = await Promise.all(readPaths.map((path) => realpath(path)));
     if (
-      explicitReadPaths.some((path) => metadataPaths.some((secret) => beneath(path, secret) || beneath(secret, path)))
-    )
+      explicitReadPaths.some((path) =>
+        metadataPaths.some((secret) => beneath(path, secret) || beneath(secret, path)),
+      )
+    ) {
       throw new Error("Verification read paths may not expose original Git metadata or authority");
+    }
+
     const scratchGit = join(temporary, "git");
     const objectRoot = join(gitDirectory, "objects");
     const objectBindings: { source: string; destination: string }[] = [];
     if (snapshot) {
-      await safeGit(snapshot.projectRoot, checkout, ["check-ref-format", "--branch", snapshot.branch]);
+      await safeGit(snapshot.projectRoot, checkout, [
+        "check-ref-format",
+        "--branch",
+        snapshot.branch,
+      ]);
       await mkdir(join(scratchGit, "refs", "heads", dirname(snapshot.branch)), {
         recursive: true,
       });
@@ -169,20 +207,32 @@ export async function verificationSandbox(
       await copyFile(join(temporary, "materialization-index"), join(scratchGit, "index"));
       // Expose only object data, never the original config, refs, logs, or alternate transport URLs.
       for (const entry of await readdir(objectRoot, { withFileTypes: true })) {
-        if (!entry.isDirectory() || !(entry.name === "pack" || /^[a-f0-9]{2}$/u.test(entry.name))) continue;
+        if (!entry.isDirectory() || !(entry.name === "pack" || /^[a-f0-9]{2}$/u.test(entry.name))) {
+          continue;
+        }
+
         const source = join(objectRoot, entry.name);
         const destination = join(scratchGit, "objects", entry.name);
         objectBindings.push({ source, destination });
-        if (process.platform === "linux") await mkdir(destination);
-        else await symlink(source, destination);
+        if (process.platform === "linux") {
+          await mkdir(destination);
+        } else {
+          await symlink(source, destination);
+        }
       }
       await writeFile(join(workspace, ".git"), `gitdir: ${scratchGit}\n`);
     }
+
     const mapped = argv.map((value) =>
-      beneath(value, checkout) && isAbsolute(value) ? join(workspace, relative(checkout, value)) : value,
+      beneath(value, checkout) && isAbsolute(value)
+        ? join(workspace, relative(checkout, value))
+        : value,
     );
     const requested = mapped[0];
-    if (requested === undefined) throw new Error("A verification command is required");
+    if (requested === undefined) {
+      throw new Error("A verification command is required");
+    }
+
     // Git dependencies use the controller's trusted executable, never an arbitrary PATH wrapper.
     const tools = join(temporary, "bin");
     await mkdir(tools);
@@ -205,22 +255,37 @@ export async function verificationSandbox(
         /* continue resolution */
       }
     }
-    if (requestedRoot === undefined) throw new Error("The agreed verification executable is unavailable");
-    const interpreterLibraries: string[] = [];
-    if (requestedExecutable !== undefined && /^python\d+\.\d+t?$/u.test(basename(requestedExecutable))) {
-      // Resolve CPython's sibling stdlib without running worker-influenced executables outside isolation.
-      const library = await realpath(join(requestedRoot, "..", "lib", basename(requestedExecutable))).catch(
-        () => undefined,
-      );
-      if (library !== undefined && (await stat(library)).isDirectory()) interpreterLibraries.push(library);
+    if (requestedRoot === undefined) {
+      throw new Error("The agreed verification executable is unavailable");
     }
+
+    const interpreterLibraries: string[] = [];
+    if (
+      requestedExecutable !== undefined &&
+      /^python\d+\.\d+t?$/u.test(basename(requestedExecutable))
+    ) {
+      // Resolve CPython's sibling stdlib without running worker-influenced executables outside isolation.
+      const library = await realpath(
+        join(requestedRoot, "..", "lib", basename(requestedExecutable)),
+      ).catch(() => undefined);
+      if (library !== undefined && (await stat(library)).isDirectory()) {
+        interpreterLibraries.push(library);
+      }
+    }
+
     let developer: { directory: string; root: string } | undefined;
     if (process.platform === "darwin") {
-      const selection = process.env["DEVELOPER_DIR"] ?? (await run("/usr/bin/xcode-select", ["--print-path"])).trim();
+      const selection =
+        process.env["DEVELOPER_DIR"] ??
+        (await run("/usr/bin/xcode-select", ["--print-path"])).trim();
       const selected = await realpath(selection);
-      const directory = await realpath(join(selected, "Contents", "Developer")).catch(() => selected);
-      if (!(await stat(directory)).isDirectory())
+      const directory = await realpath(join(selected, "Contents", "Developer")).catch(
+        () => selected,
+      );
+      if (!(await stat(directory)).isDirectory()) {
         throw new Error("The selected Apple developer directory is unavailable");
+      }
+
       const contents = dirname(directory);
       const bundle = dirname(contents);
       developer = {
@@ -228,6 +293,7 @@ export async function verificationSandbox(
         root: basename(contents) === "Contents" && bundle.endsWith(".app") ? bundle : directory,
       };
     }
+
     const allowed = [
       checkout,
       temporary,
@@ -240,8 +306,14 @@ export async function verificationSandbox(
       ...objectBindings.map((binding) => binding.source),
       ...explicitReadPaths,
     ];
-    if (allowed.some((path) => protectedPaths.some((secret) => beneath(secret, path) || beneath(path, secret))))
+    if (
+      allowed.some((path) =>
+        protectedPaths.some((secret) => beneath(secret, path) || beneath(path, secret)),
+      )
+    ) {
       throw new Error("Verification read paths may not expose controller state or credentials");
+    }
+
     const environment: NodeJS.ProcessEnv = {
       PATH: path,
       HOME: temporary,
@@ -262,10 +334,16 @@ export async function verificationSandbox(
           }),
     };
     const assertSourceUnchanged = async (): Promise<void> => {
-      if (!snapshot) return;
+      if (!snapshot) {
+        return;
+      }
+
       const after = await gitState(workspace, snapshot.branch, execute);
-      if (after.gitState !== snapshot.tree)
-        throw new Error("Verification changed its reviewed source snapshot; only ignored build outputs may change");
+      if (after.gitState !== snapshot.tree) {
+        throw new Error(
+          "Verification changed its reviewed source snapshot; only ignored build outputs may change",
+        );
+      }
     };
     await assertSourceUnchanged();
     const result = {
@@ -304,13 +382,17 @@ export async function verificationSandbox(
         ),
       ].join("\n");
       await access("/usr/bin/sandbox-exec", constants.X_OK);
+
       return {
         ...result,
         argv: ["/usr/bin/sandbox-exec", "-p", profile, ...mapped],
       };
     }
-    if (process.platform !== "linux")
+
+    if (process.platform !== "linux") {
       throw new Error("Unattended verification requires a supported macOS/Linux isolation backend");
+    }
+
     const args = [
       "--unshare-all",
       "--die-with-parent",
@@ -332,22 +414,30 @@ export async function verificationSandbox(
         /* optional host system directory */
       }
     }
-    for (const path of allowed.filter((path) => path !== temporary)) args.push("--ro-bind", path, path);
+    for (const path of allowed.filter((path) => path !== temporary)) {
+      args.push("--ro-bind", path, path);
+    }
     args.push("--bind", temporary, temporary);
     const maskedFile = join(temporary, "masked-file");
     await writeFile(maskedFile, "");
     // Mask protected state even when a broad system read mount contains it.
     const maskedPaths = [...new Set([...protectedPaths, ...metadataPaths])].filter(
-      (path, index, paths) => !paths.some((parent, parentIndex) => parentIndex !== index && beneath(path, parent)),
+      (path, index, paths) =>
+        !paths.some((parent, parentIndex) => parentIndex !== index && beneath(path, parent)),
     );
     for (const path of maskedPaths) {
       const metadata = await stat(path).catch(() => undefined);
-      if (metadata)
+      if (metadata) {
         args.push(
-          ...(metadata.isDirectory() ? ["--tmpfs", path, "--remount-ro", path] : ["--ro-bind", maskedFile, path]),
+          ...(metadata.isDirectory()
+            ? ["--tmpfs", path, "--remount-ro", path]
+            : ["--ro-bind", maskedFile, path]),
         );
+      }
     }
-    for (const binding of objectBindings) args.push("--ro-bind", binding.source, binding.destination);
+    for (const binding of objectBindings) {
+      args.push("--ro-bind", binding.source, binding.destination);
+    }
     args.push("--chdir", workspace, "--", ...mapped);
     return { ...result, argv: ["bwrap", ...args] };
   } catch (error) {
@@ -356,8 +446,13 @@ export async function verificationSandbox(
   }
 }
 
-export async function assertVerificationIsolation(cwd: string, readPaths: string[] = []): Promise<void> {
-  const candidates = [...(process.env["PATH"] ?? "").split(delimiter).map((directory) => join(directory, "bun"))];
+export async function assertVerificationIsolation(
+  cwd: string,
+  readPaths: string[] = [],
+): Promise<void> {
+  const candidates = [
+    ...(process.env["PATH"] ?? "").split(delimiter).map((directory) => join(directory, "bun")),
+  ];
   let executable: string | undefined;
   for (const candidate of candidates) {
     try {
@@ -368,7 +463,10 @@ export async function assertVerificationIsolation(cwd: string, readPaths: string
       /* try the next configured runtime path */
     }
   }
-  if (executable === undefined) throw new Error("Bun is unavailable on PATH for isolated verification");
+  if (executable === undefined) {
+    throw new Error("Bun is unavailable on PATH for isolated verification");
+  }
+
   const sandbox = await verificationSandbox(
     cwd,
     [
@@ -381,7 +479,10 @@ export async function assertVerificationIsolation(cwd: string, readPaths: string
   );
   try {
     const [command, ...args] = sandbox.argv;
-    if (command === undefined) throw new Error("No verification isolation backend is available");
+    if (command === undefined) {
+      throw new Error("No verification isolation backend is available");
+    }
+
     await run(command, args, { cwd: sandbox.cwd, env: sandbox.environment });
   } finally {
     await sandbox.close();

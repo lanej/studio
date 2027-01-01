@@ -19,14 +19,19 @@ export async function requireManualMergeAuthority(project: RuntimeProject): Prom
     configured.base !== project.base ||
     configured.source.reviewOnly === true ||
     !isDeepStrictEqual(project.source, configured.source)
-  )
+  ) {
     throw new Error(
       "Manual merge approval requires the enabled runtime, Publisher, and this attempt's enrolled writable project",
     );
+  }
 }
 
-export function hasManualMergeApproval(attempt: Execution, notice: { id: string; head: string }): boolean {
+export function hasManualMergeApproval(
+  attempt: Execution,
+  notice: { id: string; head: string },
+): boolean {
   const approval = attempt.manualMergeApproval;
+
   return (
     approval !== undefined &&
     approval.head === attempt.head &&
@@ -38,8 +43,10 @@ export function hasManualMergeApproval(attempt: Execution, notice: { id: string;
 }
 
 function manualMergeSubject(row: Execution, head: string) {
-  if (row.phase !== ExecutionPhase.Delivery || row.merged !== undefined)
+  if (row.phase !== ExecutionPhase.Delivery || row.merged !== undefined) {
     throw new Error("Only a delivery-pending attempt can receive merge approval");
+  }
+
   const bead = row.bead;
   if (
     !bead ||
@@ -47,10 +54,14 @@ function manualMergeSubject(row: Execution, head: string) {
     bead.status !== "in_progress" ||
     bead.assignee !== owner(row.id) ||
     bead.metadata["pi.attempt"] !== row.id
-  )
+  ) {
     throw new Error("The attempt lacks its admitted task owner or revision");
-  if (bead.metadata["studio.pullRequestMerge"] !== "manual")
+  }
+
+  if (bead.metadata["studio.pullRequestMerge"] !== "manual") {
     throw new Error("This plan does not reserve PR merge approval for the operator");
+  }
+
   if (
     row.head !== head ||
     row.readyNotice?.head !== head ||
@@ -60,10 +71,16 @@ function manualMergeSubject(row: Execution, head: string) {
     row.pr === undefined ||
     row.url === undefined ||
     row.publication === undefined
-  )
-    throw new Error("The supplied head is not the independently reviewed, ready head of this tracked PR");
-  if (row.mergeReceipt !== undefined && !hasManualMergeApproval(row, row.readyNotice))
+  ) {
+    throw new Error(
+      "The supplied head is not the independently reviewed, ready head of this tracked PR",
+    );
+  }
+
+  if (row.mergeReceipt !== undefined && !hasManualMergeApproval(row, row.readyNotice)) {
     throw new Error("Reconcile the existing merge intent before approving another one");
+  }
+
   return {
     bead,
     revision: row.revision,
@@ -86,14 +103,25 @@ export async function recordManualMergeApproval(id: string, head: string): Promi
     const target = manualMergeSubject(store.attempt(id), head);
     const project = store.project(target.project);
     await requireManualMergeAuthority(project);
-    const currentBead = await new ExecutionBeads(project.source).requireCurrent(target.bead, target.revision, id);
-    if (currentBead.metadata["studio.pullRequestMerge"] !== "manual")
+    const currentBead = await new ExecutionBeads(project.source).requireCurrent(
+      target.bead,
+      target.revision,
+      id,
+    );
+    if (currentBead.metadata["studio.pullRequestMerge"] !== "manual") {
       throw new Error("The current bead no longer reserves merge approval for the operator");
+    }
+
     await requireManualMergeAuthority(project);
     store.change(id, (row) => {
       const current = manualMergeSubject(row, head);
-      if (!isDeepStrictEqual(current, target) || !isDeepStrictEqual(store.project(target.project), project))
+      if (
+        !isDeepStrictEqual(current, target) ||
+        !isDeepStrictEqual(store.project(target.project), project)
+      ) {
         throw new Error("The attempt or project changed during manual merge approval");
+      }
+
       if (!hasManualMergeApproval(row, { id: current.notice, head })) {
         row.manualMergeApproval = {
           notice: current.notice,

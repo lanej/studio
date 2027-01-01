@@ -12,6 +12,7 @@ export enum NotificationState {
   MergeUncertain = "merge_uncertain",
   MergeBlocked = "merge_blocked",
 }
+
 export const stages = ["research", "alpha", "beta", "production"] as const;
 export const StageSchema = Type.Union([
   Type.Literal("research"),
@@ -55,8 +56,13 @@ const NextStepsSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type NextStep = keyof Static<typeof NextStepsSchema>;
-const checkNames = Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { minItems: 1, maxItems: 16 });
+
+const checkNames = Type.Array(Type.String({ minLength: 1, maxLength: 100 }), {
+  minItems: 1,
+  maxItems: 16,
+});
 export const CheckSubstitutionsSchema = Type.Array(
   Type.Object(
     {
@@ -69,7 +75,9 @@ export const CheckSubstitutionsSchema = Type.Array(
   ),
   { maxItems: 16 },
 );
+
 export type CheckSubstitution = Static<typeof CheckSubstitutionsSchema>[number];
+
 const CheckLabelsSchema = Type.Record(
   Type.String({ minLength: 1, maxLength: 300 }),
   Type.String({ pattern: "^[A-Za-z0-9][A-Za-z0-9 ._()/+-]{0,63}$" }),
@@ -125,10 +133,14 @@ export const StoredAutomationPolicySchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type AutomationPolicy = Static<typeof StoredAutomationPolicySchema>;
+
 export type Instructions = Static<typeof InstructionsSchema>;
+
 export const defaults: Record<NotificationState, string> = {
-  review_feedback: "Inspect and address actionable review findings using the installed project guidance.",
+  review_feedback:
+    "Inspect and address actionable review findings using the installed project guidance.",
   checks_failed: "Inspect the failed run and address the cause using the installed project checks.",
   merge_conflict: "Inspect and resolve the merge conflict using the installed project guidance.",
   dependencies_pending: "Inspect and report the remaining prerequisites.",

@@ -5,8 +5,16 @@ import { join } from "node:path";
 import { z } from "zod";
 import { stateDirectory } from "../config/state.ts";
 import { loadConfig, studioProfileSchema } from "../config.ts";
-import { DashboardSnapshotSchema, SchedulerState, type DashboardSnapshot } from "../generated/producer/execution_pb.ts";
-import { producerExecutionClient, producerJsonObject, taskRecordBodyFromProto } from "../integrations/producer-api.ts";
+import {
+  DashboardSnapshotSchema,
+  SchedulerState,
+  type DashboardSnapshot,
+} from "../generated/producer/execution_pb.ts";
+import {
+  producerExecutionClient,
+  producerJsonObject,
+  taskRecordBodyFromProto,
+} from "../integrations/producer-api.ts";
 import { processMatchesStart } from "../process.ts";
 import { ExecutionPhase } from "./phase.ts";
 import { effectiveMergePolicy } from "./policy.ts";
@@ -53,8 +61,11 @@ export const runtimeStatusSchema = z.object({
       bins: z.array(z.number()),
     })
     .nullable(),
-  tokenHistory: z.object({ minuteBins: z.array(z.number()), hourBins: z.array(z.number()) }).nullable(),
+  tokenHistory: z
+    .object({ minuteBins: z.array(z.number()), hourBins: z.array(z.number()) })
+    .nullable(),
 });
+
 export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
 
 function emptyRuntimeStatus(): RuntimeStatus {
@@ -73,6 +84,7 @@ function emptyRuntimeStatus(): RuntimeStatus {
 
 function openRuntimeStatusStore(): ExecutionStore | undefined {
   const directory = stateDirectory();
+
   return statSync(join(directory, "runtime.sqlite"), { throwIfNoEntry: false }) === undefined
     ? undefined
     : new ExecutionStore(directory, true);
@@ -88,11 +100,16 @@ async function observeScheduler(store: ExecutionStore) {
       ),
     ),
   );
+
   return {
     supervisor,
     live: supervisor !== null && (await processMatchesStart(supervisor.pid, supervisor.started)),
-    activeWorkers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Running ? [attempt.id] : [])),
-    activeReviewers: active.flatMap((attempt) => (attempt?.phase === ExecutionPhase.Reviewing ? [attempt.id] : [])),
+    activeWorkers: active.flatMap((attempt) =>
+      attempt?.phase === ExecutionPhase.Running ? [attempt.id] : [],
+    ),
+    activeReviewers: active.flatMap((attempt) =>
+      attempt?.phase === ExecutionPhase.Reviewing ? [attempt.id] : [],
+    ),
   };
 }
 
@@ -103,6 +120,7 @@ async function runtimeDashboard(
 ): Promise<RuntimeStatus> {
   const enrolled = store.projects();
   const config = enrolled.length === 0 ? undefined : await loadConfig();
+
   return {
     ...scheduler,
     allocationOwner: store.allocationOwner() ?? null,
@@ -123,7 +141,10 @@ async function runtimeDashboard(
 
 export async function readRuntimeStatus(): Promise<RuntimeStatus> {
   const store = openRuntimeStatusStore();
-  if (!store) return emptyRuntimeStatus();
+  if (!store) {
+    return emptyRuntimeStatus();
+  }
+
   try {
     return await runtimeDashboard(store, await observeScheduler(store), store.attempts());
   } finally {
@@ -137,6 +158,7 @@ export async function readProducerStatus(includeDashboard: boolean) {
     const scheduler = store === undefined ? emptyRuntimeStatus() : await observeScheduler(store);
     const { supervisor, live, activeWorkers, activeReviewers } = scheduler;
     const counts = store?.statusAttemptCounts();
+
     return {
       running: live,
       stopping: supervisor?.stop === true,
@@ -155,26 +177,37 @@ export async function readProducerStatus(includeDashboard: boolean) {
 }
 
 function decodeDashboard(snapshot: DashboardSnapshot): RuntimeStatus {
-  const dashboard = producerJsonObject.parse(toJson(DashboardSnapshotSchema, snapshot, { alwaysEmitImplicit: true }));
+  const dashboard = producerJsonObject.parse(
+    toJson(DashboardSnapshotSchema, snapshot, { alwaysEmitImplicit: true }),
+  );
   const projects = z
     .array(producerJsonObject)
     .parse(dashboard["projects"])
     .map((project) => {
       const mergePolicy = producerJsonObject.parse(project["mergePolicy"]);
-      return { ...project, mergePolicy: { ...mergePolicy, override: mergePolicy["override"] ?? null } };
+
+      return {
+        ...project,
+        mergePolicy: { ...mergePolicy, override: mergePolicy["override"] ?? null },
+      };
     });
   const attempts = z
     .array(producerJsonObject)
     .parse(dashboard["attempts"])
     .map(({ verification, ...attempt }, index) => {
       const bead = snapshot.attempts[index]?.bead;
-      const observed = verification === undefined ? undefined : producerJsonObject.parse(verification);
+      const observed =
+        verification === undefined ? undefined : producerJsonObject.parse(verification);
+
       return {
         ...attempt,
         ...(bead === undefined ? {} : { bead: taskRecordBodyFromProto(bead) }),
-        ...(observed === undefined ? {} : { verification: { ...observed, exitCode: observed["exitCode"] ?? null } }),
+        ...(observed === undefined
+          ? {}
+          : { verification: { ...observed, exitCode: observed["exitCode"] ?? null } }),
       };
     });
+
   return runtimeStatusSchema.parse({
     ...dashboard,
     projects,
@@ -187,7 +220,10 @@ function decodeDashboard(snapshot: DashboardSnapshot): RuntimeStatus {
 }
 
 export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeStatus> {
-  const result = await producerExecutionClient(path).getStatus({ includeDashboard: true, typedDashboard: true });
+  const result = await producerExecutionClient(path).getStatus({
+    includeDashboard: true,
+    typedDashboard: true,
+  });
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- Installed pre-snapshot Producers return this field.
   const legacyDashboard = result.dashboard;
   let snapshot = emptyRuntimeStatus();
@@ -196,6 +232,7 @@ export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeSta
   } else if (legacyDashboard !== undefined) {
     snapshot = runtimeStatusSchema.parse(legacyDashboard);
   }
+
   const schedulerState =
     result.scheduler === SchedulerState.RUNNING
       ? "running"
@@ -206,6 +243,7 @@ export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeSta
           : snapshot.supervisor?.stop === true
             ? "stopping"
             : "running";
+
   return {
     ...snapshot,
     schedulerState,
@@ -217,10 +255,24 @@ export async function runtimeStatusOverSocket(path?: string): Promise<RuntimeSta
   };
 }
 
-export function supervisorLabel({ live, supervisor, dashboardUnavailable, schedulerState }: RuntimeStatus): string {
-  if (dashboardUnavailable === true) return `Scheduler ${schedulerState ?? "unknown"} · Dashboard snapshot unavailable`;
-  if (supervisor === null) return "No supervisor recorded";
-  if (!live) return "Supervisor not live";
+export function supervisorLabel({
+  live,
+  supervisor,
+  dashboardUnavailable,
+  schedulerState,
+}: RuntimeStatus): string {
+  if (dashboardUnavailable === true) {
+    return `Scheduler ${schedulerState ?? "unknown"} · Dashboard snapshot unavailable`;
+  }
+
+  if (supervisor === null) {
+    return "No supervisor recorded";
+  }
+
+  if (!live) {
+    return "Supervisor not live";
+  }
+
   return supervisor.stop ? "Admission stop requested" : "Supervisor live";
 }
 
@@ -235,9 +287,11 @@ export function runtimeAttemptGroups(attempts: readonly Execution[]) {
   const completed: Execution[] = [];
   const retired: Execution[] = [];
   for (const attempt of [...attempts].reverse()) {
-    if (attempt.phase === ExecutionPhase.Complete) completed.push(attempt);
-    else if (attempt.phase === ExecutionPhase.Retired) retired.push(attempt);
-    else if (
+    if (attempt.phase === ExecutionPhase.Complete) {
+      completed.push(attempt);
+    } else if (attempt.phase === ExecutionPhase.Retired) {
+      retired.push(attempt);
+    } else if (
       pendingDecision(attempt) !== undefined ||
       [
         ExecutionPhase.AwaitingDecision,
@@ -245,9 +299,11 @@ export function runtimeAttemptGroups(attempts: readonly Execution[]) {
         ExecutionPhase.Uncertain,
         ExecutionPhase.Waiting,
       ].includes(attempt.phase)
-    )
+    ) {
       attention.push(attempt);
-    else inProgress.push(attempt);
+    } else {
+      inProgress.push(attempt);
+    }
   }
   return { attention, inProgress, completed, retired };
 }
@@ -260,7 +316,10 @@ export function statusLine(value: string): string {
 
 function excerpt(text: string, limit: number): string {
   const characters = Array.from(statusLine(text));
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : characters.join("");
+
+  return characters.length > limit
+    ? `${characters.slice(0, limit - 1).join("")}…`
+    : characters.join("");
 }
 
 export function formatRuntimeSummary(snapshot: RuntimeStatus): string {
@@ -281,15 +340,23 @@ export function formatRuntimeSummary(snapshot: RuntimeStatus): string {
       ? [`${String(snapshot.omittedAttempts)} retained attempts omitted from this snapshot`]
       : []),
     ...(retired.length === 0 ? [] : [`${String(retired.length)} retired`]),
-    ...(owner === null ? [] : [`Allocation owner recorded for ${owner.attempt} · PID ${String(owner.pid)}`]),
+    ...(owner === null
+      ? []
+      : [`Allocation owner recorded for ${owner.attempt} · PID ${String(owner.pid)}`]),
   ];
   const limit = 8;
   for (const attempt of unfinished.slice(0, limit)) {
     const task = attempt.bead === undefined ? "unclaimed" : excerpt(attempt.bead.id, 40);
     const decision = pendingDecision(attempt);
-    const context = decision === undefined ? excerpt(attempt.message, 120) : `request ${decision.id}`;
-    lines.push(`${attempt.phase} ${task} ${attempt.id}${context.length === 0 ? "" : ` · ${context}`}`);
+    const context =
+      decision === undefined ? excerpt(attempt.message, 120) : `request ${decision.id}`;
+    lines.push(
+      `${attempt.phase} ${task} ${attempt.id}${context.length === 0 ? "" : ` · ${context}`}`,
+    );
   }
-  if (unfinished.length > limit) lines.push(`+${String(unfinished.length - limit)} unfinished (see --json)`);
+  if (unfinished.length > limit) {
+    lines.push(`+${String(unfinished.length - limit)} unfinished (see --json)`);
+  }
+
   return lines.join("\n");
 }

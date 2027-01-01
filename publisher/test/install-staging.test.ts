@@ -55,8 +55,9 @@ async function installerFixture() {
     codexHome,
     join(configHome, "octo-manager"),
     join(home, ".local/bin"),
-  ])
+  ]) {
     await mkdir(path, { recursive: true, mode: 0o700 });
+  }
   const input = {
       home,
       state,
@@ -78,15 +79,21 @@ async function installerFixture() {
     hooks,
     JSON.stringify({
       hooks: {
-        SessionStart: [{ hooks: [{ type: "command", command: `'${launcher}' codex-hook --state '${state}'` }] }],
+        SessionStart: [
+          { hooks: [{ type: "command", command: `'${launcher}' codex-hook --state '${state}'` }] },
+        ],
       },
     }),
     { mode: 0o600 },
   );
   await writeFile(config, '{"endpoints":{}}\n', { mode: 0o600 });
   await symlink(legacy, current);
-  for (const name of ["package.json", "bun.lock"]) await copyFile(resolve(name), join(source, name));
-  for (const name of ["patches", "skills"]) await cp(resolve(name), join(source, name), { recursive: true });
+  for (const name of ["package.json", "bun.lock"]) {
+    await copyFile(resolve(name), join(source, name));
+  }
+  for (const name of ["patches", "skills"]) {
+    await cp(resolve(name), join(source, name), { recursive: true });
+  }
   for (const [entry, output] of [
     ["scripts/install-local.ts", "scripts"],
     ["src/cli.ts", "fixture-dist"],
@@ -180,6 +187,7 @@ else console.log(['LoadState=not-found','ActiveState=inactive','MainPID=0'].join
   };
   delete environment["PROJECT_UPDATE_OPERATION_DIR"];
   delete environment["PROJECT_UPDATE_RUN_ID"];
+
   async function install(flag?: string) {
     const child = Bun.spawn(
       [
@@ -196,6 +204,7 @@ else console.log(['LoadState=not-found','ActiveState=inactive','MainPID=0'].join
       stderr = await new Response(child.stderr).text();
     return { status: await child.exited, stdout, stderr };
   }
+
   return {
     root,
     state,
@@ -212,8 +221,19 @@ else console.log(['LoadState=not-found','ActiveState=inactive','MainPID=0'].join
 }
 
 test("installer preserves legacy consumers and reports partial promotion after an acknowledged current change", async () => {
-  const { root, state, base, current, legacy, launcher, hooks, config, definition, environment, install } =
-    await installerFixture();
+  const {
+    root,
+    state,
+    base,
+    current,
+    legacy,
+    launcher,
+    hooks,
+    config,
+    definition,
+    environment,
+    install,
+  } = await installerFixture();
   let requests = 0,
     legacyReads = 0;
   const server = createServer((request, response) => {
@@ -223,6 +243,7 @@ test("installer preserves legacy consumers and reports partial promotion after a
       response.end("{}");
       return;
     }
+
     requests++;
     assert.equal(request.url, "/octomanager.v2.SchedulerService/GetServerInfo");
     response.writeHead(404, { "Content-Type": "application/json" });
@@ -236,6 +257,7 @@ test("installer preserves legacy consumers and reports partial promotion after a
     });
   });
   await chmod(join(state, "run.sock"), 0o600);
+
   async function legacyRead(): Promise<string> {
     return await new Promise<string>((done, reject) => {
       const request = httpRequest(
@@ -252,8 +274,11 @@ test("installer preserves legacy consumers and reports partial promotion after a
             body += chunk;
           });
           response.on("end", () => {
-            if (response.statusCode === 200) done(body);
-            else reject(new Error("Legacy read stopped working"));
+            if (response.statusCode === 200) {
+              done(body);
+            } else {
+              reject(new Error("Legacy read stopped working"));
+            }
           });
         },
       );
@@ -261,6 +286,7 @@ test("installer preserves legacy consumers and reports partial promotion after a
       request.end("{}");
     });
   }
+
   const paths = [launcher, hooks, config, definition.file],
     contents = await Promise.all(paths.map((path) => readFile(path, "utf8"))),
     stateBefore = await stat(state);
@@ -277,9 +303,9 @@ test("installer preserves legacy consumers and reports partial promotion after a
     expect(receipt["expected_identity"]).toMatch(/^[a-f0-9]{64}$/u);
     assert(typeof receipt["release_path"] === "string");
     expect(receipt["release_path"].startsWith(join(base, "releases") + "/")).toBe(true);
-    expect(await readFile(join(receipt["release_path"], "skills/publisher/SKILL.md"), "utf8")).toContain(
-      "publisher skill review",
-    );
+    expect(
+      await readFile(join(receipt["release_path"], "skills/publisher/SKILL.md"), "utf8"),
+    ).toContain("publisher skill review");
     expect(await readlink(current)).toBe(legacy);
     expect(await Promise.all(paths.map((path) => readFile(path, "utf8")))).toEqual(contents);
     expect(await readdir(state)).toEqual(["run.sock"]);
@@ -301,8 +327,11 @@ test("installer preserves legacy consumers and reports partial promotion after a
     expect(legacyReads).toBe(2);
     await new Promise<void>((done, reject) => {
       server.close((error) => {
-        if (error === undefined) done();
-        else reject(error);
+        if (error === undefined) {
+          done();
+        } else {
+          reject(error);
+        }
       });
     });
     await writeFile(join(state, "install-backups"), "Fixture blocks backup directory creation");
@@ -366,13 +395,18 @@ test("installer preserves legacy consumers and reports partial promotion after a
     expect(hooksText.match(/codex-hook --state/gu)).toHaveLength(3);
     expect(hooksText).toContain(`'${join(root, "home/.local/bin/publisher")}' codex-hook`);
   } finally {
-    if (server.listening)
+    if (server.listening) {
       await new Promise<void>((done, reject) => {
         server.close((error) => {
-          if (error === undefined) done();
-          else reject(error);
+          if (error === undefined) {
+            done();
+          } else {
+            reject(error);
+          }
         });
       });
+    }
+
     await rm(root, { recursive: true, force: true });
   }
 }, 20000);
@@ -410,8 +444,12 @@ test("installer freezes its staged identity and preserves the checkpointed owner
             return { apiVersion: 2 };
           },
           runtimeLifecycle(request) {
-            if (request.action === LifecycleAction.STOP) stops++;
-            else if (request.action !== LifecycleAction.INVENTORY) throw new Error("Unexpected fixture mutation");
+            if (request.action === LifecycleAction.STOP) {
+              stops++;
+            } else if (request.action !== LifecycleAction.INVENTORY) {
+              throw new Error("Unexpected fixture mutation");
+            }
+
             return {
               report: wireLifecycle({ schema_version: 1, targets: [target] }),
             };
@@ -439,7 +477,9 @@ test("installer freezes its staged identity and preserves the checkpointed owner
       JSON.stringify({ schema_version: 1, targets: [target] }),
       { mode: 0o600 },
     );
-    await writeFile(identities, JSON.stringify({ identities: [frozen, changed], index: 0 }), { mode: 0o600 });
+    await writeFile(identities, JSON.stringify({ identities: [frozen, changed], index: 0 }), {
+      mode: 0o600,
+    });
     await writeFile(
       manager,
       process.platform === "darwin"
@@ -469,13 +509,18 @@ test("installer freezes its staged identity and preserves the checkpointed owner
     expect(server.listening).toBe(true);
     expect((await schedulerClient(state).getServerInfo({})).apiVersion).toBe(2);
   } finally {
-    if (server.listening)
+    if (server.listening) {
       await new Promise<void>((done, reject) => {
         server.close((error) => {
-          if (error === undefined) done();
-          else reject(error);
+          if (error === undefined) {
+            done();
+          } else {
+            reject(error);
+          }
         });
       });
+    }
+
     await rm(root, { recursive: true, force: true });
   }
 }, 20000);

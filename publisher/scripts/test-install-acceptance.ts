@@ -15,7 +15,11 @@ const ResultSchema = Type.Object(
   {
     installed: Type.Literal(true),
     started: Type.Boolean(),
-    serviceManager: Type.Union([Type.Literal("launchd"), Type.Literal("systemd"), Type.Literal("manual")]),
+    serviceManager: Type.Union([
+      Type.Literal("launchd"),
+      Type.Literal("systemd"),
+      Type.Literal("manual"),
+    ]),
     service: Type.String(),
     servicePath: Type.String(),
     manualCommand: Type.Optional(Type.String()),
@@ -23,10 +27,13 @@ const ResultSchema = Type.Object(
   },
   { additionalProperties: true },
 );
+
 type Result = Static<typeof ResultSchema>;
 
 function assert(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+  if (!condition) {
+    throw new Error(message);
+  }
 }
 
 async function command(
@@ -59,6 +66,7 @@ if (!start && process.platform === "linux") {
   env["XDG_RUNTIME_DIR"] = join(home, "absent-runtime");
   env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + join(home, "absent-user-bus");
 }
+
 let foreground: ReturnType<typeof Bun.spawn> | undefined,
   installed: Result | undefined,
   stopped = false,
@@ -109,13 +117,21 @@ try {
     const probe = await command(["systemctl", "--user", "show-environment"], env);
     assert(probe.code !== 0, "Unavailable-manager fixture unexpectedly reached a user manager");
   }
+
   if (start) {
     const preflight =
       process.platform === "linux"
         ? await command(["systemctl", "--user", "cat", "publisher.service"], env)
-        : await command(["/bin/launchctl", "print", `gui/${String(process.getuid?.())}/com.lanej.publisher`], env);
-    assert(preflight.code !== 0, "Preserve the existing Publisher user service; acceptance requires a disposable user");
+        : await command(
+            ["/bin/launchctl", "print", `gui/${String(process.getuid?.())}/com.lanej.publisher`],
+            env,
+          );
+    assert(
+      preflight.code !== 0,
+      "Preserve the existing Publisher user service; acceptance requires a disposable user",
+    );
   }
+
   await mkdir(codex, { recursive: true });
   const hooks = join(codex, "hooks.json");
   await writeFile(
@@ -133,7 +149,9 @@ try {
     await lstat(join(home, ".local/share/publisher/runtime"));
     privateRuntime = true;
   } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
+      throw error;
+    }
   }
   assert(!privateRuntime, "Installer copied a private Bun runtime");
   const launcher = join(home, ".local/bin/publisher");
@@ -145,18 +163,29 @@ try {
     `Installed skill failed: ${skill.stderr}`,
   );
   const agentHelp = await command([launcher, "--agent", "--help"], env);
-  assert(agentHelp.code === 0 && agentHelp.stdout === skill.stdout, `Installed agent help failed: ${agentHelp.stderr}`);
+  assert(
+    agentHelp.code === 0 && agentHelp.stdout === skill.stdout,
+    `Installed agent help failed: ${agentHelp.stderr}`,
+  );
   for (const topic of ["publication", "review", "merge"]) {
     const guide = await command([launcher, "skill", topic], env);
-    assert(guide.code === 0 && guide.stdout.startsWith("# "), `Installed ${topic} topic failed: ${guide.stderr}`);
+    assert(
+      guide.code === 0 && guide.stdout.startsWith("# "),
+      `Installed ${topic} topic failed: ${guide.stderr}`,
+    );
   }
   const missing = await command([launcher, "--help"], {
     ...env,
     PATH: join(home, "absent-bin"),
   });
-  assert(missing.code !== 0 && missing.stderr.includes("requires Bun"), "Launcher did not require environment Bun");
-  if (start && process.platform === "linux")
+  assert(
+    missing.code !== 0 && missing.stderr.includes("requires Bun"),
+    "Launcher did not require environment Bun",
+  );
+  if (start && process.platform === "linux") {
     assert(installed.started, "Linux user-manager acceptance did not start a service");
+  }
+
   if (!installed.started) {
     assert(installed.manualCommand !== undefined, "No runnable manual startup command");
     foreground = Bun.spawn(["/bin/sh", "-c", "exec " + installed.manualCommand], {
@@ -165,6 +194,7 @@ try {
       stderr: "pipe",
     });
   }
+
   await ready();
   const first = await readFile(hooks, "utf8");
   assert(first.includes("echo unrelated-fixture"), "Unrelated hook lost");
@@ -187,13 +217,19 @@ try {
       expectedNativeId: target.process.native_id,
       runId: operation,
     });
-    assert(checkpoint.targets[0].checkpoint?.state === "confirmed", "Owned managed coordinator refused checkpoint");
+    assert(
+      checkpoint.targets[0].checkpoint?.state === "confirmed",
+      "Owned managed coordinator refused checkpoint",
+    );
     const directory = join(home, "operation");
     await mkdir(directory, { mode: 0o700 });
-    await writeFile(join(directory, "octo-manager-inventory.json"), JSON.stringify(original), { mode: 0o600 });
+    await writeFile(join(directory, "octo-manager-inventory.json"), JSON.stringify(original), {
+      mode: 0o600,
+    });
     env["PROJECT_UPDATE_OPERATION_DIR"] = directory;
     env["PROJECT_UPDATE_RUN_ID"] = operation;
   }
+
   installed = await install();
   if (!installed.started) {
     assert(installed.manualCommand !== undefined, "Rerun has no manual startup command");
@@ -203,6 +239,7 @@ try {
       stderr: "pipe",
     });
   }
+
   await ready();
   if (env["PROJECT_UPDATE_RUN_ID"] !== undefined) {
     assert(restorePaused !== undefined, "Original scheduler state unavailable");
@@ -220,6 +257,7 @@ try {
       "Owned managed coordinator did not restore scheduler state",
     );
   }
+
   assert((await readFile(hooks, "utf8")) === first, "Rerun duplicated or changed hook definitions");
   console.log(
     JSON.stringify({
@@ -240,11 +278,23 @@ try {
       const stop =
         process.platform === "linux"
           ? await command(["systemctl", "--user", "disable", "--now", "publisher.service"], env)
-          : await command(["/bin/launchctl", "bootout", `gui/${String(process.getuid?.())}/com.lanej.publisher`], env);
+          : await command(
+              [
+                "/bin/launchctl",
+                "bootout",
+                `gui/${String(process.getuid?.())}/com.lanej.publisher`,
+              ],
+              env,
+            );
       stopped = stop.code === 0;
-    } else stopped = true;
+    } else {
+      stopped = true;
+    }
   } finally {
-    if (stopped) await rm(home, { recursive: true, force: true });
-    else console.error("Retained installer acceptance fixture: " + home);
+    if (stopped) {
+      await rm(home, { recursive: true, force: true });
+    } else {
+      console.error("Retained installer acceptance fixture: " + home);
+    }
   }
 }

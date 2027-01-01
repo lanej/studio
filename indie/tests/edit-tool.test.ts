@@ -181,7 +181,13 @@ await test("worker edit rejects a missing or blank reason before checking its le
   assert.equal(leaseChecks, 0);
   assert.equal(await readFile(file, "utf8"), "original");
   await assert.rejects(
-    edit.execute("valid", { ...change, reason: "Exercise the existing lease check." }, undefined, undefined, context),
+    edit.execute(
+      "valid",
+      { ...change, reason: "Exercise the existing lease check." },
+      undefined,
+      undefined,
+      context,
+    ),
     /Retired fixture lease/u,
   );
   assert.equal(leaseChecks, 1);
@@ -216,7 +222,14 @@ await test("Claude Edit keeps exact matching and literal replace_all inside Stud
       matchMode: mode,
       edits: [{ oldText, newText: "$&\n$1" }],
     };
-    return edit.execute("exact-edit", edit.prepareArguments?.(args) ?? args, undefined, undefined, ctx);
+
+    return edit.execute(
+      "exact-edit",
+      edit.prepareArguments?.(args) ?? args,
+      undefined,
+      undefined,
+      ctx,
+    );
   };
   await assert.rejects(replace('"one"', "exact"), /does not match the file exactly/u);
   await assert.rejects(replace("“one”\ntwo", "exact"), /multiple locations/u);

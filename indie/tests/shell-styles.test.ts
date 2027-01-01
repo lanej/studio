@@ -30,7 +30,10 @@ await test("shell presentation streams safe text to model, structured result and
       noContextFiles: true,
     },
   });
-  const { session } = await createAgentSessionFromServices({ services, sessionManager: SessionManager.inMemory(cwd) });
+  const { session } = await createAgentSessionFromServices({
+    services,
+    sessionManager: SessionManager.inMemory(cwd),
+  });
   t.after(() => {
     session.dispose();
   });
@@ -40,19 +43,26 @@ await test("shell presentation streams safe text to model, structured result and
   const tool = createBashToolDefinition(cwd, {
     operations: {
       exec(_cmd, _cwd, { onData }) {
-        for (const packet of packets) onData(packet);
+        for (const packet of packets) {
+          onData(packet);
+        }
         return Promise.resolve({ exitCode: 0 });
       },
     },
   });
   const updates: string[] = [];
+
   function execute(mode?: "terminal" | "pipe", id = "fixture") {
     return tool.execute(
       id,
       { command: "fixture", ...(mode === undefined ? {} : { output_mode: mode }) },
       undefined,
       (result) => {
-        for (const block of result.content) if (block.type === "text") updates.push(block.text);
+        for (const block of result.content) {
+          if (block.type === "text") {
+            updates.push(block.text);
+          }
+        }
       },
       ctx,
     );
@@ -85,7 +95,10 @@ await test("shell presentation streams safe text to model, structured result and
   assert.ok((shown.get(1) ?? "").includes(shellColorAnsi(theme, 67, false)));
   assert.ok((shown.get(1) ?? "").includes(shellColorAnsi(theme, [1, 2, 3], false)));
   assert.ok((shown.get(1) ?? "").includes(shellColorAnsi(theme, [4, 5, 6], true)));
-  assert.deepEqual([...shellStyleRows(text, text, [[0, 1, 1, "invalid", 1]], theme, "toolSuccessBg")], []);
+  assert.deepEqual(
+    [...shellStyleRows(text, text, [[0, 1, 1, "invalid", 1]], theme, "toolSuccessBg")],
+    [],
+  );
   assert.deepEqual(
     [
       ...shellStyleRows(
@@ -104,7 +117,13 @@ await test("shell presentation streams safe text to model, structured result and
 
   assert.ok((shown.get(2) ?? "").includes("\x1b[7mR\x1b[22;23;24;27;29m"));
 
-  const crlf = shellStyleRows("first\nsecond", "first\r\nsecond\r\n", [[7, 13, 0, 2, -1]], theme, "toolSuccessBg");
+  const crlf = shellStyleRows(
+    "first\nsecond",
+    "first\r\nsecond\r\n",
+    [[7, 13, 0, 2, -1]],
+    theme,
+    "toolSuccessBg",
+  );
   assert.equal(stripTerminalSequences(crlf.get(1) ?? ""), "second");
   assert.ok((crlf.get(1) ?? "").includes(shellColorAnsi(theme, 2, false)));
 

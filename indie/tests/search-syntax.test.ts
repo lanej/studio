@@ -14,7 +14,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { prepareShellSyntax } from "../code-intelligence/shell-syntax.ts";
 import { captureSearchSyntax, searchSyntax } from "../model-tools/search-syntax.ts";
-import { highlightSearchOutput, registerSearchRendering, searchSourceRows } from "../model-tools/search-renderer.ts";
+import {
+  highlightSearchOutput,
+  registerSearchRendering,
+  searchSourceRows,
+} from "../model-tools/search-renderer.ts";
 
 const workflow = ".github/workflows/beads.yml";
 const command =
@@ -23,9 +27,14 @@ const script = [
   '          python3 "$RUNNER_TEMP/dotfiles/tools/beads/beads-service.py" install --no-start',
   '          manifest="$HOME/.local/share/beads-service/runtime.json"',
 ];
-const source = ["jobs:", "  check:", "    runs-on: ubuntu-latest", "    steps:", "      - run: |", ...script].join(
-  "\n",
-);
+const source = [
+  "jobs:",
+  "  check:",
+  "    runs-on: ubuntu-latest",
+  "    steps:",
+  "      - run: |",
+  ...script,
+].join("\n");
 const output = [
   "zellij 0.46.0",
   "stagehand 0.4.0",
@@ -44,7 +53,11 @@ await test("workflow search syntax requires the displayed line to match its sour
   const directory = await mkdtemp(join(tmpdir(), "studio-search-syntax-"));
   const rows = searchSourceRows("bash", { command }, output);
   assert.deepEqual(
-    searchSourceRows("bash", { command: "rg -n script first.yml; rg -n script second.yml" }, "6:script"),
+    searchSourceRows(
+      "bash",
+      { command: "rg -n script first.yml; rg -n script second.yml" },
+      "6:script",
+    ),
     [],
     "Same-language searches must not attribute an ambiguous numbered row to the first file",
   );
@@ -61,7 +74,10 @@ await test("workflow search syntax requires the displayed line to match its sour
     await writeWorkflow(directory);
     assert.deepEqual(await captureSearchSyntax(directory, `cd elsewhere; ${command}`, rows), []);
     const absoluteRows = rows.map((row) => ({ ...row, path: join(directory, row.path) }));
-    assert.deepEqual(await captureSearchSyntax(directory, `cd elsewhere; ${command}`, absoluteRows), syntax);
+    assert.deepEqual(
+      await captureSearchSyntax(directory, `cd elsewhere; ${command}`, absoluteRows),
+      syntax,
+    );
     await rm(join(directory, workflow));
     assert.deepEqual(await captureSearchSyntax(directory, command, rows), []);
     const colored = highlightSearchOutput(
@@ -133,7 +149,11 @@ await test("tool result hooks retain verified search languages for Bash and Code
       assert.equal("existingDetail" in details && details.existingDetail, true);
       assert.deepEqual(
         searchSyntax.parse(details.studioSearchSyntax),
-        script.map((line, index) => ({ row: index + 3, source: index === 1 ? `${line}  ` : line, language: "bash" })),
+        script.map((line, index) => ({
+          row: index + 3,
+          source: index === 1 ? `${line}  ` : line,
+          language: "bash",
+        })),
       );
       const rendered = renderer.renderResult(
         { content: [{ type: "text", text }], details },

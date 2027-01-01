@@ -18,7 +18,9 @@ export function quoteReceiptArgument(value: string): string {
 }
 
 export function receiptCommand(verb: "merge", id: string, directory: string): string {
-  const args = isDefaultPublisherState(directory) ? id : `${id} --state ${quoteReceiptArgument(directory)}`;
+  const args = isDefaultPublisherState(directory)
+    ? id
+    : `${id} --state ${quoteReceiptArgument(directory)}`;
   return `publisher ${verb} ${args}`;
 }
 
@@ -39,7 +41,9 @@ function objectLabel(url: string) {
 function heading(view: NoticeView, nextAction?: string): string {
   const outcome = view.merged ? "**Merged**" : (nextAction ?? view.title);
   const url = view.group.url;
-  if (url === undefined) return view.merged ? outcome : `${view.group.label} · ${outcome}`;
+  if (url === undefined) {
+    return view.merged ? outcome : `${view.group.label} · ${outcome}`;
+  }
 
   if (view.mergedChainPRs !== undefined) {
     let previousRepo: string | undefined;
@@ -66,11 +70,16 @@ export function renderDirectNotice(
   configuredAction?: string | false,
 ): string {
   const view = noticeView(notice, "");
-  if (configuredAction === false) return heading(view);
+  if (configuredAction === false) {
+    return heading(view);
+  }
 
   const action = actionNextStep(notice, checkRepairAllowed);
 
-  return heading(view, action === undefined ? undefined : (configuredAction ?? nextStepDefaults[action]));
+  return heading(
+    view,
+    action === undefined ? undefined : (configuredAction ?? nextStepDefaults[action]),
+  );
 }
 
 export function renderMergeNotice(notice: SafeNotice, summary: string, nextStep?: string): string {
@@ -100,10 +109,15 @@ export function renderTerminalNotice(body: string): string {
           /\[([\w./ #·-]+)\]\((https:\/\/github\.com\/[^)\s]+)\)/gu,
           (markdown, label: string, url: string) => {
             const destination = validPR(url) ?? validIssue(url);
-            if (destination === undefined) return markdown;
+            if (destination === undefined) {
+              return markdown;
+            }
 
             const object = objectLabel(destination);
-            const shown = label === object.short && previousRepo === object.repository ? object.short : object.label;
+            const shown =
+              label === object.short && previousRepo === object.repository
+                ? object.short
+                : object.label;
             previousRepo = object.repository;
             return `\u001b]8;;${destination}\u001b\\${shown}\u001b]8;;\u001b\\`;
           },
@@ -169,7 +183,11 @@ function presentDigestEntry(
     entry.nextStep = shown.nextStep;
   }
 
-  if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending" && notice.head !== undefined) {
+  if (
+    notice.mergeState === EntryState.WaitingOwner &&
+    notice.assessment === "pending" &&
+    notice.head !== undefined
+  ) {
     entry.ownerAssessmentHead = notice.head;
   }
 
@@ -186,7 +204,8 @@ function presentDigestEntry(
       ready: "Ready",
       review_unavailable: "Checks complete · review status unavailable",
       blocked: shown?.summary ?? "Merge blocked · Blocker details unavailable",
-      feedback_assessment: shown?.summary ?? "Checks complete · Review feedback requires owner assessment",
+      feedback_assessment:
+        shown?.summary ?? "Checks complete · Review feedback requires owner assessment",
     }[status];
   }
 
@@ -194,7 +213,9 @@ function presentDigestEntry(
     status === undefined && message.ownerActionAllowed !== false
       ? actionNextStep(notice, message.checkRepairAllowed)
       : undefined;
-  if (action !== undefined) entry.nextAction = shown?.nextAction ?? nextStepDefaults[action];
+  if (action !== undefined) {
+    entry.nextAction = shown?.nextAction ?? nextStepDefaults[action];
+  }
 
   const signal = status ?? notice.kind;
   const head = shown?.head ?? notice.head;
@@ -226,7 +247,8 @@ export function digestGroups(
     const view = noticeView(notice, message.actionId);
     const shown = presentation?.(message);
     const entry = presentDigestEntry(view, notice, shown, message);
-    const key = entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
+    const key =
+      entry.group.url ?? (notice.kind === "issue" ? notice.subject?.id : undefined) ?? "octo";
     let group = groups.get(key);
     if (!group) {
       group = { reference: entry.group, entries: [], instructions: [] };
@@ -235,7 +257,9 @@ export function digestGroups(
 
     group.entries.push(entry);
     for (const instruction of shown?.instructions?.split("\n") ?? []) {
-      if (instruction !== "" && !group.instructions.includes(instruction)) group.instructions.push(instruction);
+      if (instruction !== "" && !group.instructions.includes(instruction)) {
+        group.instructions.push(instruction);
+      }
     }
   }
   return [...groups.values()];
@@ -252,13 +276,18 @@ interface SignalCount {
   nextStep: string | undefined;
 }
 
-function renderRevisionLine(reference: string, signals: ReadonlyMap<PRSignal, SignalCount>): string | undefined {
+function renderRevisionLine(
+  reference: string,
+  signals: ReadonlyMap<PRSignal, SignalCount>,
+): string | undefined {
   const ordered = signalPriority.flatMap((signal) => {
     const item = signals.get(signal);
     return item ? [{ signal, ...item }] : [];
   });
   const first = ordered[0];
-  if (first === undefined) return undefined;
+  if (first === undefined) {
+    return undefined;
+  }
 
   if (ordered.length === 1) {
     const line = withCount(`${first.nextAction ?? first.title} · ${reference}`, first.count);
@@ -277,11 +306,15 @@ function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlyS
   const revisions = new Map<string, Map<PRSignal, SignalCount>>();
   const readyHeads = new Set(
     entries.flatMap((entry) =>
-      entry.revision?.signal === "ready" && entry.nextStep !== undefined ? [entry.revision.head] : [],
+      entry.revision?.signal === "ready" && entry.nextStep !== undefined
+        ? [entry.revision.head]
+        : [],
     ),
   );
   for (const entry of entries) {
-    if (entry.ownerAssessmentHead !== undefined && readyHeads.has(entry.ownerAssessmentHead)) continue;
+    if (entry.ownerAssessmentHead !== undefined && readyHeads.has(entry.ownerAssessmentHead)) {
+      continue;
+    }
 
     if (
       entry.merged &&
@@ -294,7 +327,8 @@ function summarizeDigestEntries(entries: DigestEntry[], coveredMerges: ReadonlyS
 
     if (entry.revision === undefined) {
       const headingText = heading(entry, entry.nextAction);
-      const line = entry.nextStep === undefined ? headingText : `${headingText} · ${entry.nextStep}`;
+      const line =
+        entry.nextStep === undefined ? headingText : `${headingText} · ${entry.nextStep}`;
       standalone.set(line, (standalone.get(line) ?? 0) + 1);
       continue;
     }
@@ -321,16 +355,22 @@ function renderGroup(group: DigestGroup, coveredMerges: ReadonlySet<string>): st
   const { standalone, revisions } = summarizeDigestEntries(group.entries, coveredMerges);
   const url = group.reference.url;
   const lines = [...standalone].map(([line, count]) => withCount(line, count));
-  if (url === undefined) return lines.join("\n");
+  if (url === undefined) {
+    return lines.join("\n");
+  }
 
   const link = renderReference({ label: objectLabel(url).label, url });
   const heads = [...revisions.keys()];
   for (const [head, signals] of revisions) {
     const prefix = head.slice(0, 8);
-    const displayHead = heads.some((other) => other !== head && other.startsWith(prefix)) ? head : prefix;
+    const displayHead = heads.some((other) => other !== head && other.startsWith(prefix))
+      ? head
+      : prefix;
     const reference = heads.length > 1 ? `${link} @ ${displayHead}` : link;
     const line = renderRevisionLine(reference, signals);
-    if (line !== undefined) lines.push(line);
+    if (line !== undefined) {
+      lines.push(line);
+    }
   }
   return lines.join("\n");
 }
@@ -341,18 +381,24 @@ export function renderDigest(
 ): { body: string; messageIds: string[]; mergeTarget?: ReceiptTarget } {
   const candidates = messages.slice(0, 20);
   const presentations = new Map(candidates.map((message) => [message.id, presentation?.(message)]));
+
   function commonMergeTarget(rows: AgentMessage[]): ReceiptTarget | undefined {
     let selected: ReceiptTarget | undefined;
     for (const row of rows) {
       const current = presentations.get(row.id)?.mergeTarget;
-      if (!current) continue;
+      if (!current) {
+        continue;
+      }
 
-      if (selected && JSON.stringify(selected) !== JSON.stringify(current)) return undefined;
+      if (selected && JSON.stringify(selected) !== JSON.stringify(current)) {
+        return undefined;
+      }
 
       selected = current;
     }
     return selected;
   }
+
   function renderBody(rows: AgentMessage[]): string {
     const groups = digestGroups(rows, (message) => presentations.get(message.id) ?? {});
     const coveredMerges = new Set(
@@ -369,13 +415,17 @@ export function renderDigest(
   let body = "";
   for (const message of candidates) {
     const nextBody = renderBody([...selected, message]);
-    if (Buffer.byteLength(nextBody) > 6000) break;
+    if (Buffer.byteLength(nextBody) > 6000) {
+      break;
+    }
 
     selected.push(message);
     body = nextBody;
   }
 
-  if (selected.length === 0) throw new Error("No notification fits the digest size bound");
+  if (selected.length === 0) {
+    throw new Error("No notification fits the digest size bound");
+  }
 
   const mergeTarget = commonMergeTarget(selected);
 
@@ -388,15 +438,24 @@ export function renderDigest(
 
 // Marker and legacy command receipts both require an exact body match.
 export function messageReceiptId(body: string): string | undefined {
-  const footer = (body.split("\n").findLast((line) => line.trim() !== "") ?? "").replace(/^Ack: /u, "");
+  const footer = (body.split("\n").findLast((line) => line.trim() !== "") ?? "").replace(
+    /^Ack: /u,
+    "",
+  );
   const marker = /^<!-- publisher-receipt:([a-f0-9-]{8,36}) -->$/u.exec(footer)?.[1];
-  if (marker !== undefined) return marker;
+  if (marker !== undefined) {
+    return marker;
+  }
 
   const fence = footer.match(/^`+/u)?.[0];
-  if (fence === undefined) return undefined;
+  if (fence === undefined) {
+    return undefined;
+  }
 
   const end = footer.indexOf(fence, fence.length);
-  if (end < 0) return undefined;
+  if (end < 0) {
+    return undefined;
+  }
 
   const command = footer.slice(fence.length, end);
   const parts = command.split(" ");

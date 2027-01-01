@@ -31,7 +31,10 @@ const url = "https://github.com/owner/repo/pull/1";
 
 async function until(check: () => boolean) {
   for (let i = 0; i < 100; i++) {
-    if (check()) return;
+    if (check()) {
+      return;
+    }
+
     await new Promise((r) => setTimeout(r, 5));
   }
   assert.fail("Timed out waiting for delivery");
@@ -85,7 +88,9 @@ test("busy threads wait, delivery acceptance is not acknowledgment, and origin s
     busy = false;
     at += 5000;
     service.tick();
-    await until(() => present(store.tracking.deliveries()[0]).progress.state === DeliveryState.Delivered);
+    await until(
+      () => present(store.tracking.deliveries()[0]).progress.state === DeliveryState.Delivered,
+    );
     assert.equal(present(store.tracking.actions()[0]).progress.state, ActionState.Open);
     assert.equal(sends, 1);
     assert.equal(present(store.tracking.attempts()[0]).harnessVersion, "0.167.0");
@@ -111,6 +116,7 @@ test("reassignment during an ambiguous send preserves attempt evidence and does 
       connection({
         send: asyncFixture(() => {
           entered = true;
+
           return new Promise<never>((_, reject) => {
             rejectSend = reject;
           });
@@ -151,7 +157,9 @@ test("uncertain sends are reconciled after restart without blindly resending", a
   });
   try {
     service.tick();
-    await until(() => present(store.tracking.deliveries()[0]).progress.state === DeliveryState.Uncertain);
+    await until(
+      () => present(store.tracking.deliveries()[0]).progress.state === DeliveryState.Uncertain,
+    );
     await service.close();
     store.close();
     store = new Store(dir, () => at);
@@ -172,7 +180,9 @@ test("uncertain sends are reconciled after restart without blindly resending", a
     });
     at += 60000;
     service.tick();
-    await until(() => present(store.tracking.deliveries()[0]).progress.state === DeliveryState.Delivered);
+    await until(
+      () => present(store.tracking.deliveries()[0]).progress.state === DeliveryState.Delivered,
+    );
     assert.equal(sends, 1);
     const progress = store.tracking.deliveries()[0]?.progress;
     assert(progress?.state === DeliveryState.Delivered);
@@ -235,6 +245,7 @@ test("shutdown aborts an in-flight GitHub refresh", async () => {
   const service = new TrackingService(store.tracking, config, Date.now, {
     read: async (_url, s) => {
       signal = s;
+
       return new Promise((_, reject) => {
         present(s).addEventListener(
           "abort",
@@ -334,15 +345,18 @@ test("automatic notices do not request external log enrichment during cooldown",
   assert.ok(action !== undefined);
   const firstDelivery = store.tracking.deliveries().find((value) => value.actionId === action.id);
   assert.ok(firstDelivery !== undefined);
-  const other = store.tracking.deliveries().find((value) => store.tracking.action(value.actionId).prId === second.id);
+  const other = store.tracking
+    .deliveries()
+    .find((value) => store.tracking.action(value.actionId).prId === second.id);
   assert.ok(other !== undefined);
-  for (const delivery of store.tracking.deliveries())
+  for (const delivery of store.tracking.deliveries()) {
     if (delivery.id !== firstDelivery.id) {
       const cachedAction = store.tracking.action(delivery.actionId);
       const notice = actionNotice(cachedAction, store.tracking.pr(cachedAction.prId).url);
       store.tracking.inbox.freezeNotice(delivery.id, notice);
       store.tracking.inbox.record(delivery.id, renderNotice(notice, delivery.id, cachedAction.id));
     }
+  }
   const completed = Promise.withResolvers<undefined>();
   let dispatched = 0;
   const sent: string[] = [];
@@ -438,7 +452,10 @@ test("shared tracking work rearms a busy delivery at its five-second deadline wi
     undefined,
     (key, work) => {
       const result = work();
-      if (key === "tracking" && typeof result === "number") plans.push(result);
+      if (key === "tracking" && typeof result === "number") {
+        plans.push(result);
+      }
+
       return result;
     },
   );
@@ -498,10 +515,13 @@ test("tracking sleeps without work and preserves unrelated delivery throttles ac
       ...target,
       sessionId: "second-owner",
     });
-    for (const pr of [first, second]) store.tracking.observe(pr.id, input, config);
+    for (const pr of [first, second]) {
+      store.tracking.observe(pr.id, input, config);
+    }
     // A retained legacy body without a typed notice cannot advance through direct delivery.
-    for (const delivery of store.tracking.deliveries())
+    for (const delivery of store.tracking.deliveries()) {
       store.tracking.inbox.record(delivery.id, "Retained legacy notification");
+    }
     service.start(scheduler);
     scheduler.start();
     await until(() => attempts.get("owner") === 1 && attempts.get("second-owner") === 1);

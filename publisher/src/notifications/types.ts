@@ -12,12 +12,15 @@ export enum DigestState {
   Cancelled = "cancelled",
   Unavailable = "unavailable",
 }
+
 const text = () => Type.String({ minLength: 1 });
 export const QueueTransportSchema = Type.Object(
   { kind: Type.Literal("codex_queue"), socket: text() },
   { additionalProperties: false },
 );
+
 export type QueueTransport = Static<typeof QueueTransportSchema>;
+
 export const ArchivedInspectionSchema = Type.Object(
   {
     version: Type.Literal(1),
@@ -28,10 +31,14 @@ export const ArchivedInspectionSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type ArchivedInspection = Static<typeof ArchivedInspectionSchema>;
 
 export function archivedInspection(value: unknown): ArchivedInspection {
-  if (!Check(ArchivedInspectionSchema, value)) throw new Error("Invalid archived queue inspection");
+  if (!Check(ArchivedInspectionSchema, value)) {
+    throw new Error("Invalid archived queue inspection");
+  }
+
   return value;
 }
 
@@ -78,22 +85,34 @@ export const DigestEventSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type Digest = Static<typeof DigestSchema>;
+
 export type DigestRevision = Static<typeof RevisionSchema>;
+
 export type DigestEvent = Static<typeof DigestEventSchema>;
 
 export function digest(value: unknown): Digest {
-  if (!Check(DigestSchema, value)) throw new Error("Invalid digest record");
+  if (!Check(DigestSchema, value)) {
+    throw new Error("Invalid digest record");
+  }
+
   return value;
 }
 
 export function revision(value: unknown): DigestRevision {
-  if (!Check(RevisionSchema, value)) throw new Error("Invalid digest revision");
+  if (!Check(RevisionSchema, value)) {
+    throw new Error("Invalid digest revision");
+  }
+
   return value;
 }
 
 export function digestEvent(value: unknown): DigestEvent {
-  if (!Check(DigestEventSchema, value)) throw new Error("Invalid digest event");
+  if (!Check(DigestEventSchema, value)) {
+    throw new Error("Invalid digest event");
+  }
+
   return value;
 }
 

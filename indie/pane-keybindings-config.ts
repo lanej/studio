@@ -54,10 +54,16 @@ const keySchema = z
   .transform(canonicalKey)
   .pipe(
     z.custom<KeyId>((value) => {
-      if (typeof value !== "string") return false;
+      if (typeof value !== "string") {
+        return false;
+      }
+
       const base = value.replace(/^(?:ctrl\+)?(?:shift\+)?(?:alt\+)?(?:super\+)?/u, "");
       // Pi only matches Escape without modifiers, even with CSI-u reporting.
-      if (base === "escape" && value !== base) return false;
+      if (base === "escape" && value !== base) {
+        return false;
+      }
+
       return baseKeys.has(base.toLowerCase()) || (printable.test(base) && base !== '"');
     }, "Invalid Pi key identifier"),
   );
@@ -71,7 +77,10 @@ function binding(...defaults: KeyId[]) {
 }
 
 function exitBinding(...defaults: KeyId[]) {
-  return binding(...defaults).refine((keys) => keys.length > 0, "Keep at least one key to leave the focused view");
+  return binding(...defaults).refine(
+    (keys) => keys.length > 0,
+    "Keep at least one key to leave the focused view",
+  );
 }
 
 function pageDefaults(
@@ -81,8 +90,11 @@ function pageDefaults(
   occupied: KeyId[] = [],
 ) {
   return {
-    pageUp: group.pageUp ?? (occupied.includes(up) || group.pageDown?.includes(up) === true ? [] : [up]),
-    pageDown: group.pageDown ?? (occupied.includes(down) || group.pageUp?.includes(down) === true ? [] : [down]),
+    pageUp:
+      group.pageUp ?? (occupied.includes(up) || group.pageDown?.includes(up) === true ? [] : [up]),
+    pageDown:
+      group.pageDown ??
+      (occupied.includes(down) || group.pageUp?.includes(down) === true ? [] : [down]),
   };
 }
 
@@ -178,7 +190,8 @@ const paneGroups = z
       .strictObject({
         toggle: keyList
           .refine(
-            (keys) => keys.every((key) => /(?:^|\+)(?:(?:ctrl|alt|super)\+|f(?:[1-9]|1[0-2])$)/u.test(key)),
+            (keys) =>
+              keys.every((key) => /(?:^|\+)(?:(?:ctrl|alt|super)\+|f(?:[1-9]|1[0-2])$)/u.test(key)),
             "Use a chord or function key to keep the conversation draft editable",
           )
           .refine(
@@ -258,18 +271,28 @@ const paneGroups = z
   .transform((bindings) => {
     const { pane, lead, picker, decision, workspace, plan, handoff } = bindings;
     const workspaceToggleTaken = [lead, decision, plan, handoff].some((group) =>
-      Object.values(group).some((keys: KeyId[] | undefined) => keys?.includes(defaultWorkspaceToggle) === true),
+      Object.values(group).some(
+        (keys: KeyId[] | undefined) => keys?.includes(defaultWorkspaceToggle) === true,
+      ),
     );
     const { list, ...diagram } = bindings.diagram;
     const { toggleDone, ...planKeys } = plan;
+
     return {
       ...bindings,
-      workspace: { toggle: workspace.toggle ?? (workspaceToggleTaken ? [] : [defaultWorkspaceToggle]) },
+      workspace: {
+        toggle: workspace.toggle ?? (workspaceToggleTaken ? [] : [defaultWorkspaceToggle]),
+      },
       // Keep existing shortcuts that already use the new list key.
-      diagram: { ...diagram, list: list ?? (Object.values(diagram).flat().includes("v") ? [] : ["v" as const]) },
+      diagram: {
+        ...diagram,
+        list: list ?? (Object.values(diagram).flat().includes("v") ? [] : ["v" as const]),
+      },
       plan: {
         ...planKeys,
-        toggleDone: toggleDone ?? (Object.values(planKeys).flat().includes("space") ? [] : ["space" as const]),
+        toggleDone:
+          toggleDone ??
+          (Object.values(planKeys).flat().includes("space") ? [] : ["space" as const]),
       },
       pane: {
         ...pane,
@@ -293,6 +316,7 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   const { lead, picker, pane, tasks, decision } = bindings;
   const claims = new Map<string, string>();
   const reported = new Set<string>();
+
   function check(group: keyof PaneKeybindings, actions: Record<string, KeyId[]>) {
     for (const [action, keys] of Object.entries(actions)) {
       const name = `${group}.${action}`;
@@ -302,10 +326,17 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
           claims.set(key, name);
           continue;
         }
+
         // These controls all dismiss the focused picker or browser.
-        if (previous === "pane.close" && (name === "lead.openPicker" || name === "tasks.quit")) continue;
+        if (previous === "pane.close" && (name === "lead.openPicker" || name === "tasks.quit")) {
+          continue;
+        }
+
         const conflict = `${name} conflicts with ${previous} on ${key}`;
-        if (reported.has(conflict)) continue;
+        if (reported.has(conflict)) {
+          continue;
+        }
+
         reported.add(conflict);
         ctx.addIssue({
           code: "custom",
@@ -334,7 +365,12 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   const { diagram, plan, handoff, runtimeStatus } = bindings;
   const { inspect, choose, back, close, ...diagramNavigation } = diagram;
   claims.clear();
-  check("diagram", { ...diagramNavigation, choose, inspect: inspect.filter((key) => !choose.includes(key)), close });
+  check("diagram", {
+    ...diagramNavigation,
+    choose,
+    inspect: inspect.filter((key) => !choose.includes(key)),
+    close,
+  });
   claims.clear();
   check("diagram", {
     ...diagramNavigation,
@@ -348,12 +384,21 @@ export const paneKeybindingsSchema = paneGroups.superRefine((bindings, ctx) => {
   check("plan", { ...planNavigation, inspect: planInspect, close: planClose });
   check("workspace", bindings.workspace);
   claims.clear();
-  check("plan", { ...planNavigation, back: planBack, close: planClose.filter((key) => !planBack.includes(key)) });
+  check("plan", {
+    ...planNavigation,
+    back: planBack,
+    close: planClose.filter((key) => !planBack.includes(key)),
+  });
   check("workspace", bindings.workspace);
   claims.clear();
   check("handoff", handoff);
   check("workspace", bindings.workspace);
-  const { back: runtimeBack, switchColumn, close: runtimeClose, ...runtimeNavigation } = runtimeStatus;
+  const {
+    back: runtimeBack,
+    switchColumn,
+    close: runtimeClose,
+    ...runtimeNavigation
+  } = runtimeStatus;
   claims.clear();
   check("runtimeStatus", { ...runtimeNavigation, switchColumn, close: runtimeClose });
   claims.clear();

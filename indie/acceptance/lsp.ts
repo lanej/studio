@@ -46,7 +46,10 @@ await writeFile(
     files: ["a.ts", "b.ts"],
   }),
 );
-await writeFile(join(root, "a.ts"), "export function greet(name: string): string { return name; }\n");
+await writeFile(
+  join(root, "a.ts"),
+  "export function greet(name: string): string { return name; }\n",
+);
 const valid = 'import { greet } from "./a";\nexport const answer: string = greet("hello");\n';
 await writeFile(join(root, "b.ts"), valid);
 let blockWrites = false;
@@ -68,8 +71,10 @@ const services = await createAgentSessionServices({
             event.toolName === "write" &&
             typeof event.input["path"] === "string" &&
             event.input["path"].endsWith("b.ts")
-          )
+          ) {
             return { block: true, reason: "Fixture approval revoked" };
+          }
+
           return undefined;
         });
       },
@@ -105,6 +110,7 @@ const call = async (name: string, args: unknown) => {
   const outcome = await tool.executeTool(name, args);
   lastOutcome = outcome;
   assert.equal(outcome.isError, false, JSON.stringify(outcome.result));
+
   return outcome.result.content
     .filter((item) => item.type === "text")
     .map((item) => item.text)
@@ -116,10 +122,17 @@ async function eventually(operation: () => Promise<string>, expected: RegExp): P
   let observed = "";
   do {
     observed = await operation();
-    if (expected.test(observed)) return;
+    if (expected.test(observed)) {
+      return;
+    }
+
     await delay(100);
   } while (Date.now() < deadline);
-  assert.match(observed, expected, "Language-server result did not settle before the acceptance deadline");
+  assert.match(
+    observed,
+    expected,
+    "Language-server result did not settle before the acceptance deadline",
+  );
 }
 
 try {
@@ -176,7 +189,10 @@ try {
   const theme = session.extensionRunner.getUIContext().theme;
   const callComponent = rendered.renderCall(renderContext.args, theme, renderContext);
   const component = rendered.renderResult(written.result, renderOptions, theme, renderContext);
-  await eventually(() => Promise.resolve(callComponent.render(100).join("\n")), /Type 'string' is not assignable/u);
+  await eventually(
+    () => Promise.resolve(callComponent.render(100).join("\n")),
+    /Type 'string' is not assignable/u,
+  );
   assert.doesNotMatch(component.render(100).join("\n"), /"lsp"|"diagnostics"/u);
   assert.doesNotMatch(component.render(60).join("\n"), /not assignable/u);
   assert.match(callComponent.render(100).join("\n"), /answer.*number/u);
@@ -374,7 +390,10 @@ try {
     theme,
     legacyContext,
   );
-  assert.match(stripTerminalSequences(legacyCall.render(120).join("\n")), /HistoricPolicy › retryDelay/u);
+  assert.match(
+    stripTerminalSequences(legacyCall.render(120).join("\n")),
+    /HistoricPolicy › retryDelay/u,
+  );
 
   // An edit uses Tree-sitter with LSP disabled, preserves the native BOM/CRLF, and
   // replays after the source file has been removed. A number inside a comment stays split.
@@ -420,6 +439,7 @@ try {
       );
       await rm(pythonPath);
     }
+
     const context = {
       ...renderContext,
       args,
@@ -430,8 +450,9 @@ try {
     rendered.renderResult(outcome.result, renderOptions, theme, context);
     const text = stripTerminalSequences(call.render(120).join("\n"));
     assert.match(text, /retry_delay\(self, attempt: int\)/u);
-    if (isCode) assert.match(text, /factor = 2 → 4/u);
-    else {
+    if (isCode) {
+      assert.match(text, /factor = 2 → 4/u);
+    } else {
       assert.match(text, /# retry factor: 2.*│.*# retry factor: 4/u);
       assert.doesNotMatch(text, /→/u);
     }
@@ -445,9 +466,17 @@ try {
     reason: "quit",
   });
   session.dispose();
-  if (previousAgentDir === undefined) delete process.env["PI_CODING_AGENT_DIR"];
-  else process.env["PI_CODING_AGENT_DIR"] = previousAgentDir;
-  if (previousConfigHome === undefined) delete process.env["XDG_CONFIG_HOME"];
-  else process.env["XDG_CONFIG_HOME"] = previousConfigHome;
+  if (previousAgentDir === undefined) {
+    delete process.env["PI_CODING_AGENT_DIR"];
+  } else {
+    process.env["PI_CODING_AGENT_DIR"] = previousAgentDir;
+  }
+
+  if (previousConfigHome === undefined) {
+    delete process.env["XDG_CONFIG_HOME"];
+  } else {
+    process.env["XDG_CONFIG_HOME"] = previousConfigHome;
+  }
+
   await rm(root, { recursive: true, force: true });
 }

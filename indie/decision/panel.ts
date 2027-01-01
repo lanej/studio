@@ -1,4 +1,8 @@
-import { getMarkdownTheme, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
+import {
+  getMarkdownTheme,
+  type ExtensionContext,
+  type Theme,
+} from "@earendil-works/pi-coding-agent";
 import { createSelector, selectorLinks } from "@lanej/pi-components";
 import { Input, Markdown, matchesKey, type Component, type TUI } from "@earendil-works/pi-tui";
 import { framePaneRows, paintPaneLine } from "../components/floating-pane.ts";
@@ -14,7 +18,9 @@ interface DecisionAnnotation {
 
 export interface DecisionPanelPrompt extends Omit<DecisionPrompt, "options"> {
   annotations?: DecisionAnnotation[] | undefined;
-  options: (DecisionPrompt["options"][number] & { annotations?: DecisionAnnotation[] | undefined })[];
+  options: (DecisionPrompt["options"][number] & {
+    annotations?: DecisionAnnotation[] | undefined;
+  })[];
 }
 
 export type DecisionAnswer = { kind: "option" | "custom"; text: string };
@@ -26,13 +32,22 @@ export async function askDecision(
   workspace?: PaneKeybindings["workspace"],
 ): Promise<DecisionAnswer | undefined> {
   const aborted = () => signal?.aborted === true;
-  if (aborted()) return undefined;
+  if (aborted()) {
+    return undefined;
+  }
+
   if (prompt.options.length > 0) {
     const selected = await chooseOption(ctx, prompt, signal, workspace);
-    if (selected === undefined || aborted()) return undefined;
+    if (selected === undefined || aborted()) {
+      return undefined;
+    }
+
     const choice = prompt.options[selected];
-    if (choice !== undefined) return { kind: "option", text: choice.label };
+    if (choice !== undefined) {
+      return { kind: "option", text: choice.label };
+    }
   }
+
   const title = [
     selectorLinks(prompt.question),
     ...(prompt.context === undefined ? [] : [selectorLinks(prompt.context)]),
@@ -41,8 +56,14 @@ export async function askDecision(
   const text = workspace
     ? await typeWorkspaceAnswer(ctx, prompt, title, workspace, signal)
     : (await ctx.ui.input(title, undefined, signal === undefined ? undefined : { signal }))?.trim();
-  if (text === undefined || text === "" || aborted()) return undefined;
-  if (text.length > 2000) throw new Error("Use at most 2000 characters in a decision answer");
+  if (text === undefined || text === "" || aborted()) {
+    return undefined;
+  }
+
+  if (text.length > 2000) {
+    throw new Error("Use at most 2000 characters in a decision answer");
+  }
+
   return { kind: "custom", text };
 }
 
@@ -52,7 +73,10 @@ async function chooseOption(
   signal: AbortSignal | undefined,
   workspace: PaneKeybindings["workspace"] | undefined,
 ): Promise<number | undefined> {
-  if (signal?.aborted === true) return undefined;
+  if (signal?.aborted === true) {
+    return undefined;
+  }
+
   const create = (
     tui: TUI,
     theme: Theme,
@@ -72,7 +96,9 @@ async function chooseOption(
       items: [
         ...prompt.options.map((item) => {
           const { tradeoffs } = item;
-          const recommendation = prompt.recommendation?.option === item.label ? prompt.recommendation : undefined;
+          const recommendation =
+            prompt.recommendation?.option === item.label ? prompt.recommendation : undefined;
+
           return {
             ...item,
             marker: recommendation === undefined ? undefined : theme.fg("accent", theme.bold("★")),
@@ -95,12 +121,21 @@ async function chooseOption(
                             })),
                             ...(tradeoffs.condition === undefined
                               ? []
-                              : [{ mark: theme.fg("warning", theme.bold("◇")), text: tradeoffs.condition }]),
+                              : [
+                                  {
+                                    mark: theme.fg("warning", theme.bold("◇")),
+                                    text: tradeoffs.condition,
+                                  },
+                                ]),
                           ],
                     note:
                       recommendation === undefined
                         ? undefined
-                        : { heading: "Model recommendation", text: recommendation.rationale, symbol: "★" },
+                        : {
+                            heading: "Model recommendation",
+                            text: recommendation.rationale,
+                            symbol: "★",
+                          },
                   },
             annotations: annotations(item.annotations),
           };
@@ -121,17 +156,23 @@ async function chooseOption(
       onSelect: done,
     });
     signal?.addEventListener("abort", cancel, { once: true });
-    if (signal?.aborted === true) queueMicrotask(cancel);
+    if (signal?.aborted === true) {
+      queueMicrotask(cancel);
+    }
+
     let choicesVisible = false;
+
     return {
       ...selector,
       capturesViewportInput: true,
       render(width) {
         const height = available();
-        choicesVisible = height >= 5 && width >= 12 && (workspace !== undefined || tui.terminal.rows >= 7);
+        choicesVisible =
+          height >= 5 && width >= 12 && (workspace !== undefined || tui.terminal.rows >= 7);
         const inner = Math.max(1, width - 4);
         choiceHeight = height - 2;
         const body = choicesVisible ? selector.render(inner) : ["Resize · Esc cancel"];
+
         return framePaneRows({
           title: choicesVisible ? theme.bold("Decision") : undefined,
           body: body.slice(0, Math.max(0, height - 2)),
@@ -145,7 +186,10 @@ async function chooseOption(
       handleInput(input) {
         if (choicesVisible) {
           selector.handleInput(input);
-        } else if (matchesKey(input, NavigationKey.Escape) || matchesKey(input, NavigationKey.Cancel)) {
+        } else if (
+          matchesKey(input, NavigationKey.Escape) ||
+          matchesKey(input, NavigationKey.Cancel)
+        ) {
           cancel();
         }
       },
@@ -155,7 +199,10 @@ async function chooseOption(
     };
   };
   const blocked = { kind: "permission", message: prompt.question } as const;
-  if (workspace) return showWorkspace<number | undefined>(ctx, undefined, create, workspace, blocked);
+  if (workspace) {
+    return showWorkspace<number | undefined>(ctx, undefined, create, workspace, blocked);
+  }
+
   return ctx.ui.custom<number | undefined>(
     (tui, theme, _keys, done) =>
       create(tui, theme, done, () =>
@@ -190,12 +237,19 @@ function typeWorkspaceAnswer(
         const text = value.trim();
         if (text === "" || text.length > 2000) {
           error =
-            text === "" ? "Type an answer before submitting." : "Use at most 2000 characters in a decision answer.";
+            text === ""
+              ? "Type an answer before submitting."
+              : "Use at most 2000 characters in a decision answer.";
           tui.requestRender();
-        } else done(text);
+        } else {
+          done(text);
+        }
       };
       signal?.addEventListener("abort", cancel, { once: true });
-      if (signal?.aborted === true) queueMicrotask(cancel);
+      if (signal?.aborted === true) {
+        queueMicrotask(cancel);
+      }
+
       return {
         get focused() {
           return answer.focused;
@@ -214,22 +268,35 @@ function typeWorkspaceAnswer(
           const lines = question.render(inner);
           limit = Math.max(0, lines.length - rows);
           offset = Math.min(offset, limit);
+
           return framePaneRows({
             title: theme.bold("Decision"),
             body: usable
-              ? [...lines.slice(offset, offset + rows), theme.fg("warning", error), ...answer.render(inner)]
+              ? [
+                  ...lines.slice(offset, offset + rows),
+                  theme.fg("warning", error),
+                  ...answer.render(inner),
+                ]
               : ["Resize · Esc cancel"],
-            footer: usable ? theme.fg("muted", "Enter answer · PgUp/PgDn scroll · Esc cancel") : undefined,
+            footer: usable
+              ? theme.fg("muted", "Enter answer · PgUp/PgDn scroll · Esc cancel")
+              : undefined,
             width,
             border: (line) => theme.fg("borderAccent", line),
           });
         },
         handleInput(input) {
-          if (matchesKey(input, NavigationKey.Escape) || matchesKey(input, NavigationKey.Cancel)) cancel();
-          else if (usable) {
-            if (matchesKey(input, "pageUp")) offset = Math.max(0, offset - Math.max(1, height() - 4));
-            else if (matchesKey(input, "pageDown")) offset = Math.min(limit, offset + Math.max(1, height() - 4));
-            else answer.handleInput(input);
+          if (matchesKey(input, NavigationKey.Escape) || matchesKey(input, NavigationKey.Cancel)) {
+            cancel();
+          } else if (usable) {
+            if (matchesKey(input, "pageUp")) {
+              offset = Math.max(0, offset - Math.max(1, height() - 4));
+            } else if (matchesKey(input, "pageDown")) {
+              offset = Math.min(limit, offset + Math.max(1, height() - 4));
+            } else {
+              answer.handleInput(input);
+            }
+
             tui.requestRender();
           }
         },

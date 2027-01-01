@@ -1,12 +1,16 @@
 export type TaskResult = number | undefined;
+
 export type TaskWork = () => TaskResult | Promise<TaskResult>;
+
 export type TaskCallback = TaskWork | (() => void) | (() => Promise<void>);
+
 export interface ScheduledTask {
   wake(): void;
   at(deadline: number | undefined): void;
   runNow(): void;
   close(): void;
 }
+
 interface Task {
   key: string;
   work: TaskWork;
@@ -19,6 +23,7 @@ interface Task {
   running: boolean;
   closed: boolean;
 }
+
 const retryDelay = 5000;
 const maximumTimeout = 2147483647;
 
@@ -40,8 +45,14 @@ export class WorkScheduler {
   ) {}
 
   task(key: string, work: TaskCallback): ScheduledTask {
-    if (this.state === "closed") throw new Error("Work scheduler is closed");
-    if (this.tasks.has(key)) throw new Error(`Duplicate scheduled task: ${key}`);
+    if (this.state === "closed") {
+      throw new Error("Work scheduler is closed");
+    }
+
+    if (this.tasks.has(key)) {
+      throw new Error(`Duplicate scheduled task: ${key}`);
+    }
+
     const task: Task = {
       key,
       work: () => this.invoke(work),
@@ -55,14 +66,21 @@ export class WorkScheduler {
       closed: false,
     };
     this.tasks.set(key, task);
+
     return {
       wake: () => {
-        if (!this.accepts(task)) return;
+        if (!this.accepts(task)) {
+          return;
+        }
+
         task.wakeAt ??= this.now();
         this.arm();
       },
       at: (deadline) => {
-        if (!this.accepts(task)) return;
+        if (!this.accepts(task)) {
+          return;
+        }
+
         this.validate(deadline);
         task.deadline = deadline;
         task.next = undefined;
@@ -71,11 +89,15 @@ export class WorkScheduler {
         this.arm();
       },
       runNow: () => {
-        if (!this.accepts(task)) return;
+        if (!this.accepts(task)) {
+          return;
+        }
+
         if (task.running) {
           task.wakeAt ??= this.now();
           return;
         }
+
         this.dispatch(task);
       },
       close: () => {
@@ -87,31 +109,47 @@ export class WorkScheduler {
   }
 
   start(): void {
-    if (this.state === "closed" || this.state === "running") return;
+    if (this.state === "closed" || this.state === "running") {
+      return;
+    }
+
     this.state = "running";
     this.arm();
   }
 
   stop(): void {
-    if (this.state === "closed") return;
+    if (this.state === "closed") {
+      return;
+    }
+
     this.state = "stopped";
     this.generation++;
     this.clearTimer();
-    for (const task of this.tasks.values()) this.clearPlan(task);
+    for (const task of this.tasks.values()) {
+      this.clearPlan(task);
+    }
   }
 
   close(): Promise<void> {
-    if (this.closing) return this.closing;
+    if (this.closing) {
+      return this.closing;
+    }
+
     this.stop();
     this.state = "closed";
-    for (const task of this.tasks.values()) task.closed = true;
+    for (const task of this.tasks.values()) {
+      task.closed = true;
+    }
     this.closing = Promise.allSettled([...this.inFlight]).then(() => undefined);
     return this.closing;
   }
 
   private invoke(work: TaskCallback): TaskResult | Promise<TaskResult> {
     const result: unknown = work();
-    if (typeof result === "number" || result === undefined) return result;
+    if (typeof result === "number" || result === undefined) {
+      return result;
+    }
+
     return Promise.resolve(result).then((value) => {
       this.validate(value);
       return value;
@@ -123,8 +161,9 @@ export class WorkScheduler {
   }
 
   private validate(deadline: unknown): asserts deadline is number | undefined {
-    if (deadline !== undefined && (typeof deadline !== "number" || !Number.isFinite(deadline)))
+    if (deadline !== undefined && (typeof deadline !== "number" || !Number.isFinite(deadline))) {
       throw new Error("Scheduled deadline must be finite or undefined");
+    }
   }
 
   private clearPlan(task: Task): void {
@@ -135,28 +174,50 @@ export class WorkScheduler {
   }
 
   private due(task: Task): number {
-    if (task.closed || task.running) return Infinity;
-    const deadline = Math.min(task.deadline ?? Infinity, task.next ?? Infinity, task.wakeAt ?? Infinity);
+    if (task.closed || task.running) {
+      return Infinity;
+    }
+
+    const deadline = Math.min(
+      task.deadline ?? Infinity,
+      task.next ?? Infinity,
+      task.wakeAt ?? Infinity,
+    );
     return Math.max(deadline, task.retryAt ?? -Infinity);
   }
 
   private clearTimer(): void {
-    if (this.timer) clearTimeout(this.timer);
+    if (this.timer) {
+      clearTimeout(this.timer);
+    }
+
     this.timer = undefined;
     this.timerAt = undefined;
   }
 
   private arm(): void {
-    if (this.draining) return;
+    if (this.draining) {
+      return;
+    }
+
     if (this.state !== "running") {
       this.clearTimer();
       return;
     }
+
     let at = Infinity;
-    for (const task of this.tasks.values()) at = Math.min(at, this.due(task));
-    if (at === this.timerAt && this.timer && at > this.now()) return;
+    for (const task of this.tasks.values()) {
+      at = Math.min(at, this.due(task));
+    }
+    if (at === this.timerAt && this.timer && at > this.now()) {
+      return;
+    }
+
     this.clearTimer();
-    if (!Number.isFinite(at)) return;
+    if (!Number.isFinite(at)) {
+      return;
+    }
+
     this.timerAt = at;
     this.timer = setTimeout(
       () => {
@@ -173,14 +234,22 @@ export class WorkScheduler {
   }
 
   private drain(): void {
-    if (!this.isRunning()) return;
+    if (!this.isRunning()) {
+      return;
+    }
+
     this.draining = true;
     try {
       const now = this.now();
       const ready = [...this.tasks.values()].filter((task) => this.due(task) <= now);
       for (const task of ready) {
-        if (!this.isRunning()) break;
-        if (this.due(task) <= now) this.dispatch(task);
+        if (!this.isRunning()) {
+          break;
+        }
+
+        if (this.due(task) <= now) {
+          this.dispatch(task);
+        }
       }
     } finally {
       this.draining = false;
@@ -189,12 +258,18 @@ export class WorkScheduler {
   }
 
   private dispatch(task: Task): void {
-    if (!this.accepts(task) || task.running) return;
+    if (!this.accepts(task) || task.running) {
+      return;
+    }
+
     task.running = true;
     task.wakeAt = undefined;
     task.next = undefined;
     task.retryAt = undefined;
-    if (task.deadline !== undefined && task.deadline <= this.now()) task.deadline = undefined;
+    if (task.deadline !== undefined && task.deadline <= this.now()) {
+      task.deadline = undefined;
+    }
+
     const generation = this.generation,
       planVersion = task.planVersion;
     let resolve: () => void = () => {};
@@ -203,7 +278,10 @@ export class WorkScheduler {
     });
     this.inFlight.add(done);
     const failed = (error: unknown) => {
-      if (!this.accepts(task) || this.generation !== generation) return;
+      if (!this.accepts(task) || this.generation !== generation) {
+        return;
+      }
+
       task.retryAt = this.now() + retryDelay;
       task.next = task.retryAt;
       try {
@@ -216,11 +294,14 @@ export class WorkScheduler {
     const finish = (result: unknown, failure?: { error: unknown }) => {
       try {
         if (this.accepts(task) && this.generation === generation) {
-          if (failure) failed(failure.error);
-          else {
+          if (failure) {
+            failed(failure.error);
+          } else {
             this.validate(result);
             // An explicit cancellation made during this pass outranks its stale returned plan.
-            if (!(task.planVersion !== planVersion && task.cancelled)) task.next = result;
+            if (!(task.planVersion !== planVersion && task.cancelled)) {
+              task.next = result;
+            }
           }
         }
       } catch (error) {
@@ -234,8 +315,9 @@ export class WorkScheduler {
     };
     try {
       const result = this.observe ? this.observe(task.key, task.work) : task.work();
-      if (typeof result === "number" || result === undefined) finish(result);
-      else
+      if (typeof result === "number" || result === undefined) {
+        finish(result);
+      } else {
         Promise.resolve(result).then(
           (value) => {
             finish(value);
@@ -244,6 +326,7 @@ export class WorkScheduler {
             finish(undefined, { error });
           },
         );
+      }
     } catch (error) {
       finish(undefined, { error });
     }

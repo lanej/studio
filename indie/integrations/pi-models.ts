@@ -37,12 +37,15 @@ const sourceSchema = z.object({
     ),
   }),
 });
+
 type PiModel = ReturnType<ModelRuntime["getModels"]>[number];
 
 export async function piCompactionSettings(route: string, targetOption?: string) {
   const separator = route.indexOf("/");
-  if (separator < 1 || separator === route.length - 1)
+  if (separator < 1 || separator === route.length - 1) {
     throw new Error("Use a provider/model identifier with --pi-compaction");
+  }
+
   const agent = getAgentDir();
   const runtime = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),
@@ -51,24 +54,37 @@ export async function piCompactionSettings(route: string, targetOption?: string)
     refreshOnCreate: false,
   });
   const model = runtime.getModel(route.slice(0, separator), route.slice(separator + 1));
-  if (!model) throw new Error(`Pi has no configured model ${route}`);
+  if (!model) {
+    throw new Error(`Pi has no configured model ${route}`);
+  }
 
   const tier = Math.min(
     ...(model.cost.tiers ?? [])
       .filter(
         ({ input, cacheRead, cacheWrite }) =>
-          input > model.cost.input || cacheRead > model.cost.cacheRead || cacheWrite > model.cost.cacheWrite,
+          input > model.cost.input ||
+          cacheRead > model.cost.cacheRead ||
+          cacheWrite > model.cost.cacheWrite,
       )
       .map(({ inputTokensAbove }) => inputTokensAbove),
   );
   const limit = Math.min(tier, model.contextWindow);
-  if (targetOption === undefined && !Number.isFinite(tier))
-    throw new Error(`${route} has no higher input price tier in Pi's catalog. Set --target-input-tokens explicitly.`);
-  const target = targetOption === undefined ? Math.floor(limit * 0.8) : Number(targetOption);
-  if (!Number.isSafeInteger(target) || target < 1 || target >= model.contextWindow)
-    throw new Error(`Set --target-input-tokens to a whole number from 1 to ${String(model.contextWindow - 1)}`);
+  if (targetOption === undefined && !Number.isFinite(tier)) {
+    throw new Error(
+      `${route} has no higher input price tier in Pi's catalog. Set --target-input-tokens explicitly.`,
+    );
+  }
 
-  return { compaction: { modelOverrides: { [route]: { reserveTokens: model.contextWindow - target } } } };
+  const target = targetOption === undefined ? Math.floor(limit * 0.8) : Number(targetOption);
+  if (!Number.isSafeInteger(target) || target < 1 || target >= model.contextWindow) {
+    throw new Error(
+      `Set --target-input-tokens to a whole number from 1 to ${String(model.contextWindow - 1)}`,
+    );
+  }
+
+  return {
+    compaction: { modelOverrides: { [route]: { reserveTokens: model.contextWindow - target } } },
+  };
 }
 
 const protocols = [
@@ -78,21 +94,38 @@ const protocols = [
 ];
 
 export function mantleModels(models: readonly PiModel[], catalog: unknown, region: string) {
-  if (!/^[a-z]{2}(?:-[a-z]+)+-\d+$/u.test(region))
+  if (!/^[a-z]{2}(?:-[a-z]+)+-\d+$/u.test(region)) {
     throw new Error("Specify a valid AWS region with --region or AWS_REGION");
+  }
+
   const source = sourceSchema.parse(catalog)["amazon-bedrock"].models;
   const definitions = [];
   for (const model of models) {
-    if (model.provider !== "amazon-bedrock") continue;
+    if (model.provider !== "amazon-bedrock") {
+      continue;
+    }
+
     const entry = source[model.id];
-    if (!entry) continue;
-    if (entry.id !== model.id) throw new Error(`Catalog ID mismatch for ${model.id}`);
+    if (!entry) {
+      continue;
+    }
+
+    if (entry.id !== model.id) {
+      throw new Error(`Catalog ID mismatch for ${model.id}`);
+    }
+
     for (const protocol of protocols) {
       const declaration = entry.api[protocol.source];
-      if (!declaration) continue;
+      if (!declaration) {
+        continue;
+      }
+
       const baseUrl = declaration.base_url.replaceAll(/\$\{AWS_REGION\}/gu, region);
       const url = new URL(baseUrl);
-      if (url.hostname !== `bedrock-mantle.${region}.api.aws`) continue;
+      if (url.hostname !== `bedrock-mantle.${region}.api.aws`) {
+        continue;
+      }
+
       if (
         url.protocol !== "https:" ||
         url.port !== "" ||
@@ -100,8 +133,10 @@ export function mantleModels(models: readonly PiModel[], catalog: unknown, regio
         url.password !== "" ||
         url.search !== "" ||
         url.hash !== ""
-      )
+      ) {
         throw new Error(`Invalid Mantle endpoint for ${model.id}`);
+      }
+
       const strict = declaration.capabilities?.tools?.strict ?? false;
       const reasoning = declaration.capabilities?.reasoning ?? entry.capabilities?.reasoning;
       const temperature = declaration.capabilities?.temperature ?? entry.capabilities?.temperature;
@@ -109,7 +144,8 @@ export function mantleModels(models: readonly PiModel[], catalog: unknown, regio
         protocol.source === "messages"
           ? {
               supportsStrictTools: strict,
-              forceAdaptiveThinking: (reasoning?.effort?.length ?? 0) > 0 && reasoning?.budget === undefined,
+              forceAdaptiveThinking:
+                (reasoning?.effort?.length ?? 0) > 0 && reasoning?.budget === undefined,
               ...(temperature === undefined ? {} : { supportsTemperature: temperature }),
             }
           : { supportsStrictMode: strict };
@@ -125,7 +161,10 @@ export function mantleModels(models: readonly PiModel[], catalog: unknown, regio
       break;
     }
   }
-  if (definitions.length === 0) throw new Error("Pi's catalog contains no models with supported Mantle APIs");
+  if (definitions.length === 0) {
+    throw new Error("Pi's catalog contains no models with supported Mantle APIs");
+  }
+
   return {
     providers: {
       [DefaultProvider.BedrockMantle]: {
@@ -140,8 +179,10 @@ export async function generatePiModels(
   region = process.env["AWS_REGION"] ?? process.env["AWS_DEFAULT_REGION"],
   catalogPath?: string,
 ) {
-  if (region === undefined || region === "")
+  if (region === undefined || region === "") {
     throw new Error("Set --region, AWS_REGION or AWS_DEFAULT_REGION for --pi-models");
+  }
+
   const temporary = await mkdtemp(join(tmpdir(), "studio-models-"));
   try {
     // Use Pi's bundled/cached metadata without loading user models or credentials.
@@ -158,9 +199,13 @@ export async function generatePiModels(
       const response = await fetch(modelsDevUrl, {
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw new Error(`Cannot read model API declarations: HTTP ${String(response.status)}`);
+      if (!response.ok) {
+        throw new Error(`Cannot read model API declarations: HTTP ${String(response.status)}`);
+      }
+
       catalog = await response.json();
     }
+
     return mantleModels(registry.getModels("amazon-bedrock"), catalog, region);
   } finally {
     await rm(temporary, { recursive: true, force: true });

@@ -16,6 +16,7 @@ export interface DocumentState {
   localProgress?: Record<string, string> | undefined;
   handoff?: { phase: string } | undefined;
 }
+
 export interface DocumentOwner {
   kind: DocumentOwnerKind;
   id: string;
@@ -30,10 +31,12 @@ export interface DocumentOwner {
   ): OperationWitness;
   validate(ctx: ExtensionContext): Promise<void>;
 }
+
 export interface PlanningDocumentAuthority {
   current(ctx: ExtensionContext): DocumentOwner | undefined;
   changed?(ctx: ExtensionContext): void;
 }
+
 export interface DocumentPromptAdmission {
   prompt: string;
   feedback: boolean;
@@ -45,10 +48,22 @@ export interface PlanningDocumentHooks {
   bind(authority: PlanningDocumentAuthority): void;
   capture(ctx: ExtensionContext): void;
   pending(): boolean;
-  assertAgent(kind: DocumentKind, record: DocumentState, ctx: ExtensionContext, expectedRevision?: string): void;
-  committed(kind: DocumentKind, ctx: ExtensionContext, saved?: DocumentState): DocumentSnapshot | undefined;
-  onPromptAdmission(listener: (admission: DocumentPromptAdmission, ctx: ExtensionContext) => void): () => void;
+  assertAgent(
+    kind: DocumentKind,
+    record: DocumentState,
+    ctx: ExtensionContext,
+    expectedRevision?: string,
+  ): void;
+  committed(
+    kind: DocumentKind,
+    ctx: ExtensionContext,
+    saved?: DocumentState,
+  ): DocumentSnapshot | undefined;
+  onPromptAdmission(
+    listener: (admission: DocumentPromptAdmission, ctx: ExtensionContext) => void,
+  ): () => void;
 }
+
 const hooks = new WeakMap<ExtensionAPI, PlanningDocumentHooks>();
 
 export function installPlanningDocumentHooks(pi: ExtensionAPI, value: PlanningDocumentHooks): void {
@@ -61,6 +76,9 @@ export function getPlanningDocumentHooks(pi: ExtensionAPI): PlanningDocumentHook
 
 export function requirePlanningDocumentHooks(pi: ExtensionAPI): PlanningDocumentHooks {
   const value = hooks.get(pi);
-  if (!value) throw new Error("Initialize Studio planning authority before its controls");
+  if (!value) {
+    throw new Error("Initialize Studio planning authority before its controls");
+  }
+
   return value;
 }

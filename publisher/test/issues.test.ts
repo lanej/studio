@@ -15,7 +15,12 @@ import {
   type IssuePolicy,
   type TrackerObservation,
 } from "../src/issues/contracts.js";
-import type { IssueTracker, AgentDispatcher, DispatchStatus, IssueCodeHost } from "../src/issues/ports.js";
+import type {
+  IssueTracker,
+  AgentDispatcher,
+  DispatchStatus,
+  IssueCodeHost,
+} from "../src/issues/ports.js";
 
 const brief = {
   version: 1,
@@ -98,6 +103,7 @@ function fixture(overrides: Partial<IssuePolicy> = {}) {
     submit: (assignment, checkpoint) => {
       assignments.push(assignment);
       checkpoint(`session-${assignment.role}`);
+
       return Promise.resolve({
         state: "running",
         sessionId: assignment.sessionId,
@@ -156,11 +162,15 @@ function fixture(overrides: Partial<IssuePolicy> = {}) {
   const enrolled = service.enroll("test", "https://test/issue", process.cwd(), "owner", "enroll-1");
   const complete = async (value: StageResult) => {
     const assignment = assignments.at(-1);
-    if (assignment == null) throw new Error("No assignment");
+    if (assignment == null) {
+      throw new Error("No assignment");
+    }
+
     results.set(assignment.id, value);
     await service.tick();
     return store.get(enrolled.id);
   };
+
   return {
     options: {
       trackers: [tracker],
@@ -199,7 +209,9 @@ test("issue steel thread requires brief approval, tests, merge and separate veri
     await f.service.tick();
     expect(f.assignments[0]?.role).toBe(Role.Investigation);
     expect(f.assignments[0]?.sessionLabel).toBe("Investigate project#1: Wrong result");
-    expect(f.store.assignments(f.enrolled.id)[0]?.sessionLabel).toBe("Investigate project#1: Wrong result");
+    expect(f.store.assignments(f.enrolled.id)[0]?.sessionLabel).toBe(
+      "Investigate project#1: Wrong result",
+    );
     let issue = await f.complete({
       disposition: "brief",
       summary: "Investigated",
@@ -313,7 +325,10 @@ test("edited comments supersede active work before new assessment; stale results
     });
     await f.service.tick();
     const old = f.assignments.at(-1);
-    if (old == null) throw new Error("Missing assignment");
+    if (old == null) {
+      throw new Error("Missing assignment");
+    }
+
     f.observe({
       comments: [
         {
@@ -328,7 +343,9 @@ test("edited comments supersede active work before new assessment; stale results
     f.advance(120001);
     await f.service.tick();
     expect(f.counts().cancelCount).toBe(1);
-    expect(f.store.assignments().find((item) => item.id === old.id)?.state).toBe(AttemptState.Superseded);
+    expect(f.store.assignments().find((item) => item.id === old.id)?.state).toBe(
+      AttemptState.Superseded,
+    );
     await f.service.tick();
     expect(f.assignments.at(-1)?.purpose).toBe("comments");
     await f.complete({
@@ -433,7 +450,10 @@ test("issue CLI traverses the generated socket API and exposes bounded persisted
     const page = await client.listIssues({});
     expect(page.issues).toHaveLength(1);
     const issue = page.issues[0];
-    if (issue === undefined) throw new Error("Issue missing");
+    if (issue === undefined) {
+      throw new Error("Issue missing");
+    }
+
     const inspected = await client.getIssue({ id: issue.id });
     expect(inspected.issue?.title === "" || inspected.issue?.title === "Wrong result").toBe(true);
     expect(inspected.events.length).toBeGreaterThan(0);
@@ -573,7 +593,10 @@ test("pause and cancel during awaited inspection cannot be overwritten by a stag
     try {
       await f.service.tick();
       const dispatcher = f.options.dispatchers[0];
-      if (dispatcher === undefined) throw new Error("No dispatcher");
+      if (dispatcher === undefined) {
+        throw new Error("No dispatcher");
+      }
+
       let release: ((value: DispatchStatus) => void) | undefined;
       let enter: (() => void) | undefined;
       const entered = new Promise<void>((resolve) => {
@@ -581,6 +604,7 @@ test("pause and cancel during awaited inspection cannot be overwritten by a stag
       });
       dispatcher.inspect = () => {
         enter?.();
+
         return new Promise((resolve) => {
           release = resolve;
         });
@@ -589,7 +613,10 @@ test("pause and cancel during awaited inspection cannot be overwritten by a stag
       await entered;
       f.service.command(f.enrolled.id, operation, "", 0, `concurrent-${operation}`);
       const assignment = f.assignments[0];
-      if (assignment === undefined || release === undefined) throw new Error("Inspection not held");
+      if (assignment === undefined || release === undefined) {
+        throw new Error("Inspection not held");
+      }
+
       release({
         state: "completed",
         sessionId: assignment.sessionId,
@@ -614,7 +641,10 @@ test("interrupt acceptance retains the assignment slot until terminal confirmati
   try {
     await f.service.tick();
     const dispatcher = f.options.dispatchers[0];
-    if (dispatcher === undefined) throw new Error("No dispatcher");
+    if (dispatcher === undefined) {
+      throw new Error("No dispatcher");
+    }
+
     let terminal = false;
     dispatcher.cancel = () => Promise.resolve(terminal);
     f.service.command(f.enrolled.id, "pause", "", 0, "interrupt-pause");
@@ -650,6 +680,7 @@ test("a late code-host commit confirmation cannot undo an operator pause", async
     });
     f.options.codeHost.commit = () => {
       enter?.();
+
       return new Promise((resolve) => {
         release = resolve;
       });
@@ -661,7 +692,10 @@ test("a late code-host commit confirmation cannot undo an operator pause", async
     });
     await entered;
     f.service.command(f.enrolled.id, "pause", "", 1, "pause-during-commit");
-    if (release === undefined) throw new Error("Commit not held");
+    if (release === undefined) {
+      throw new Error("Commit not held");
+    }
+
     release("abc");
     await pending;
     expect(f.store.get(f.enrolled.id).waiting).toBe(Waiting.Paused);
@@ -695,6 +729,7 @@ test("a late publication confirmation cannot revive a cancelled issue", async ()
     });
     f.options.codeHost.publish = () => {
       enter?.();
+
       return new Promise((resolve) => {
         release = resolve;
       });
@@ -711,7 +746,10 @@ test("a late publication confirmation cannot revive a cancelled issue", async ()
     });
     await entered;
     f.service.command(f.enrolled.id, "cancel", "", 1, "cancel-during-publication");
-    if (release === undefined) throw new Error("Publication not held");
+    if (release === undefined) {
+      throw new Error("Publication not held");
+    }
+
     release({ url: "https://test/pr/1", head: "abc" });
     await pending;
     expect(f.store.get(f.enrolled.id).stage).toBe(IssueStage.Cancelled);
@@ -786,8 +824,12 @@ test("adding an initially empty issue description supersedes active implementati
     await f.service.tick();
     const observed = f.store.get(f.enrolled.id);
     expect(observed.epoch).toBe(epoch + 1);
-    expect(observed.pendingComments.find((item) => item.id === "issue-body")?.body).toBe("Also preserve compatibility");
-    expect(f.store.assignments().find((item) => item.id === active?.id)?.state).toBe(AttemptState.Superseded);
+    expect(observed.pendingComments.find((item) => item.id === "issue-body")?.body).toBe(
+      "Also preserve compatibility",
+    );
+    expect(f.store.assignments().find((item) => item.id === active?.id)?.state).toBe(
+      AttemptState.Superseded,
+    );
     await f.service.tick();
     expect(f.assignments.at(-1)?.purpose).toBe("comments");
     expect(f.assignments.at(-1)?.prompt).toContain("Also preserve compatibility");
@@ -819,7 +861,10 @@ test("active assignments keep their five-second observation deadline", async () 
     await settle();
     expect(ticks).toHaveBeenCalledTimes(1);
     const assignment = f.assignments[0];
-    if (assignment === undefined) throw new Error("Missing investigation assignment");
+    if (assignment === undefined) {
+      throw new Error("Missing investigation assignment");
+    }
+
     f.results.set(assignment.id, {
       disposition: "brief",
       summary: "Investigated",
@@ -850,7 +895,10 @@ test("uncertain tracker effects retain a one-minute reconciliation deadline with
   let now = 100000;
   const scheduler = new WorkScheduler(() => now);
   const tracker = f.options.trackers[0];
-  if (tracker === undefined) throw new Error("Missing tracker");
+  if (tracker === undefined) {
+    throw new Error("Missing tracker");
+  }
+
   const reads = spyOn(tracker, "findPost");
   const writes = spyOn(tracker, "post");
   const settle = async () => {
@@ -866,7 +914,12 @@ test("uncertain tracker effects retain a one-minute reconciliation deadline with
   };
   try {
     f.store.save(
-      { ...f.enrolled, stage: IssueStage.InProgress, waiting: Waiting.Blocked, nextAt: now + 900000 },
+      {
+        ...f.enrolled,
+        stage: IssueStage.InProgress,
+        waiting: Waiting.Blocked,
+        nextAt: now + 900000,
+      },
       "blocked",
       "Waiting for the tracker",
     );
@@ -881,9 +934,17 @@ test("uncertain tracker effects retain a one-minute reconciliation deadline with
     };
     f.store.effect(effect);
     expect(f.service.checkpointable()).toBe(true);
-    f.store.save({ ...f.store.get(f.enrolled.id), assignmentId: "live-assignment" }, "assigned", "Has assigned work");
+    f.store.save(
+      { ...f.store.get(f.enrolled.id), assignmentId: "live-assignment" },
+      "assigned",
+      "Has assigned work",
+    );
     expect(f.service.checkpointable()).toBe(false);
-    f.store.save({ ...f.store.get(f.enrolled.id), assignmentId: "" }, "blocked", "Waiting for the tracker");
+    f.store.save(
+      { ...f.store.get(f.enrolled.id), assignmentId: "" },
+      "blocked",
+      "Waiting for the tracker",
+    );
     f.service.start(scheduler);
     scheduler.start();
     await settle();
@@ -958,7 +1019,10 @@ test("repeated tracker failures renew their explicit retry deadline", async () =
   let now = 100000;
   const scheduler = new WorkScheduler(() => now);
   const tracker = f.options.trackers[0];
-  if (tracker === undefined) throw new Error("Missing tracker");
+  if (tracker === undefined) {
+    throw new Error("Missing tracker");
+  }
+
   const reads = spyOn(tracker, "observe").mockRejectedValue(new Error("Tracker offline"));
   const settle = async () => {
     for (let i = 0; i < 30; i++) {

@@ -11,9 +11,14 @@ export function migrateChecks(db: DatabaseSync): void {
     version === 12 ||
     version === 11 ||
     version === 10
-  )
+  ) {
     return;
-  if (version !== 7) throw new Error("Unsupported check-watch database version");
+  }
+
+  if (version !== 7) {
+    throw new Error("Unsupported check-watch database version");
+  }
+
   db.exec("PRAGMA foreign_keys=OFF");
   try {
     db.exec(`BEGIN IMMEDIATE;
@@ -53,8 +58,10 @@ export function migrateChecks(db: DatabaseSync): void {
       CHECK((state='superseded')=(replacement_head_sha IS NOT NULL))
     ) STRICT;
     CREATE UNIQUE INDEX one_waiting_check_watch ON check_watches(pr_id) WHERE state='waiting';`);
-    if (db.prepare("PRAGMA foreign_key_check").all().length !== 0)
+    if (db.prepare("PRAGMA foreign_key_check").all().length !== 0) {
       throw new Error("Check-watch migration violated foreign keys");
+    }
+
     db.exec("PRAGMA user_version=8; COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

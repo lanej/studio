@@ -5,7 +5,14 @@ import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { quote, saveJson, type Fixture, type Report } from "./local_fixture.ts";
-import { admittedModel, latch, textDelta, toolDelta, toolNames, type Delta } from "./local_provider.ts";
+import {
+  admittedModel,
+  latch,
+  textDelta,
+  toolDelta,
+  toolNames,
+  type Delta,
+} from "./local_provider.ts";
 import { messageText, type CompletionRequest } from "./socrates_fixture.ts";
 import type { ZellijTerminal } from "./zellij-terminal.ts";
 
@@ -24,8 +31,11 @@ export class AssignmentProvider {
       await this.release.wait(45000, "Fixture did not release the first turn");
       return toolDelta("assignment-tool", "assignment_probe", {});
     }
+
     assert.equal(
-      request.messages.filter((message) => message.role === "user" && messageText(message) === guidance).length,
+      request.messages.filter(
+        (message) => message.role === "user" && messageText(message) === guidance,
+      ).length,
       1,
     );
     assert.ok(request.messages.some((message) => message.role === "tool"));
@@ -48,7 +58,10 @@ export async function exerciseAssignmentInput(
   const shellMarker = join(work, "shell-ran");
   const editor = join(work, "external-editor");
   await writeFile(editor, `#!/bin/sh\ntouch ${quote(editorMarker)}\n`, { mode: 0o700 });
-  await saveJson(join(fixture.agent, "keybindings.json"), { "app.session.new": "f5", "app.session.resume": "f6" });
+  await saveJson(join(fixture.agent, "keybindings.json"), {
+    "app.session.new": "f5",
+    "app.session.resume": "f6",
+  });
   const pane = Number(
     await terminal.request({
       action: "launch",
@@ -94,12 +107,22 @@ export async function exerciseAssignmentInput(
     "/tree",
   ].entries()) {
     await typeLine(text);
-    await terminal.until(`blocked command ${String(index + 1)}`, async () => (await blockedCount()) === index + 1);
-    if (index === 0)
-      await writeFile(join(fixture.artifacts, "assignment-queued.ansi"), await terminal.capture(pane, { ansi: true }));
+    await terminal.until(
+      `blocked command ${String(index + 1)}`,
+      async () => (await blockedCount()) === index + 1,
+    );
+    if (index === 0) {
+      await writeFile(
+        join(fixture.artifacts, "assignment-queued.ansi"),
+        await terminal.capture(pane, { ansi: true }),
+      );
+    }
   }
   await typeLine(`!${command}`, ...Buffer.from("\x1b[13;3u"));
-  await terminal.until("blocked command through follow-up", async () => (await blockedCount()) === 8);
+  await terminal.until(
+    "blocked command through follow-up",
+    async () => (await blockedCount()) === 8,
+  );
   await terminal.keys(pane, 7);
   await terminal.keys(pane, ...Buffer.from("\x1b[15~"));
   await terminal.keys(pane, ...Buffer.from("\x1b[17~"));
@@ -136,7 +159,9 @@ export async function exerciseAssignmentInput(
     message: z
       .object({
         role: z.string(),
-        content: z.union([z.string(), z.array(z.object({ text: z.string().optional() }))]).optional(),
+        content: z
+          .union([z.string(), z.array(z.object({ text: z.string().optional() }))])
+          .optional(),
       })
       .optional(),
   });
@@ -145,7 +170,9 @@ export async function exerciseAssignmentInput(
     .split("\n")
     .map((line) => entry.parse(JSON.parse(line)));
   assert.equal(rows[0]?.id, attempt);
-  const inputs = rows.flatMap(({ message }) => (message?.role === "user" ? [messageText(message)] : []));
+  const inputs = rows.flatMap(({ message }) =>
+    message?.role === "user" ? [messageText(message)] : [],
+  );
   assert.deepEqual(inputs, ["Begin the assigned turn.", guidance]);
   await copyFile(transcript, join(fixture.artifacts, "assignment-transcript.jsonl"));
   report.assignment_input = { session: attempt, tab, pane, requests: 2 };

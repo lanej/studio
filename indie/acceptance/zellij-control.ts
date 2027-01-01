@@ -3,7 +3,9 @@ import { z } from "zod";
 import { Zellij } from "../integrations/zellij.ts";
 
 const session = process.argv[2];
-if (session === undefined) throw new Error("Missing fixture Zellij session");
+if (session === undefined) {
+  throw new Error("Missing fixture Zellij session");
+}
 
 const pane = z.number().int().min(0).max(0xffffffff);
 const request = z.discriminatedUnion("action", [
@@ -60,6 +62,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     const output = await dispatch(zellij, input);
     process.stdout.write(`${JSON.stringify({ output })}\n`);
   } catch (cause) {
-    process.stdout.write(`${JSON.stringify({ error: cause instanceof Error ? cause.message : String(cause) })}\n`);
+    process.stdout.write(
+      `${JSON.stringify({ error: cause instanceof Error ? cause.message : String(cause) })}\n`,
+    );
   }
 }

@@ -40,20 +40,32 @@ const PublicationSchema = Type.Object({
   error: Type.Optional(Type.Object({ code: Type.String(), fix: Type.String() })),
   tracking: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("unavailable")])),
 });
+
 export type PublicationInput = Static<typeof InputSchema>;
+
 export type Publication = Static<typeof PublicationSchema>;
 
 function parsePublication(text: string): Publication {
   const value: unknown = JSON.parse(text);
-  if (!Check(PublicationSchema, value))
-    throw new PublicationError("invalid_receipt", "Publication receipt is invalid; preserve it for inspection.");
+  if (!Check(PublicationSchema, value)) {
+    throw new PublicationError(
+      "invalid_receipt",
+      "Publication receipt is invalid; preserve it for inspection.",
+    );
+  }
+
   return value;
 }
 
 export function privateDirectory(path: string): void {
   mkdirSync(path, { recursive: true, mode: 0o700 });
-  if (lstatSync(path).isSymbolicLink())
-    throw new PublicationError("linked_state", "The publication state directory must not be a symlink.");
+  if (lstatSync(path).isSymbolicLink()) {
+    throw new PublicationError(
+      "linked_state",
+      "The publication state directory must not be a symlink.",
+    );
+  }
+
   chmodSync(path, 0o700);
 }
 
@@ -66,10 +78,13 @@ export class PublicationStore {
     privateDirectory(this.directory);
     const file = join(this.directory, "requests.sqlite");
     try {
-      if (lstatSync(file).isSymbolicLink())
+      if (lstatSync(file).isSymbolicLink()) {
         throw new PublicationError("linked_state", "Publication storage must not be a symlink.");
+      }
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+        throw error;
+      }
     }
     this.db = new DatabaseSync(file);
     chmodSync(file, 0o600);
@@ -95,14 +110,25 @@ export class PublicationStore {
       .prepare("INSERT OR IGNORE INTO requests(id,request_key,digest,data) VALUES(?,?,?,?)")
       .run(value.id, key, fingerprint, JSON.stringify(value));
     const row = this.db.prepare("SELECT digest,data FROM requests WHERE request_key=?").get(key);
-    if (typeof row?.["data"] !== "string") throw new Error("Publication request was not saved.");
-    if (row["digest"] !== fingerprint)
-      throw new PublicationError("request_changed", "Request ID already has different content; use a new request ID.");
+    if (typeof row?.["data"] !== "string") {
+      throw new Error("Publication request was not saved.");
+    }
+
+    if (row["digest"] !== fingerprint) {
+      throw new PublicationError(
+        "request_changed",
+        "Request ID already has different content; use a new request ID.",
+      );
+    }
+
     return parsePublication(row["data"]);
   }
 
   adoptLegacy(id: string, input: PublicationInput): Publication {
-    if (!/^[a-f0-9-]{36}$/u.test(id)) throw new PublicationError("invalid_id", "Use a complete legacy submission ID.");
+    if (!/^[a-f0-9-]{36}$/u.test(id)) {
+      throw new PublicationError("invalid_id", "Use a complete legacy submission ID.");
+    }
+
     const value: Publication = {
       id,
       state: "uncertain",
@@ -117,7 +143,10 @@ export class PublicationStore {
 
   get(id: string): Publication {
     const row = this.db.prepare("SELECT data FROM requests WHERE id=?").get(id);
-    if (typeof row?.["data"] !== "string") throw new PublicationError("not_found", "Publication request not found.");
+    if (typeof row?.["data"] !== "string") {
+      throw new PublicationError("not_found", "Publication request not found.");
+    }
+
     return parsePublication(row["data"]);
   }
 
@@ -129,6 +158,7 @@ export class PublicationStore {
     const rows = this.db
       .prepare("SELECT rowid,data FROM requests WHERE rowid<? ORDER BY rowid DESC LIMIT ?")
       .all(before, limit + 1);
+
     return {
       items: rows.slice(0, limit).map((row) => parsePublication(String(row["data"]))),
       next: rows.length > limit ? Number(rows[limit - 1]?.["rowid"]) : undefined,
@@ -137,10 +167,16 @@ export class PublicationStore {
 
   retry(id: string): Publication {
     const lock = this.lock(id);
-    if (!lock) return this.get(id);
+    if (!lock) {
+      return this.get(id);
+    }
+
     try {
       const current = this.get(id);
-      if (current.state === "published" || current.state === "pending") return current;
+      if (current.state === "published" || current.state === "pending") {
+        return current;
+      }
+
       const pending: Publication = { ...current, state: "pending" };
       delete pending.error;
       this.save(pending);
@@ -152,10 +188,16 @@ export class PublicationStore {
 
   launchFailure(id: string): Publication {
     const lock = this.lock(id);
-    if (!lock) return this.get(id);
+    if (!lock) {
+      return this.get(id);
+    }
+
     try {
       const current = this.get(id);
-      if (current.state !== "pending") return current;
+      if (current.state !== "pending") {
+        return current;
+      }
+
       const failed: Publication = {
         ...current,
         state: current.attempted ? "uncertain" : "failed",
@@ -172,16 +214,21 @@ export class PublicationStore {
   }
 
   lock(id: string): DatabaseSync | undefined {
-    if (!/^[a-f0-9-]{36}$/u.test(id))
+    if (!/^[a-f0-9-]{36}$/u.test(id)) {
       throw new PublicationError("invalid_id", "Use a complete publication request ID.");
+    }
+
     const locks = join(this.directory, "locks");
     privateDirectory(locks);
     const file = join(locks, id + ".sqlite");
     try {
-      if (lstatSync(file).isSymbolicLink())
+      if (lstatSync(file).isSymbolicLink()) {
         throw new PublicationError("linked_state", "Publication lock must not be a symlink.");
+      }
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+        throw error;
+      }
     }
     const lock = new DatabaseSync(file);
     chmodSync(file, 0o600);
@@ -198,7 +245,10 @@ export class PublicationStore {
 export function receipt(value: Publication): Record<string, unknown> {
   const tracking =
     value.tracking ??
-    (value.input.track && (value.state === "pending" || value.state === "published") ? "pending" : undefined);
+    (value.input.track && (value.state === "pending" || value.state === "published")
+      ? "pending"
+      : undefined);
+
   return {
     id: value.id,
     state: value.state,

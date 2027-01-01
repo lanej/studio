@@ -44,4 +44,6 @@ console.log(
   ),
 );
 
-if (!report.passed) process.exitCode = 1;
+if (!report.passed) {
+  process.exitCode = 1;
+}

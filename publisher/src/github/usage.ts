@@ -1,6 +1,7 @@
 import { QuotaHistory, type QuotaForecast } from "./forecast.js";
 
 export type GitHubResource = "core" | "graphql";
+
 export interface GitHubBudget {
   limit: number;
   remaining: number;
@@ -8,13 +9,16 @@ export interface GitHubBudget {
   observedAtMs: number;
   forecast?: QuotaForecast;
 }
+
 export interface GitHubTrafficBucket {
   startedAtMs: number;
   rest: number;
   graphql: number;
   cacheReuses: number;
 }
+
 export type GitHubReadMinute = GitHubTrafficBucket;
+
 export type GitHubReadHour = GitHubTrafficBucket;
 
 export interface GitHubReadUsage {
@@ -32,7 +36,10 @@ export interface GitHubReadUsage {
 }
 
 function integer(value: string | undefined): number | undefined {
-  if (value === undefined || !/^\d+$/u.test(value)) return undefined;
+  if (value === undefined || !/^\d+$/u.test(value)) {
+    return undefined;
+  }
+
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
@@ -58,12 +65,17 @@ export class GitHubUsage {
     capacity: number,
   ): GitHubTrafficBucket {
     const start = Math.floor(at / span) * span;
-    for (const key of buckets.keys()) if (key < start - (capacity - 1) * span) buckets.delete(key);
+    for (const key of buckets.keys()) {
+      if (key < start - (capacity - 1) * span) {
+        buckets.delete(key);
+      }
+    }
     let bucket = buckets.get(start);
     if (!bucket) {
       bucket = { startedAtMs: start, rest: 0, graphql: 0, cacheReuses: 0 };
       buckets.set(start, bucket);
     }
+
     return bucket;
   }
 
@@ -74,10 +86,17 @@ export class GitHubUsage {
     capacity: number,
   ): GitHubTrafficBucket[] {
     const latest = Math.floor(at / span) * span;
-    const earliest = Math.max(latest - (capacity - 1) * span, Math.floor(this.startedAtMs / span) * span);
-    for (const key of buckets.keys()) if (key < earliest) buckets.delete(key);
+    const earliest = Math.max(
+      latest - (capacity - 1) * span,
+      Math.floor(this.startedAtMs / span) * span,
+    );
+    for (const key of buckets.keys()) {
+      if (key < earliest) {
+        buckets.delete(key);
+      }
+    }
     const result: GitHubTrafficBucket[] = [];
-    for (let start = earliest; start <= latest; start += span)
+    for (let start = earliest; start <= latest; start += span) {
       result.push({
         ...(buckets.get(start) ?? {
           startedAtMs: start,
@@ -86,15 +105,22 @@ export class GitHubUsage {
           cacheReuses: 0,
         }),
       });
+    }
     return result;
   }
 
   attempt(resource: GitHubResource): void {
     this.requests++;
     const at = this.now();
-    for (const bucket of [this.bucket(this.minutes, at, 60000, 60), this.bucket(this.hours, at, 3600000, 168)]) {
-      if (resource === "core") bucket.rest++;
-      else bucket.graphql++;
+    for (const bucket of [
+      this.bucket(this.minutes, at, 60000, 60),
+      this.bucket(this.hours, at, 3600000, 168),
+    ]) {
+      if (resource === "core") {
+        bucket.rest++;
+      } else {
+        bucket.graphql++;
+      }
     }
   }
 
@@ -111,7 +137,10 @@ export class GitHubUsage {
 
   observe(resource: GitHubResource, headers: Map<string, string>): void {
     const named = headers.get("x-ratelimit-resource");
-    if (named !== undefined && named !== resource) return;
+    if (named !== undefined && named !== resource) {
+      return;
+    }
+
     const limit = integer(headers.get("x-ratelimit-limit"));
     const remaining = integer(headers.get("x-ratelimit-remaining"));
     const reset = integer(headers.get("x-ratelimit-reset"));
@@ -124,8 +153,10 @@ export class GitHubUsage {
       reset === undefined ||
       reset < 1 ||
       !Number.isSafeInteger(reset * 1000)
-    )
+    ) {
       return;
+    }
+
     this.budgets[resource] = {
       limit,
       remaining,
@@ -139,6 +170,7 @@ export class GitHubUsage {
     const at = this.now();
     const minutes = this.window(this.minutes, at, 60000, 60);
     const hours = this.window(this.hours, at, 3600000, 168);
+
     return {
       startedAtMs: this.startedAtMs,
       sampledAtMs: at,

@@ -1,5 +1,10 @@
 import { registerCodingRenderer } from "../model-tools/rendering.ts";
-import { editFileHeading, inlineDiagnosticLines, syntaxDiffRows, type DiffDisplay } from "./diff.ts";
+import {
+  editFileHeading,
+  inlineDiagnosticLines,
+  syntaxDiffRows,
+  type DiffDisplay,
+} from "./diff.ts";
 import { diffScope, type DiffScope } from "./scopes.ts";
 import { syntaxReplacement, type SyntaxReplacement } from "./syntax-analysis.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -26,6 +31,7 @@ const editDetails = z.object({
     .catch(undefined),
   studioDiffScopes: z.array(diffScope).max(32).optional().catch(undefined),
 });
+
 interface View {
   snapshot: DiagnosticSnapshot;
   settled: boolean;
@@ -66,11 +72,12 @@ export function registerDiagnosticRendering(
           }),
         })
         .safeParse(entry);
-      if (parsed.success)
+      if (parsed.success) {
         views.set(parsed.data.details.toolCallId, {
           snapshot: parsed.data.details.snapshot,
           settled: true,
         });
+      }
     }
   };
   pi.on("session_start", restore);
@@ -78,12 +85,18 @@ export function registerDiagnosticRendering(
   pi.on("session_shutdown", clear);
   intelligence.onDiagnostics((snapshot) => {
     const id = latest.get(snapshot.path);
-    if (id === undefined) return;
+    if (id === undefined) {
+      return;
+    }
+
     const view = views.get(id);
-    if (!view || JSON.stringify(view.snapshot) === JSON.stringify(snapshot)) return;
+    if (!view || JSON.stringify(view.snapshot) === JSON.stringify(snapshot)) {
+      return;
+    }
+
     view.snapshot = snapshot;
     view.invalidate?.();
-    if (view.settled)
+    if (view.settled) {
       pi.sendMessage(
         {
           customType: "studio:diagnostics",
@@ -93,12 +106,17 @@ export function registerDiagnosticRendering(
         },
         { triggerTurn: false },
       );
+    }
   });
   registerCodingRenderer(pi, (name, next) => {
     const base = next();
     const render = base?.renderResult;
-    if ((name !== "edit" && name !== "write") || !render) return base;
+    if ((name !== "edit" && name !== "write") || !render) {
+      return base;
+    }
+
     const renderCall = base.renderCall;
+
     return {
       ...base,
       ...(name === "edit" && renderCall
@@ -114,15 +132,25 @@ export function registerDiagnosticRendering(
               const native = renderCall(args, theme, {
                 ...context,
                 renderEditHeading: (pathLabel) =>
-                  editFileHeading(theme, context.displayToolName ?? "edit", pathLabel, reason, addedFile),
+                  editFileHeading(
+                    theme,
+                    context.displayToolName ?? "edit",
+                    pathLabel,
+                    reason,
+                    addedFile,
+                  ),
               });
+
               return {
                 invalidate() {
                   native.invalidate();
                 },
                 render(width) {
                   const value = diffs.get(context.toolCallId);
-                  if (!value) return native.render(width);
+                  if (!value) {
+                    return native.render(width);
+                  }
+
                   return syntaxDiffRows(
                     value.diff,
                     value.path,
@@ -148,7 +176,13 @@ export function registerDiagnosticRendering(
       renderResult(result, options, theme, context) {
         const diff = editDetails.safeParse(result.details);
         const args = z.object({ path: z.string() }).safeParse(context.args);
-        if (name === "edit" && !context.isError && !options.isPartial && diff.success && args.success) {
+        if (
+          name === "edit" &&
+          !context.isError &&
+          !options.isPartial &&
+          diff.success &&
+          args.success
+        ) {
           diffs.set(context.toolCallId, {
             path: args.data.path,
             diff: diff.data.diff,
@@ -156,13 +190,18 @@ export function registerDiagnosticRendering(
             replacements: diff.data.studioSyntax?.replacements ?? [],
           });
         }
+
         const parsed = detailsSchema.safeParse(result.details);
-        if (!parsed.success || options.isPartial) return render(result, options, theme, context);
+        if (!parsed.success || options.isPartial) {
+          return render(result, options, theme, context);
+        }
+
         const annotation = parsed.data.studioDiagnostics;
         let view = views.get(annotation.toolCallId ?? context.toolCallId);
         if (!view) {
           view = { snapshot: annotation.snapshot, settled: true };
         }
+
         views.set(context.toolCallId, view);
         view.invalidate = context.invalidate;
         const current = view;
@@ -175,6 +214,7 @@ export function registerDiagnosticRendering(
           theme,
           { ...context, lastComponent: undefined },
         );
+
         return {
           invalidate() {
             original.invalidate();
@@ -185,13 +225,24 @@ export function registerDiagnosticRendering(
               renderCall && edit && width >= 3 && diffDisplay().inline_diagnostics
                 ? inlineDiagnosticLines(edit.diff)
                 : undefined;
-            const diagnostics = diagnosticRows(current.snapshot, theme, width, options.expanded, inlineLines);
-            return [...original.render(width), ...(diagnostics.length === 0 ? [] : ["", ...diagnostics])];
+            const diagnostics = diagnosticRows(
+              current.snapshot,
+              theme,
+              width,
+              options.expanded,
+              inlineLines,
+            );
+
+            return [
+              ...original.render(width),
+              ...(diagnostics.length === 0 ? [] : ["", ...diagnostics]),
+            ];
           },
         };
       },
     };
   });
+
   return {
     watch(id: string, path: string) {
       latest.set(path, id);

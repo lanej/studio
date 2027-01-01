@@ -9,36 +9,66 @@ import { result, ResultSchema, Role, type Assignment } from "../issues/contracts
 import type { AgentDispatcher, DispatchStatus } from "../issues/ports.js";
 
 function jsonValue(value: unknown): JsonValue {
-  if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number")
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    typeof value === "number"
+  ) {
     return value;
-  if (Array.isArray(value)) return value.map((item: unknown) => jsonValue(item));
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => jsonValue(item));
+  }
+
   if (typeof value === "object") {
     const output: { [key: string]: JsonValue } = {};
-    for (const [key, item] of Object.entries(value)) output[key] = jsonValue(item);
+    for (const [key, item] of Object.entries(value)) {
+      output[key] = jsonValue(item);
+    }
     return output;
   }
+
   throw new Error("Invalid output schema value");
 }
 
 function strictSchema(value: JsonValue): JsonValue {
-  if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map(strictSchema);
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(strictSchema);
+  }
+
   const output: { [key: string]: JsonValue } = {};
-  for (const [key, item] of Object.entries(value)) if (item !== undefined) output[key] = strictSchema(item);
+  for (const [key, item] of Object.entries(value)) {
+    if (item !== undefined) {
+      output[key] = strictSchema(item);
+    }
+  }
   const properties = output["properties"];
   if (properties !== null && typeof properties === "object" && !Array.isArray(properties)) {
     const required = Array.isArray(output["required"]) ? output["required"] : [];
-    for (const [key, property] of Object.entries(properties))
-      if (!required.includes(key)) properties[key] = { anyOf: [property ?? null, { type: "null" }] };
+    for (const [key, property] of Object.entries(properties)) {
+      if (!required.includes(key)) {
+        properties[key] = { anyOf: [property ?? null, { type: "null" }] };
+      }
+    }
     output["additionalProperties"] = false;
     output["required"] = Object.keys(properties);
   }
+
   return output;
 }
 
 function completedResult(text: string) {
   const value: unknown = JSON.parse(text);
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Invalid structured result");
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Invalid structured result");
+  }
+
   return result(Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null)));
 }
 
@@ -73,6 +103,7 @@ export class CodexDispatcher implements AgentDispatcher {
         const params: ThreadResumeParams = { threadId: sessionId };
         await connection.dispatch("thread/resume", params);
       }
+
       let namingDetail = "";
       const label = assignment.sessionLabel ?? `Issue ${assignment.role}`;
       const clean = label
@@ -115,6 +146,7 @@ export class CodexDispatcher implements AgentDispatcher {
           : { type: "readOnly", networkAccess: false },
       };
       const started = await connection.dispatch("turn/start", params);
+
       return {
         state: "running",
         sessionId,
@@ -127,13 +159,15 @@ export class CodexDispatcher implements AgentDispatcher {
   }
 
   async inspect(assignment: Assignment, signal: AbortSignal): Promise<DispatchStatus> {
-    if (assignment.sessionId.length === 0)
+    if (assignment.sessionId.length === 0) {
       return {
         state: "uncertain",
         sessionId: "",
         turnId: "",
         detail: "Thread creation unconfirmed; operator reconciliation required",
       };
+    }
+
     const connection = new CodexConnection(this.socket);
     try {
       signal.throwIfAborted();
@@ -149,33 +183,43 @@ export class CodexDispatcher implements AgentDispatcher {
           ? value.id === assignment.turnId
           : value.items.some(
               (item) =>
-                item.content?.some((part) => part.text?.includes(`[octo-assignment:${assignment.id}]`) ?? false) ??
-                false,
+                item.content?.some(
+                  (part) => part.text?.includes(`[octo-assignment:${assignment.id}]`) ?? false,
+                ) ?? false,
             ),
       );
-      if (turn == null)
+      if (turn == null) {
         return {
           state: "uncertain",
           sessionId: assignment.sessionId,
           turnId: assignment.turnId,
           detail: "Assignment turn not confirmed; do not resubmit",
         };
-      if (turn.status === "inProgress")
+      }
+
+      if (turn.status === "inProgress") {
         return {
           state: "running",
           sessionId: assignment.sessionId,
           turnId: turn.id,
           detail: "Codex running",
         };
-      if (turn.status !== "completed")
+      }
+
+      if (turn.status !== "completed") {
         return {
           state: "failed",
           sessionId: assignment.sessionId,
           turnId: turn.id,
           detail: `Codex turn ${turn.status}`,
         };
+      }
+
       const output = turn.items.filter((item) => item.type === "agentMessage").at(-1)?.text;
-      if (output == null) throw new Error("Completed Codex turn omitted structured result");
+      if (output == null) {
+        throw new Error("Completed Codex turn omitted structured result");
+      }
+
       return {
         state: "completed",
         sessionId: assignment.sessionId,
@@ -189,11 +233,19 @@ export class CodexDispatcher implements AgentDispatcher {
   }
 
   async cancel(assignment: Assignment, signal: AbortSignal): Promise<boolean> {
-    if (assignment.sessionId.length === 0)
+    if (assignment.sessionId.length === 0) {
       throw new Error("Cannot confirm cancellation without session and turn identities");
+    }
+
     const status = await this.inspect(assignment, signal);
-    if (status.state === "completed" || status.state === "failed") return true;
-    if (status.state !== "running") throw new Error("Cancellation remains uncertain; assignment turn not confirmed");
+    if (status.state === "completed" || status.state === "failed") {
+      return true;
+    }
+
+    if (status.state !== "running") {
+      throw new Error("Cancellation remains uncertain; assignment turn not confirmed");
+    }
+
     const connection = new CodexConnection(this.socket);
     try {
       signal.throwIfAborted();

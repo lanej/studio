@@ -29,6 +29,7 @@ function fixture() {
       path: "repos/owner/repo/pulls/7",
     });
     expect(signal).toBeDefined();
+
     return Promise.resolve({
       status: 200,
       headers: new Map(),
@@ -45,6 +46,7 @@ function fixture() {
   const authorize = () => {
     authorized = true;
   };
+
   return {
     issue,
     tested,
@@ -104,7 +106,14 @@ test("remediation rejects changed, closed, foreign, or retargeted PRs before pus
         break;
     }
     await assert.rejects(
-      updateIssuePR(f.issue, f.tested, f.transport, f.push, new AbortController().signal, f.authorize),
+      updateIssuePR(
+        f.issue,
+        f.tested,
+        f.transport,
+        f.push,
+        new AbortController().signal,
+        f.authorize,
+      ),
     );
     expect(f.pushes()).toBe(0);
   }
@@ -113,7 +122,14 @@ test("remediation rejects changed, closed, foreign, or retargeted PRs before pus
 test("remediation does not confirm an update without the tested remote head", async () => {
   const f = fixture();
   await assert.rejects(
-    updateIssuePR(f.issue, f.tested, f.transport, () => Promise.resolve(), new AbortController().signal, f.authorize),
+    updateIssuePR(
+      f.issue,
+      f.tested,
+      f.transport,
+      () => Promise.resolve(),
+      new AbortController().signal,
+      f.authorize,
+    ),
     /unconfirmed/u,
   );
 });

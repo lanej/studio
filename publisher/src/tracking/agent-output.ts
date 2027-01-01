@@ -2,7 +2,14 @@ import { fields, rows } from "../cli/projection.js";
 import { trackingGuidance } from "./guidance.js";
 
 const agent = fields(["id", "target", "harnessVersion"]);
-const observation = fields(["observedAtMs", "headSha", "baseSha", "targetBase", "lifecycle", "mergeability"]);
+const observation = fields([
+  "observedAtMs",
+  "headSha",
+  "baseSha",
+  "targetBase",
+  "lifecycle",
+  "mergeability",
+]);
 const pr = fields(
   [
     "id",

@@ -37,8 +37,11 @@ export const loopSchema = z.object({
     })
     .nullable(),
 });
+
 export type LoopRecord = z.infer<typeof loopSchema>;
+
 export type LoopOwner = NonNullable<LoopRecord["owner"]>;
+
 const iterationSchema = z.object({
   session: z.string(),
   id: z.string(),
@@ -88,8 +91,10 @@ export class LoopStore {
     this.db.run("BEGIN IMMEDIATE");
     try {
       const current = this.get(record.session);
-      if (current?.revision !== expected)
+      if (current?.revision !== expected) {
         throw new Error("Loop ownership changed; inspect /loop status before continuing");
+      }
+
       this.db
         .query(
           "INSERT INTO loops VALUES (?,?,?) ON CONFLICT(session) DO UPDATE SET revision=excluded.revision, record=excluded.record",
@@ -102,14 +107,21 @@ export class LoopStore {
           ...intent,
           session: next.session,
           prompt: current?.prompt ?? next.prompt,
-          state: settled ? "settled" : next.intent === null || next.needsInspection ? "uncertain" : "pending",
+          state: settled
+            ? "settled"
+            : next.intent === null || next.needsInspection
+              ? "uncertain"
+              : "pending",
           ...(settled ? { settledAt: next.lastSettled?.at } : {}),
           ...(next.intent === null && !settled ? { acknowledgedAt: Date.now() } : {}),
         });
         this.db
-          .query("INSERT INTO iterations VALUES (?,?,?) ON CONFLICT(session,id) DO UPDATE SET record=excluded.record")
+          .query(
+            "INSERT INTO iterations VALUES (?,?,?) ON CONFLICT(session,id) DO UPDATE SET record=excluded.record",
+          )
           .run(next.session, intent.id, JSON.stringify(iteration));
       }
+
       this.db.run("COMMIT");
       return next;
     } catch (error) {

@@ -33,6 +33,7 @@ await test("idle session restores attempts and preserves unknown child work acro
     },
     schedule: (callback, delay) => {
       const timer = setTimeout(callback, delay);
+
       return () => {
         clearTimeout(timer);
       };

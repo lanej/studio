@@ -33,12 +33,15 @@ import { renderPlan } from "../planning/codec.ts";
 import { DocumentOwnerKind } from "../planning/model.ts";
 import { draftSchema } from "../planning/plan.ts";
 
-const expectation = (id: keyof typeof HOST_CONFORMANCE_CASES) => `${id}: ${HOST_CONFORMANCE_CASES[id]}`;
+const expectation = (id: keyof typeof HOST_CONFORMANCE_CASES) =>
+  `${id}: ${HOST_CONFORMANCE_CASES[id]}`;
 
 async function items(reader: SnapshotReader): Promise<SnapshotItem[]> {
   const result: SnapshotItem[] = [];
   try {
-    for (let value = await reader.next(); value; value = await reader.next()) result.push(value);
+    for (let value = await reader.next(); value; value = await reader.next()) {
+      result.push(value);
+    }
   } finally {
     await reader.close();
   }
@@ -78,6 +81,7 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
           authority.bind({
             current() {
               const id = selected;
+
               return {
                 kind: DocumentOwnerKind.Discovery,
                 id,
@@ -101,7 +105,13 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
       modelsPath: null,
       refreshOnCreate: false,
     });
-    const runner = new ExtensionRunner(extensions, runtime, project, session, new ModelRegistry(model));
+    const runner = new ExtensionRunner(
+      extensions,
+      runtime,
+      project,
+      session,
+      new ModelRegistry(model),
+    );
     runtime.getThinkingLevel = () => "off";
     let feedbackDispatches = 0;
     runtime.sendUserMessage = () => {
@@ -132,12 +142,20 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
     const oldItems = await items(firstReader);
     assert.equal(oldItems.length, 1);
     assert.ok(oldItems[0]?.kind === "document");
-    assert.equal(oldItems[0].value.text, first.value.text, "the completed read view does not adopt a later write");
+    assert.equal(
+      oldItems[0].value.text,
+      first.value.text,
+      "the completed read view does not adopt a later write",
+    );
     const database = new Database(join(state, "discoveries.sqlite"));
     try {
       const row = z
         .object({ record: z.string() })
-        .parse(database.query("SELECT record FROM operation_witnesses WHERE operation_id=?").get(command.operationId));
+        .parse(
+          database
+            .query("SELECT record FROM operation_witnesses WHERE operation_id=?")
+            .get(command.operationId),
+        );
       const witness = z
         .object({ id: z.string(), command: z.string(), result: z.string() })
         .parse(JSON.parse(row.record));
@@ -153,14 +171,22 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
     store.change(selected, (row) => {
       row.leadPlan.draft = { ...initial, summary: "Intervening writer" };
     });
-    assert.deepEqual(await provider.save(provider.context, command), result, expectation("save.intervening_writer"));
+    assert.deepEqual(
+      await provider.save(provider.context, command),
+      result,
+      expectation("save.intervening_writer"),
+    );
     assert.equal(store.get(selected).leadPlan.draft?.summary, "Intervening writer");
     const reused = await provider.save(
       provider.context,
       create(SaveCommandSchema, { ...command, text: `${command.text}\n` }),
     );
     assert.ok(reused.result.case === "rejected");
-    assert.equal(reused.result.value.code, RejectionCode.OPERATION_ID_REUSED, expectation("save.id_reused"));
+    assert.equal(
+      reused.result.value.code,
+      RejectionCode.OPERATION_ID_REUSED,
+      expectation("save.id_reused"),
+    );
     const identical = await provider.save(
       provider.context,
       create(SaveCommandSchema, {
@@ -170,13 +196,21 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
       }),
     );
     assert.ok(identical.result.case === "rejected");
-    assert.equal(identical.result.value.code, RejectionCode.CONFLICT, expectation("save.same_text_other_operation"));
+    assert.equal(
+      identical.result.value.code,
+      RejectionCode.CONFLICT,
+      expectation("save.same_text_other_operation"),
+    );
     const stale = await provider.save(
       provider.context,
       create(SaveCommandSchema, { ...command, operationId: randomUUID() }),
     );
     assert.ok(stale.result.case === "rejected");
-    assert.equal(stale.result.value.code, RejectionCode.CONFLICT, expectation("save.stale_candidate"));
+    assert.equal(
+      stale.result.value.code,
+      RejectionCode.CONFLICT,
+      expectation("save.stale_candidate"),
+    );
     const feedback = create(FeedbackCommandSchema, {
       requestId: randomUUID(),
       ref: first.value.ref,
@@ -198,7 +232,10 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
       expectation("feedback.duplicate_no_dispatch"),
     );
     await assert.rejects(
-      provider.submitFeedback(provider.context, create(FeedbackCommandSchema, { ...feedback, message: "Different" })),
+      provider.submitFeedback(
+        provider.context,
+        create(FeedbackCommandSchema, { ...feedback, message: "Different" }),
+      ),
       ProviderError,
     );
     const journal = new DocumentJournal(state);
@@ -274,7 +311,9 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
       const nextBinding = authority.binding();
       assert.ok(nextBinding !== undefined);
       const next = new StudioDocumentProvider(authority, nextBinding);
-      const records = (await items(await next.openSnapshot(next.context))).filter((item) => item.kind === "feedback");
+      const records = (await items(await next.openSnapshot(next.context))).filter(
+        (item) => item.kind === "feedback",
+      );
       assert.equal(
         records.find((item) => item.value.request?.requestId === parked.requestId)?.value.state,
         WireFeedbackState.UNCERTAIN,
@@ -289,7 +328,9 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
         WireFeedbackState.FAILED,
         expectation("feedback.generation_terminal_preserved"),
       );
-      const current = (await items(await next.openSnapshot(next.context))).find((item) => item.kind === "document");
+      const current = (await items(await next.openSnapshot(next.context))).find(
+        (item) => item.kind === "document",
+      );
       assert.ok(current?.kind === "document");
       let release: () => void = () => assert.fail("preflight was not entered");
       validate = () =>
@@ -339,7 +380,11 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
         result,
         "an exact witnessed retry recovers its original acceptance after selection changes",
       );
-      assert.deepEqual(store.get(selected), selectedBefore, "historical acceptance cannot edit the current owner");
+      assert.deepEqual(
+        store.get(selected),
+        selectedBefore,
+        "historical acceptance cannot edit the current owner",
+      );
       const selectedView = (await items(await next.openSnapshot(next.context))).find(
         (item) => item.kind === "document",
       );
@@ -352,8 +397,12 @@ await test("Studio provider retains atomic wire witnesses, immutable read views 
   } finally {
     authority?.dispose();
     store.close();
-    if (previous === undefined) delete process.env["STUDIO_STATE_DIR"];
-    else process.env["STUDIO_STATE_DIR"] = previous;
+    if (previous === undefined) {
+      delete process.env["STUDIO_STATE_DIR"];
+    } else {
+      process.env["STUDIO_STATE_DIR"] = previous;
+    }
+
     await rm(directory, { recursive: true, force: true });
   }
 });

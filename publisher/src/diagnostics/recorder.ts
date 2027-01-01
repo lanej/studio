@@ -39,8 +39,12 @@ interface QueryEvent {
 }
 
 function isQueryEvent(event: unknown): event is QueryEvent {
-  if (typeof event !== "object" || event === null) return false;
+  if (typeof event !== "object" || event === null) {
+    return false;
+  }
+
   const e = event as Partial<QueryEvent>;
+
   return (
     typeof e.sql === "string" &&
     (typeof e.duration === "number" || typeof e.duration === "bigint") &&
@@ -72,31 +76,48 @@ export class Recorder implements ScopeObserver {
     directory = resolve(directory);
     this.directory = directory;
     this.database = resolve(realpathSync(directory), "jobs.sqlite");
-    if (observers.has(directory)) throw new Error("Capture already active for this directory");
+    if (observers.has(directory)) {
+      throw new Error("Capture already active for this directory");
+    }
+
     observers.set(directory, this);
     subscribe(channel, this.receive);
   }
 
   cycle(name: string): Cycle | undefined {
-    if (this.closed) return undefined;
+    if (this.closed) {
+      return undefined;
+    }
+
     if (!this.scopes.has(name)) {
       if (this.scopes.size >= 32 || name.length > 80) {
         this.report.droppedScopes++;
         return undefined;
       }
+
       const scope = create(PerformanceScopeSchema, { name });
       this.scopes.set(name, scope);
       this.report.scopes.push(scope);
     }
+
     return { name, open: true, queries: 0, writes: 0, unknown: 0 };
   }
 
   finish(cycle: Cycle, elapsedMs: number): void {
-    if (this.closed) return;
+    if (this.closed) {
+      return;
+    }
+
     const scope = this.scopes.get(cycle.name);
-    if (scope === undefined) return;
+    if (scope === undefined) {
+      return;
+    }
+
     scope.cycles++;
-    if (cycle.writes === 0 && cycle.unknown === 0) scope.cyclesWithoutObservedWrites++;
+    if (cycle.writes === 0 && cycle.unknown === 0) {
+      scope.cyclesWithoutObservedWrites++;
+    }
+
     scope.elapsedMs += elapsedMs;
     scope.maxElapsedMs = Math.max(scope.maxElapsedMs, elapsedMs);
   }
@@ -107,46 +128,75 @@ export class Recorder implements ScopeObserver {
     const cycle = current?.observer === this ? current.cycle : undefined;
     try {
       if (!isQueryEvent(event)) {
-        if (cycle?.open === true) cycle.unknown++;
+        if (cycle?.open === true) {
+          cycle.unknown++;
+        }
+
         this.report.callbackFailures++;
         return;
       }
+
       let matches = this.locations.get(event.database);
       if (matches === undefined) {
         matches = event.database.location() === this.database;
         this.locations.set(event.database, matches);
       }
+
       if (!matches) {
         this.report.ignoredDatabaseEvents++;
         return;
       }
+
       this.report.queryEvents++;
       const ns = Number(event.duration);
       if (!Number.isFinite(ns) || ns < 0) {
-        if (cycle?.open === true) cycle.unknown++;
+        if (cycle?.open === true) {
+          cycle.unknown++;
+        }
+
         this.report.callbackFailures++;
         return;
       }
-      if (ns === 0) this.report.zeroDurationCount++;
+
+      if (ns === 0) {
+        this.report.zeroDurationCount++;
+      }
+
       if (event.sql.length > 65536) {
-        if (cycle?.open === true) cycle.unknown++;
+        if (cycle?.open === true) {
+          cycle.unknown++;
+        }
+
         this.report.droppedEvents++;
         return;
       }
+
       const shape = sqlShape(event.sql);
       const scope = cycle?.name ?? "unattributed";
       const stats = this.scopes.get(scope);
       const kind = statementKind(shape);
       if (stats !== undefined) {
         stats.queryEvents++;
-        if (kind === "write") stats.writeEvents++;
-        if (kind === "unknown") stats.unclassifiedEvents++;
+        if (kind === "write") {
+          stats.writeEvents++;
+        }
+
+        if (kind === "unknown") {
+          stats.unclassifiedEvents++;
+        }
       }
+
       if (cycle?.open === true) {
         cycle.queries++;
-        if (kind === "write") cycle.writes++;
-        if (kind === "unknown") cycle.unknown++;
+        if (kind === "write") {
+          cycle.writes++;
+        }
+
+        if (kind === "unknown") {
+          cycle.unknown++;
+        }
       }
+
       const fingerprint = createHash("sha256").update(shape).digest("hex");
       const key = scope + ":" + fingerprint;
       let group = this.groups.get(key);
@@ -156,6 +206,7 @@ export class Recorder implements ScopeObserver {
           this.report.droppedEvents++;
           return;
         }
+
         this.retained += retainedShape.length;
         group = create(PerformanceQuerySchema, {
           scope,
@@ -166,25 +217,37 @@ export class Recorder implements ScopeObserver {
         this.groups.set(key, group);
         this.report.queries.push(group);
       }
+
       group.count++;
       group.runtimeMs += ns / 1e6;
       group.maxRuntimeMs = Math.max(group.maxRuntimeMs, ns / 1e6);
-      if (ns === 0) group.zeroDurationCount++;
+      if (ns === 0) {
+        group.zeroDurationCount++;
+      }
+
       if (group.count === 1 || group.count % 100 === 0) {
-        const stack = (new Error().stack?.split("\n").slice(1, 13).join("\n") ?? "unavailable").slice(0, 2048);
+        const stack = (
+          new Error().stack?.split("\n").slice(1, 13).join("\n") ?? "unavailable"
+        ).slice(0, 2048);
         const existing = group.stacks.find((sample) => sample.stack === stack);
-        if (existing !== undefined) existing.observations++;
-        else if (group.stacks.length < 4 && this.retained + stack.length <= 524288) {
+        if (existing !== undefined) {
+          existing.observations++;
+        } else if (group.stacks.length < 4 && this.retained + stack.length <= 524288) {
           group.stacks.push({
             $typeName: "octomanager.v2.PerformanceStackSample",
             stack,
             observations: 1,
           });
           this.retained += stack.length;
-        } else group.droppedStackSamples++;
+        } else {
+          group.droppedStackSamples++;
+        }
       }
     } catch {
-      if (cycle?.open === true) cycle.unknown++;
+      if (cycle?.open === true) {
+        cycle.unknown++;
+      }
+
       this.report.callbackFailures++;
     } finally {
       this.report.observerElapsedMs += performance.now() - start;
@@ -195,10 +258,14 @@ export class Recorder implements ScopeObserver {
     if (!this.closed) {
       this.closed = true;
       unsubscribe(channel, this.receive);
-      if (observers.get(this.directory) === this) observers.delete(this.directory);
+      if (observers.get(this.directory) === this) {
+        observers.delete(this.directory);
+      }
+
       this.report.elapsedMs = performance.now() - this.started;
       this.report.queries.sort((a, b) => b.count - a.count);
     }
+
     return this.report;
   }
 }

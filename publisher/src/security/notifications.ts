@@ -80,7 +80,9 @@ export const NoticeSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type SafeNotice = Static<typeof NoticeSchema>;
+
 const labels: Record<SafeNotice["kind"], string> = {
   conflict: "Merge conflict",
   check_failed: "Checks failed",
@@ -97,21 +99,41 @@ const labels: Record<SafeNotice["kind"], string> = {
 
 export function noticeLabel(notice: SafeNotice): string {
   if (notice.mergeState === EntryState.Merged) {
-    if (notice.mergeOrigin === "external") return "External merge observed · workflow reconciled";
-    if (notice.mergeOrigin === "octo") return "GitHub confirmed merge · Publisher execution";
+    if (notice.mergeOrigin === "external") {
+      return "External merge observed · workflow reconciled";
+    }
+
+    if (notice.mergeOrigin === "octo") {
+      return "GitHub confirmed merge · Publisher execution";
+    }
+
     return "GitHub confirmed merge";
   }
-  if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending")
-    return notice.role === "owner" ? "Review this commit and record readiness" : "Waiting for the PR owner's review";
-  if (notice.mergeState === EntryState.WaitingOwner || notice.mergeState === EntryState.Blocked) return "Merge blocked";
-  if (notice.mergeState === EntryState.Uncertain) return "Merge outcome unconfirmed";
+
+  if (notice.mergeState === EntryState.WaitingOwner && notice.assessment === "pending") {
+    return notice.role === "owner"
+      ? "Review this commit and record readiness"
+      : "Waiting for the PR owner's review";
+  }
+
+  if (notice.mergeState === EntryState.WaitingOwner || notice.mergeState === EntryState.Blocked) {
+    return "Merge blocked";
+  }
+
+  if (notice.mergeState === EntryState.Uncertain) {
+    return "Merge outcome unconfirmed";
+  }
+
   return notice.issueEventKind === undefined
     ? labels[notice.kind]
     : `Issue ${notice.issueEventKind.replaceAll("_", " ")}`;
 }
 
 export function parseNotice(value: unknown): SafeNotice {
-  if (!Check(NoticeSchema, value)) throw new Error("Invalid safe notification");
+  if (!Check(NoticeSchema, value)) {
+    throw new Error("Invalid safe notification");
+  }
+
   return value;
 }
 
@@ -124,7 +146,11 @@ export function validPR(value: string): string | undefined {
   }
 }
 
-export function actionNotice(action: Action, prUrl: string, assessment?: SafeNotice["assessment"]): SafeNotice {
+export function actionNotice(
+  action: Action,
+  prUrl: string,
+  assessment?: SafeNotice["assessment"],
+): SafeNotice {
   const b = action.blocker;
   const kind =
     b.kind === "check_results"
@@ -135,8 +161,13 @@ export function actionNotice(action: Action, prUrl: string, assessment?: SafeNot
           : "checks_completed"
       : b.kind;
   const revision =
-    b.kind === "changes_requested" ? b.reviewedHeadSha : b.kind === "review_feedback" ? b.feedback.headSha : b.headSha;
+    b.kind === "changes_requested"
+      ? b.reviewedHeadSha
+      : b.kind === "review_feedback"
+        ? b.feedback.headSha
+        : b.headSha;
   const url = validPR(prUrl);
+
   return {
     version: 1,
     kind,
@@ -156,6 +187,7 @@ export interface NoticeReference {
   label: string;
   url?: string;
 }
+
 export interface NoticeField {
   label:
     | "Assessment"
@@ -170,6 +202,7 @@ export interface NoticeField {
     | "Waiting";
   value: string;
 }
+
 export interface NoticeView {
   group: NoticeReference;
   reference: NoticeReference;
@@ -186,14 +219,18 @@ export function noticeView(
   identities?: { actions: string[]; messages: string[] },
 ): NoticeView {
   const url = notice.prUrl === undefined ? undefined : validPR(notice.prUrl);
-  const issueUrl = notice.kind === "issue" && notice.issueUrl !== undefined ? validIssue(notice.issueUrl) : undefined;
+  const issueUrl =
+    notice.kind === "issue" && notice.issueUrl !== undefined
+      ? validIssue(notice.issueUrl)
+      : undefined;
   const group: NoticeReference =
     url !== undefined
       ? { label: `PR #${new URL(url).pathname.split("/").at(-1) ?? ""}`, url }
       : issueUrl !== undefined
         ? { label: `Issue #${new URL(issueUrl).pathname.split("/").at(-1) ?? ""}`, url: issueUrl }
         : { label: "Publisher" };
-  const head = notice.head !== undefined && /^[a-f0-9]{40,64}$/u.test(notice.head) ? notice.head : undefined;
+  const head =
+    notice.head !== undefined && /^[a-f0-9]{40,64}$/u.test(notice.head) ? notice.head : undefined;
   const reference =
     url !== undefined && head !== undefined
       ? {
@@ -201,18 +238,29 @@ export function noticeView(
           url: `${url}/commits/${head}`,
         }
       : group;
-  const id = (value: string, ids: string[]) => (/^[a-f0-9-]{8,36}$/u.test(value) ? shortId(value, ids) : "unavailable");
+  const id = (value: string, ids: string[]) =>
+    /^[a-f0-9-]{8,36}$/u.test(value) ? shortId(value, ids) : "unavailable";
   const fields: NoticeField[] = [{ label: "Assessment", value: notice.assessment }];
-  if (notice.issueStage !== undefined) fields.push({ label: "Issue stage", value: notice.issueStage });
-  if (notice.issueWaiting !== undefined && notice.issueWaiting !== Waiting.None)
+  if (notice.issueStage !== undefined) {
+    fields.push({ label: "Issue stage", value: notice.issueStage });
+  }
+
+  if (notice.issueWaiting !== undefined && notice.issueWaiting !== Waiting.None) {
     fields.push({ label: "Waiting", value: notice.issueWaiting });
-  if (notice.role !== undefined) fields.push({ label: "Role", value: notice.role });
-  if (notice.assessmentId !== undefined)
+  }
+
+  if (notice.role !== undefined) {
+    fields.push({ label: "Role", value: notice.role });
+  }
+
+  if (notice.assessmentId !== undefined) {
     fields.push({
       label: "Assessment record",
       value: notice.references?.assessment ?? id(notice.assessmentId, []),
     });
-  if (notice.subject && notice.subject.kind !== "action")
+  }
+
+  if (notice.subject && notice.subject.kind !== "action") {
     fields.push({
       label:
         notice.subject.kind === "issue"
@@ -224,6 +272,8 @@ export function noticeView(
               : "Reference",
       value: notice.references?.subject ?? id(notice.subject.id, []),
     });
+  }
+
   fields.push({
     label: "Action",
     value:
@@ -242,6 +292,7 @@ export function noticeView(
     chain.every((member) => validPR(member) !== undefined)
       ? chain
       : undefined;
+
   return {
     group,
     reference,
@@ -266,7 +317,10 @@ export function renderNotice(
   const view = noticeView(notice, actionId, identities);
   const id =
     notice.references?.message ??
-    (/^[a-f0-9-]{8,36}$/u.test(messageId) ? shortId(messageId, identities?.messages ?? []) : "unavailable");
+    (/^[a-f0-9-]{8,36}$/u.test(messageId)
+      ? shortId(messageId, identities?.messages ?? [])
+      : "unavailable");
+
   return [
     `[octo-delivery:${id}]`,
     "[octo-notice:v1]",
