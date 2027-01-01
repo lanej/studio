@@ -16,17 +16,8 @@ const receipt = z.object({ revision: z.string().regex(/^[a-f0-9]{64}$/u), summar
 const parameters = Type.Object(
   {
     title: Type.String({ minLength: 1, maxLength: 120 }),
-    summary: Type.String({
-      minLength: 1,
-      maxLength: 500,
-      description: "Key finding, units and source or sample status for text-only readers.",
-    }),
-    svg: Type.String({
-      minLength: 1,
-      maxLength: svgLimit,
-      description:
-        "One complete static SVG with explicit dimensions, a background, readable labels and inline styling.",
-    }),
+    summary: Type.String({ minLength: 1, maxLength: 500 }),
+    svg: Type.String({ minLength: 1, maxLength: svgLimit }),
   },
   { additionalProperties: false },
 );
@@ -41,11 +32,8 @@ export function svgDefinition(name = svgTool) {
     label: "Render SVG",
     exposure: "model-only",
     description:
-      "Render one static SVG inline and save the resulting PNG. Use simple shapes, paths and text, up to 2048 × 1600 and 2 million pixels. No external assets, image, use, filter, pattern, foreignObject or script elements inside SVG. Send complete replacements for revisions.",
-    promptSnippet: "Display data, trends, distributions and diagrams inline as static SVG.",
-    promptGuidelines: [
-      "Use observed or supplied data and identify illustrative values. Keep the graphic meaningful without JavaScript. Refer to the rendered result without repeating the markup.",
-    ],
+      "Show one static SVG inline and save PNG. Use sized shapes, paths and text only (2048×1600, 2 MP max). Summarize findings, units and source. Label sample data.",
+    promptSnippet: "Plot data inline as SVG.",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     parameters,
     async execute(_id, args, signal) {
