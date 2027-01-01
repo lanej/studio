@@ -104,13 +104,14 @@ test("generated Connect contract has typed failures, atomic snapshot cursors, re
     assert.equal(firstEvent.kind, "queued");
     await stream.return?.();
     assert.equal(present((await client.getJob({ id: accepted.id })).job).status, JobStatus.QUEUED);
-    const wrong = client
-      .watch({ instanceId: "replaced-state", afterSequence: 0n })
-      [Symbol.asyncIterator]();
+    const wrongSubscription = client.watch({ instanceId: "replaced-state", afterSequence: 0n });
+    const wrong = wrongSubscription[Symbol.asyncIterator]();
     await assert.rejects(wrong.next(), code(Code.FailedPrecondition));
-    const future = client
-      .watch({ instanceId: before.instanceId, afterSequence: 999999n })
-      [Symbol.asyncIterator]();
+    const futureSubscription = client.watch({
+      instanceId: before.instanceId,
+      afterSequence: 999999n,
+    });
+    const future = futureSubscription[Symbol.asyncIterator]();
     await assert.rejects(future.next(), code(Code.OutOfRange));
     await client.cancelJob({ id: accepted.id });
     await assert.rejects(client.retryJob({ id: accepted.id }), code(Code.FailedPrecondition));
