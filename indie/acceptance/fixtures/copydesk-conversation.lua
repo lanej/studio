@@ -120,7 +120,7 @@ if vim.env.COPYDESK_LUALINE then
 	})
 end
 local root = vim.uv.fs_realpath(vim.uv.cwd())
-vim.g.copydesk_fixture_discovery = "single"
+vim.g.copydesk_fixture_discovery = vim.env.COPYDESK_FIXTURE_AMBIGUOUS and "startup-ambiguous" or "startup"
 local function target(provider, title, id, zellij)
 	return { codex = true, session = { identity = { provider = provider, project = root, conversationId = id, generation = "fixture" },
 		title = title, available = true, reason = "", zellij = zellij } }
@@ -130,7 +130,10 @@ conversation.codex_sessions = function(callback)
 	local indie = target("indie", "Shipping API review", "ship-a-001", { session = "shipping", pane = "4" })
 	local other = target("indie", "Shipping API review", "ship-b-002", { session = "research", pane = "3" })
 	local scenario = vim.g.copydesk_fixture_discovery
-	if scenario == "none" then callback({})
+	if scenario == "startup" or scenario == "startup-ambiguous" then
+		indie.session.identity.project = vim.fs.joinpath(root, "src")
+		callback(scenario == "startup" and { indie } or { codex, indie })
+	elseif scenario == "none" then callback({})
 	elseif scenario == "single" then callback({ indie })
 	elseif scenario == "other" then callback({ codex })
 	else callback({ other, codex, indie }) end
@@ -162,3 +165,14 @@ conversation.codex_call = function(_, method, value, callback)
 	end
 end
 require("copydesk").setup({})
+if vim.env.COPYDESK_FIXTURE_AMBIGUOUS then
+	vim.defer_fn(function()
+		local expected = "Copydesk ○ Choose session"
+		if vim.wait(1000, function() return conversation.statusline() == expected end) then
+			vim.cmd("quit")
+		else
+			vim.api.nvim_err_writeln("Expected " .. expected .. ", got " .. conversation.statusline())
+			vim.cmd("cquit")
+		end
+	end, 10)
+end

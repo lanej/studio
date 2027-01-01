@@ -205,6 +205,11 @@ local function current_root()
 	return uv.fs_realpath(root or uv.cwd())
 end
 
+local function in_checkout(target, root)
+	local project = target.session.identity.project
+	return root ~= nil and uv.fs_realpath(vim.fs.root(project, ".git") or project) == root
+end
+
 local function in_zellij(target)
 	local session = vim.env.ZELLIJ_SESSION_NAME
 	return session and session ~= "" and target.session.zellij and target.session.zellij.session == session
@@ -250,10 +255,10 @@ local function choose_session(targets, root, on_connected)
 		notify("No reachable agent conversations", vim.log.levels.WARN)
 		return
 	end
-	local function in_checkout(target) return target.session.identity.project == root end
+	local function matches_checkout(target) return in_checkout(target, root) end
 	local function score(target)
 		-- The checkout takes precedence; the current Zellij session breaks ties.
-		return (in_checkout(target) and 2 or 0) + (in_zellij(target) and 1 or 0)
+		return (matches_checkout(target) and 2 or 0) + (in_zellij(target) and 1 or 0)
 	end
 	-- Use the existing Studio/terminal glyphs and semantic Neovim highlights.
 	local preview = require("copydesk_preview")
@@ -266,7 +271,7 @@ local function choose_session(targets, root, on_connected)
 		local terminal = zellij_label(target)
 		return provider_label(target, paint) .. " " .. session_title(session)
 			.. "  " .. paint("Comment", identity.conversationId:sub(1, 8))
-			.. "  " .. paint(in_checkout(target) and "Directory" or "Comment", " " .. (in_checkout(target) and "." or vim.fs.basename(identity.project)))
+			.. "  " .. paint(matches_checkout(target) and "Directory" or "Comment", " " .. (identity.project == root and "." or vim.fs.basename(identity.project)))
 			.. (terminal and ("  " .. paint(in_zellij(target) and "DiagnosticInfo" or "Comment", " " .. terminal)) or "")
 	end
 	local function plain(_, value) return safe_text(value) end
@@ -315,8 +320,8 @@ local function choose_session(targets, root, on_connected)
 					provider_label(item, preview.label) .. " " .. preview.label("Title", session_title(session)),
 					preview.label("Comment", identity.conversationId),
 					"",
-					preview.label(in_checkout(item) and "Directory" or "Comment", " " .. identity.project)
-						.. (in_checkout(item) and "  (current checkout)" or ""),
+					preview.label(matches_checkout(item) and "Directory" or "Comment", " " .. identity.project)
+						.. (matches_checkout(item) and "  (current checkout)" or ""),
 				}
 				local terminal = zellij_label(item)
 				if terminal then
@@ -381,7 +386,7 @@ local function discover(automatic, on_connected)
 			end
 			if current_root() ~= checkout then return end
 			local local_targets = vim.tbl_filter(function(target)
-				return target.session.identity.project == checkout
+				return in_checkout(target, checkout)
 			end, targets)
 			local same_terminal = vim.tbl_filter(in_zellij, local_targets)
 			local preferred = #same_terminal > 0 and same_terminal or local_targets
