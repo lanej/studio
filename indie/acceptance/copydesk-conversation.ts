@@ -70,40 +70,32 @@ const longMessage = [
 const init = Bun.spawnSync(["git", "init", "-q", project]);
 assert(init.success);
 const hasPicker = (process.env["COPYDESK_FZF_LUA"] ?? "") !== "";
+const neovim = process.env["COPYDESK_NVIM"] ?? "nvim";
+const fixture = join(root, "indie/acceptance/fixtures/copydesk-conversation.lua");
 let feedError: unknown;
 const screen = new TerminalScreen(110, 30, sageCaptureTheme, (value) => {
   pty.send(value);
 });
-const pty = new NativePty(
-  [
-    process.env["COPYDESK_NVIM"] ?? "nvim",
-    "-u",
-    join(root, "indie/acceptance/fixtures/copydesk-conversation.lua"),
-    "-i",
-    "NONE",
-    "src/rates.ts",
-  ],
-  {
-    cwd: project,
-    columns: 110,
-    rows: 30,
-    env: {
-      ...process.env,
-      NO_COLOR: "",
-      TERM: "xterm-256color",
-      COLORTERM: "truecolor",
-      COPYDESK_RUNTIME: join(root, "copydesk"),
-      COPYDESK_CAPTURE_SUBMISSION: submissionPath,
-      ZELLIJ_SESSION_NAME: hasPicker ? "shipping" : "",
-      ZELLIJ_PANE_ID: hasPicker ? "8" : "",
-    },
-    onData: (data) => {
-      screen.feed(data).catch((error: unknown) => {
-        feedError = error;
-      });
-    },
+const pty = new NativePty([neovim, "-u", fixture, "-i", "NONE", "src/rates.ts"], {
+  cwd: project,
+  columns: 110,
+  rows: 30,
+  env: {
+    ...process.env,
+    NO_COLOR: "",
+    TERM: "xterm-256color",
+    COLORTERM: "truecolor",
+    COPYDESK_RUNTIME: join(root, "copydesk"),
+    COPYDESK_CAPTURE_SUBMISSION: submissionPath,
+    ZELLIJ_SESSION_NAME: hasPicker ? "shipping" : "",
+    ZELLIJ_PANE_ID: hasPicker ? "8" : "",
   },
-);
+  onData: (data) => {
+    screen.feed(data).catch((error: unknown) => {
+      feedError = error;
+    });
+  },
+});
 const wait = async (needle: string) => {
   for (let i = 0; i < 100; i++) {
     await pty.pump(50);
@@ -172,14 +164,34 @@ const readNativePreview = async (filetype: string) => {
   throw new Error(`Native ${filetype} preview did not attach syntax`);
 };
 try {
+  const ambiguous = Bun.spawnSync(
+    [neovim, "--headless", "-u", fixture, "-i", "NONE", "src/rates.ts"],
+    {
+      cwd: project,
+      env: {
+        ...process.env,
+        TMPDIR: project,
+        NVIM_LOG_FILE: join(project, "nvim.log"),
+        COPYDESK_RUNTIME: join(root, "copydesk"),
+        COPYDESK_FIXTURE_AMBIGUOUS: "1",
+        ZELLIJ_SESSION_NAME: "",
+      },
+      timeout: 5000,
+    },
+  );
+  assert.equal(ambiguous.exitCode, 0, ambiguous.stderr.toString());
   await wait("rankRates");
+  await wait("Copydesk ● ✦ Shipping API review · shipping:4");
+  await waitAbsent("Session❯");
+  await capture("conversation-auto-connect");
+  send(":CopydeskDisconnect\r");
+  await wait("Copydesk ○ Disconnected");
   // Zero results must never connect; one result bypasses either selector.
-  send(":let g:copydesk_fixture_discovery = 'none' | CopydeskSession\r");
+  send("\r:let g:copydesk_fixture_discovery = 'none' | CopydeskSession\r");
   await wait("No reachable agent conversations");
   send("\r:let g:copydesk_fixture_discovery = 'single' | CopydeskSession\r");
   await wait("● ✦ Shipping API review · shipping:4");
   await waitAbsent("Session❯");
-  await capture("conversation-auto-connect");
   send("\r:CopydeskDisconnect\r");
   await wait("Disconnected");
   await waitAbsent("● ✦ Shipping API review");

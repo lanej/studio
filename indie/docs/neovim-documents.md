@@ -51,6 +51,10 @@ Quitting Studio leaves the Neovim buffers available. If Studio is the last tiled
 
 These images reconstruct terminal output from the isolated native acceptance run. They use Studio's default theme and a minimal Neovim configuration.
 
+## Conversation connection status
+
+Load Copydesk at Neovim startup to attach to an unambiguous Indie or Codex conversation in the current checkout. Use `:CopydeskSession` when several conversations match or to choose another checkout. Neovim shows the destination in Lualine. Indie shows `Copydesk waiting` while its conversation endpoint is available and `Copydesk connected` while a Neovim client is checking in.
+
 ## Upgrade from Editor Interop
 
 Studio still uses `integrations.neovim` and `integrations.zellij` to configure Copydesk. Copydesk provides buffer-local defaults in both the bundled runtime and the standalone Neovim plugin. Install the plugin through Lazy to override individual mappings with `opts.keymaps`. [Plugin configuration and Lua actions](https://github.com/lanej/copydesk#install-and-configure-the-neovim-plugin)

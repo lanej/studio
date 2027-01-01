@@ -119,8 +119,10 @@ end
 function M.statusline()
 	local pending = state.pending_draft
 	local target = pending and pending.target or state.target
-	if not target then return "" end
-	local label = "● " .. destination(target)
+	if not target then
+		return state.discovery and "Copydesk ◌ Connecting" or ("Copydesk ○ " .. (state.connection_hint or "Disconnected"))
+	end
+	local label = "Copydesk " .. (state.reachable and "● " or "○ Offline · ") .. destination(target)
 	local activity = pending or state.activity
 	if pending and not pending.in_flight then
 		return label .. " · " .. #state.draft .. " unconfirmed · " .. delivery_activity(pending)
@@ -143,7 +145,8 @@ function M.statusline_color()
 	local receipt = state.activity and state.activity.target == state.target and state.activity.receipt
 	if receipt and receipt.state == "SUBMISSION_STATE_UNCERTAIN" then return "DiagnosticWarn" end
 	if state.rejected or (receipt and receipt.state == "SUBMISSION_STATE_REJECTED") then return "DiagnosticError" end
-	return state.target and "DiagnosticOk" or "DiagnosticInfo"
+	if state.reachable then return "DiagnosticOk" end
+	return state.target and "DiagnosticWarn" or "DiagnosticInfo"
 end
 
 function M.log()
@@ -184,7 +187,7 @@ local function directory()
 	return vim.fs.joinpath(uv.os_tmpdir(), "copydesk-" .. uv.getuid())
 end
 
-local function call(target, method, request, callback)
+local function call(target, method, request, callback, attachment)
 	if target.codex then
 		return M.codex_call(target, method, request, callback)
 	end
@@ -192,7 +195,7 @@ local function call(target, method, request, callback)
 		callback(nil, { code = "uncertain", message = "The selected private conversation endpoint is unavailable" })
 		return
 	end
-	http.call(target, method, request, callback, service)
+	http.call(target, method, request, callback, service, attachment)
 end
 
 
@@ -202,20 +205,60 @@ local function current_root()
 	return uv.fs_realpath(root or uv.cwd())
 end
 
-local function choose_session(targets, on_connected)
+local function in_checkout(target, root)
+	local project = target.session.identity.project
+	return root ~= nil and uv.fs_realpath(vim.fs.root(project, ".git") or project) == root
+end
+
+local function in_zellij(target)
+	local session = vim.env.ZELLIJ_SESSION_NAME
+	return session and session ~= "" and target.session.zellij and target.session.zellij.session == session
+end
+
+local function check_connection(target)
+	local function observed(reachable)
+		if state.target ~= target then return end
+		if state.reachable ~= reachable then
+			state.reachable = reachable
+			refresh_status()
+		end
+		vim.defer_fn(function()
+			if state.target == target then check_connection(target) end
+		end, 5000)
+	end
+	if target.codex then
+		M.codex_probe(target, observed)
+	else
+		local identity = target.session.identity
+		call(target, "GetSession", {}, function(value)
+			local session = value and value.session
+			observed(session ~= nil and session.available and vim.deep_equal(session.identity, identity))
+		end, identity.generation)
+	end
+end
+
+local function select_target(target, on_connected, automatic)
+	if not target or not mutable() then return end
+	if state.target and (#state.draft > 0 or #state.references > 0) and
+		not vim.deep_equal(state.target.session.identity, target.session.identity) then
+		notify("Draft belongs to " .. destination(state.target) .. "; send or discard it before switching", vim.log.levels.WARN)
+		return
+	end
+	state.target, state.reachable, state.connection_hint = target, true, nil
+	check_connection(target)
+	if automatic then refresh_status() else notify("Connected to " .. destination(target)) end
+	if on_connected then on_connected(target) end
+end
+
+local function choose_session(targets, root, on_connected)
 	if #targets == 0 then
 		notify("No reachable agent conversations", vim.log.levels.WARN)
 		return
 	end
-	local root = current_root()
-	local function in_checkout(target) return target.session.identity.project == root end
-	local function in_zellij(target)
-		return vim.env.ZELLIJ_SESSION_NAME and target.session.zellij
-			and target.session.zellij.session == vim.env.ZELLIJ_SESSION_NAME
-	end
+	local function matches_checkout(target) return in_checkout(target, root) end
 	local function score(target)
 		-- The checkout takes precedence; the current Zellij session breaks ties.
-		return (in_checkout(target) and 2 or 0) + (in_zellij(target) and 1 or 0)
+		return (matches_checkout(target) and 2 or 0) + (in_zellij(target) and 1 or 0)
 	end
 	-- Use the existing Studio/terminal glyphs and semantic Neovim highlights.
 	local preview = require("copydesk_preview")
@@ -228,7 +271,7 @@ local function choose_session(targets, on_connected)
 		local terminal = zellij_label(target)
 		return provider_label(target, paint) .. " " .. session_title(session)
 			.. "  " .. paint("Comment", identity.conversationId:sub(1, 8))
-			.. "  " .. paint(in_checkout(target) and "Directory" or "Comment", " " .. (in_checkout(target) and "." or vim.fs.basename(identity.project)))
+			.. "  " .. paint(matches_checkout(target) and "Directory" or "Comment", " " .. (identity.project == root and "." or vim.fs.basename(identity.project)))
 			.. (terminal and ("  " .. paint(in_zellij(target) and "DiagnosticInfo" or "Comment", " " .. terminal)) or "")
 	end
 	local function plain(_, value) return safe_text(value) end
@@ -241,20 +284,12 @@ local function choose_session(targets, on_connected)
 		if aa ~= bb then return aa > bb end
 		return sort_key(a) < sort_key(b)
 	end)
-	local function select_target(target)
-		if not target or not mutable() then return end
-		if state.target and (#state.draft > 0 or #state.references > 0) and
-			not vim.deep_equal(state.target.session.identity, target.session.identity) then
-			notify("Draft belongs to " .. destination(state.target) .. "; send or discard it before switching", vim.log.levels.WARN)
-			return
-		end
-		state.target = target
-		notify("Connected to " .. destination(target))
-		if on_connected then on_connected(target) end
+	local function select(target)
+		select_target(target, on_connected, false)
 	end
 	-- With a single eligible conversation, selection is unambiguous. Use the
 	-- very same draft/receipt guard as the explicit selector.
-	if #targets == 1 then select_target(targets[1]); return end
+	if #targets == 1 then select(targets[1]); return end
 	local ok, fzf = pcall(require, "fzf-lua")
 	if ok and type(fzf.fzf_exec) == "function" then
 		local entries = {}
@@ -285,8 +320,8 @@ local function choose_session(targets, on_connected)
 					provider_label(item, preview.label) .. " " .. preview.label("Title", session_title(session)),
 					preview.label("Comment", identity.conversationId),
 					"",
-					preview.label(in_checkout(item) and "Directory" or "Comment", " " .. identity.project)
-						.. (in_checkout(item) and "  (current checkout)" or ""),
+					preview.label(matches_checkout(item) and "Directory" or "Comment", " " .. identity.project)
+						.. (matches_checkout(item) and "  (current checkout)" or ""),
 				}
 				local terminal = zellij_label(item)
 				if terminal then
@@ -311,7 +346,7 @@ local function choose_session(targets, on_connected)
 			headers = false,
 			actions = { ["enter"] = function(selected)
 				local target = selected_target(selected)
-				vim.schedule(function() select_target(target) end)
+				vim.schedule(function() select(target) end)
 			end },
 		})
 		return
@@ -319,18 +354,17 @@ local function choose_session(targets, on_connected)
 	vim.ui.select(targets, {
 		prompt = "Session",
 		format_item = function(target) return row_label(target, plain) .. " · " .. safe_text(target.session.identity.project) end,
-	}, select_target)
+	}, select)
 end
 
-function M.connect(on_connected)
+local function discover(automatic, on_connected)
 	if not mutable() then return end
-	if state.discovery then notify("Discovering conversations"); return end
-	local discovery = {}
+	if state.discovery and not state.discovery.automatic then notify("Discovering conversations"); return end
+	local discovery = { automatic = automatic }
 	state.discovery = discovery
-	-- User commands receive an options table; only internal callers can supply
-	-- a continuation.
-	if type(on_connected) ~= "function" then on_connected = nil end
-	local root = directory()
+	state.connection_hint = nil
+	refresh_status()
+	local checkout, root = current_root(), directory()
 	local targets, paths = {}, {}
 	if private(root, "directory") then
 		for name, kind in vim.fs.dir(root) do
@@ -345,7 +379,22 @@ function M.connect(on_connected)
 		pending = pending - 1
 		if pending == 0 and state.discovery == discovery then
 			state.discovery = nil
-			choose_session(targets, on_connected)
+			refresh_status()
+			if not automatic then
+				choose_session(targets, checkout, on_connected)
+				return
+			end
+			if current_root() ~= checkout then return end
+			local local_targets = vim.tbl_filter(function(target)
+				return in_checkout(target, checkout)
+			end, targets)
+			local same_terminal = vim.tbl_filter(in_zellij, local_targets)
+			local preferred = #same_terminal > 0 and same_terminal or local_targets
+			if #preferred == 1 then
+				select_target(preferred[1], nil, true)
+			elseif #preferred > 1 then
+				state.connection_hint = "Choose session"
+			end
 		end
 	end
 	for _, path in ipairs(paths) do
@@ -361,7 +410,12 @@ function M.connect(on_connected)
 	M.codex_sessions(function(items)
 		vim.list_extend(targets, items)
 		finished()
-	end)
+	end, automatic)
+end
+
+function M.connect(on_connected)
+	state.startup_cancelled = true
+	discover(false, type(on_connected) == "function" and on_connected or nil)
 end
 
 local function connected()
@@ -378,6 +432,7 @@ function M.disconnect()
 	end
 	state.discovery = nil
 	state.target = nil
+	state.startup_cancelled, state.reachable, state.connection_hint = true, false, nil
 	state.activity = nil
 	notify("Disconnected")
 end
@@ -780,17 +835,22 @@ local function codex(action, input, callback)
 		end)
 	end)
 end
-function M.codex_sessions(callback)
+function M.codex_sessions(callback, quiet)
 	local socket = vim.fs.joinpath(vim.env.CODEX_HOME or (uv.os_homedir() .. "/.codex"), "app-server-control", "app-server-control.sock")
 	if not uv.fs_stat(socket) then callback({}); return end
 	codex("list", nil, function(value, err)
-		if err then notify(provider_mark("codex") .. " Discovery: " .. err.message, vim.log.levels.WARN) end
+		if err and not quiet then notify(provider_mark("codex") .. " Discovery: " .. err.message, vim.log.levels.WARN) end
 		local targets = {}
 		for _, session in ipairs(value or {}) do
 			local valid, normalized = pcall(wire.validate, "SessionDescription", session)
 			if valid and normalized.available then table.insert(targets, { codex = true, session = normalized }) end
 		end
 		callback(targets)
+	end)
+end
+function M.codex_probe(target, callback)
+	codex("probe", wire.encode("SessionIdentity", target.session.identity), function(value)
+		callback(value == true)
 	end)
 end
 function M.codex_call(_, method, request, callback)
@@ -802,7 +862,7 @@ function M.codex_call(_, method, request, callback)
 	end)
 end
 
-function M.setup()
+function M.setup(auto_connect)
 	local function command(name, action) api.nvim_create_user_command("Copydesk" .. name, action, { force = true }) end
 	command("Connect", M.connect)
 	command("Session", M.connect)
@@ -817,6 +877,16 @@ function M.setup()
 		api.nvim_create_user_command("Copydesk" .. name, function(opts)
 			fn(opts.range > 0 and opts.line1 or nil, opts.range > 0 and opts.line2 or nil, opts.args)
 		end, { range = true, nargs = name == "Reference" and 0 or "*", force = true })
+	end
+	if auto_connect and not state.startup_scheduled then
+		state.startup_scheduled = true
+		local function startup()
+			vim.schedule(function()
+				if not state.startup_cancelled then discover(true) end
+			end)
+		end
+		if vim.v.vim_did_enter == 1 then startup()
+		else api.nvim_create_autocmd("VimEnter", { once = true, callback = startup }) end
 	end
 end
 

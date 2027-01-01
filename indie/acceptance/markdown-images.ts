@@ -157,8 +157,9 @@ async function checkLeadStartup(
   scenario: string,
   pieces: string[] = [],
 ): Promise<void> {
+  const artwork = /[▀-▟]/u;
   const textAperture = () =>
-    terminal.screen.display.some((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
+    terminal.screen.display.some((line) => line.includes("Studio") && artwork.test(line));
   if (scenario === "kitty" || scenario === "iterm2") {
     await terminal.wait(
       () =>
@@ -204,29 +205,38 @@ async function checkLeadStartup(
   } else {
     await terminal.wait(textAperture, `Expected the text aperture for ${scenario}`, 30_000);
     if (pieces.length > 0) {
+      const bannerRows = () => {
+        const screen = terminal.screen.display;
+        const first = screen.findIndex((line) => artwork.test(line));
+        const last = screen.findLastIndex((line) => artwork.test(line));
+        return { first, rows: screen.slice(first, last + 1) };
+      };
       await terminal.wait(
-        () => pieces.every((name) => terminal.text().includes(name)),
+        () => pieces.every((name) => bannerRows().rows.some((line) => line.includes(name))),
         "Missing startup companion",
       );
-      const screen = terminal.screen.display;
-      const y = screen.findIndex((line) => /[▀-▟]/u.test(line));
-      const lockup = screen.find((line) => line.includes("Studio") && /[▀-▟]/u.test(line));
+      const { first: y, rows } = bannerRows();
+      const lockup = rows.find((line) => line.includes("Studio") && artwork.test(line));
       assert(lockup !== undefined && y >= 0);
       const hero = {
         x: 0,
         y,
         width: lockup.indexOf("Studio") + "Studio".length,
-        height: screen.filter((line) => /[▀-▟]/u.test(line)).length,
+        height: rows.length,
       };
       checkGrid(
         hero,
         pieces.map((name) => {
-          const row = screen.findIndex((line) => line.includes(name));
-          return { x: screen[row]?.indexOf(name) ?? -1, y: row, width: name.length, height: 1 };
+          const row = rows.findIndex((line) => line.includes(name));
+          return { x: rows[row]?.indexOf(name) ?? -1, y: y + row, width: name.length, height: 1 };
         }),
       );
       for (const name of ["Producer", "Publisher", "Copydesk", "Stagehand"]) {
-        assert.equal(terminal.text().includes(name), pieces.includes(name));
+        assert.equal(
+          rows.some((line) => line.includes(name)),
+          pieces.includes(name),
+          `Startup banner: ${name}`,
+        );
       }
     }
 

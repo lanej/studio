@@ -953,7 +953,9 @@ function M.setup(opts)
 	end
 	vim.validate("opts", opts, "table", true)
 	mappings = keymaps.resolve((opts or {}).keymaps)
-	require("copydesk_conversation").setup()
+	local auto_connect = (opts or {}).auto_connect
+	vim.validate("auto_connect", auto_connect, "boolean", true)
+	require("copydesk_conversation").setup(auto_connect ~= false)
 end
 
 function M.attach(connection)

@@ -10,7 +10,7 @@ import { chmod, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
-import { codexSubmission, listCodexSessions } from "../src/codex.js";
+import { codexSubmission, listCodexSessions, probeCodexSession } from "../src/codex.js";
 import {
   conversationDirectory,
   serveConversation,
@@ -71,6 +71,11 @@ await test("typed conversation input, exact identity, ordered snapshots and priv
       }),
     );
     assert.deepEqual((await client.getSession({})).session?.identity, identity);
+    assert.equal(endpoint.editorAttached(), false, "Discovery alone must not signal attachment");
+    await client.getSession({}, { headers: { "Copydesk-Attach": "previous-generation" } });
+    assert.equal(endpoint.editorAttached(), false, "An old generation must not signal attachment");
+    await client.getSession({}, { headers: { "Copydesk-Attach": identity.generation } });
+    assert.equal(endpoint.editorAttached(), true, "Attachment must be visible to the host");
     const capturedText = "const unsaved = 42;";
     const submission = create(ConversationSubmissionSchema, {
       target: identity,
@@ -315,6 +320,12 @@ await test("native Codex WebSocket queue admission and receipt reconciliation ne
     assert.deepEqual((await listCodexSessions(alias))[0]?.identity, session.identity);
     assert.equal(session.identity.project, project);
     assert.equal(session.identity.conversationId, thread.id);
+    await probeCodexSession(session.identity, alias);
+    await assert.rejects(
+      probeCodexSession({ ...session.identity, generation: "stale" }, alias),
+      /generation changed/u,
+    );
+    assert.equal(adds, 0, "A connection probe must not enqueue input");
     const submission = create(ConversationSubmissionSchema, {
       target: session.identity,
       requestId,

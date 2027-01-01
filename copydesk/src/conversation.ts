@@ -150,7 +150,7 @@ export interface ConversationProvider {
 /** Filesystem permissions authenticate the local Unix user. No credential is published in discovery metadata. */
 export async function serveConversation(
   provider: ConversationProvider,
-): Promise<{ socketPath: string; close(): Promise<void> }> {
+): Promise<{ socketPath: string; editorAttached(): boolean; close(): Promise<void> }> {
   const directory = await privateDirectory();
   const socketPath = join(directory, `s-${randomBytes(8).toString("hex")}.sock`);
   const identity = provider.describe().identity;
@@ -159,13 +159,26 @@ export async function serveConversation(
   }
 
   const target = clone(SessionIdentitySchema, identity);
+  let attachedUntil = 0;
   const server = createServer(
     connectNodeAdapter({
       readMaxBytes: conversationRequestLimit,
       interceptors: [createValidateInterceptor()],
       routes(router) {
         router.service(ConversationService, {
-          getSession: () => ({ session: provider.describe() }),
+          getSession: (_request, context) => {
+            const session = provider.describe();
+            if (
+              session.available &&
+              session.identity &&
+              equals(SessionIdentitySchema, session.identity, target) &&
+              context.requestHeader.get("Copydesk-Attach") === target.generation
+            ) {
+              attachedUntil = performance.now() + 15_000;
+            }
+
+            return { session };
+          },
           submitMessages: ({ submission }) => {
             if (!submission) {
               throw new ConnectError("Missing submission", Code.InvalidArgument);
@@ -194,7 +207,9 @@ export async function serveConversation(
 
   return {
     socketPath,
+    editorAttached: () => performance.now() < attachedUntil,
     async close() {
+      attachedUntil = 0;
       await new Promise<void>((resolve) => {
         server.close(() => {
           resolve();

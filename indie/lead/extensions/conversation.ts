@@ -19,6 +19,7 @@ import {
   type SubmissionReceipt,
 } from "@lanej/copydesk/conversation-protocol";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { FooterStatus } from "../../components/status.ts";
 import { loadConfig } from "../../config.ts";
 import {
   isEntry,
@@ -109,6 +110,7 @@ export function registerConversationApi(
     epoch++;
     clearInterval(timer);
     timer = undefined;
+    ctx?.ui.setStatus(FooterStatus.Copydesk, undefined);
     ctx = undefined;
     target = undefined;
     dialogs = 0;
@@ -120,8 +122,9 @@ export function registerConversationApi(
   };
 
   const initialize = async (context: ExtensionContext) => {
-    await close();
+    const closing = close();
     const generation = epoch;
+    await closing;
     try {
       if (
         !(await loadConfig()).integrations.conversationApi.enabled ||
@@ -208,7 +211,21 @@ export function registerConversationApi(
       }
 
       endpoint = candidate;
-      timer = setInterval(pump, 500);
+      let attached: boolean | undefined;
+      const updateStatus = () => {
+        const current = candidate.editorAttached();
+        if (current === attached) {
+          return;
+        }
+
+        attached = current;
+        context.ui.setStatus(FooterStatus.Copydesk, current ? "connected" : "waiting");
+      };
+      updateStatus();
+      timer = setInterval(() => {
+        updateStatus();
+        pump();
+      }, 500);
       timer.unref();
     } catch (error) {
       context.ui.notify(

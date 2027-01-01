@@ -39,6 +39,7 @@ export enum FooterStatus {
   Bead = "pi-bead",
   Plan = "pi-plan",
   Agents = "indie:agents",
+  Copydesk = "indie:copydesk",
   Attendance = "studio:attendance",
   Morris = "indie:morris",
   Workspace = "indie:morris-workspace",
