@@ -1,4 +1,4 @@
-import type { EvidenceContract } from "./review-definition.js";
+import { evidenceProgram, type EvidenceContract } from "./evidence-definition.js";
 
 export function supportedEvidenceGlob(value: string): boolean {
   const pattern = value.startsWith("!") ? value.slice(1) : value;
@@ -62,11 +62,20 @@ export function matchesEvidencePaths(patterns: string[], path: string): boolean 
 }
 
 export function triggeredEvidenceContracts(contracts: EvidenceContract[], changedPaths: string[]) {
-  return contracts.flatMap(({ id, kind, paths }) => {
+  return contracts.flatMap((contract) => {
+    const { id, paths } = contract;
     const matching = changedPaths.filter((path) => matchesEvidencePaths(paths, path));
     return matching.length === 0
       ? []
-      : [{ id, kind, matchedPaths: matching.slice(0, 80), omittedPaths: Math.max(0, matching.length - 80) }];
+      : [
+          {
+            id,
+            ...("kind" in contract ? { kind: contract.kind } : {}),
+            ...evidenceProgram(contract),
+            matchedPaths: matching.slice(0, 80),
+            omittedPaths: Math.max(0, matching.length - 80),
+          },
+        ];
   });
 }
 

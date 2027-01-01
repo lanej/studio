@@ -228,15 +228,43 @@
   "evidenceContracts": [
     {
       "id": "docs-ui",
-      "kind": "ui-comparison",
       "paths": [
         "docs-site/src/components/**",
         "docs-site/src/styles/**"
-      ]
+      ],
+      "tables": [
+        {
+          "id": "comparison",
+          "fields": [
+            {
+              "name": "State",
+              "type": "text"
+            },
+            {
+              "name": "Before",
+              "type": "image",
+              "imageKind": "screenshot",
+              "revision": "base"
+            },
+            {
+              "name": "After",
+              "type": "image",
+              "imageKind": "screenshot",
+              "revision": "head"
+            }
+          ],
+          "distinct": [
+            [
+              "Before",
+              "After"
+            ]
+          ]
+        }
+      ],
+      "require": "comparison"
     },
     {
       "id": "terminal-ui",
-      "kind": "tui",
       "paths": [
         "publisher/src/dashboard/view.ts",
         "publisher/src/dashboard/presentation.ts",
@@ -245,17 +273,103 @@
         "indie/components/**",
         "indie/model-tools/*-renderer.ts",
         "stagehand/prune_view.go"
-      ]
+      ],
+      "tables": [
+        {
+          "id": "sequence",
+          "fields": [
+            {
+              "name": "Scenario",
+              "type": "text"
+            },
+            {
+              "name": "Start",
+              "type": "image",
+              "imageKind": "screenshot",
+              "revision": "head"
+            },
+            {
+              "name": "End",
+              "type": "image",
+              "imageKind": "screenshot",
+              "revision": "head"
+            }
+          ],
+          "distinct": [
+            [
+              "Start",
+              "End"
+            ]
+          ]
+        },
+        {
+          "id": "recording",
+          "fields": [
+            {
+              "name": "Scenario",
+              "type": "text"
+            },
+            {
+              "name": "Recording",
+              "type": "link",
+              "revision": "head"
+            }
+          ]
+        }
+      ],
+      "require": {
+        "anyOf": [
+          "sequence",
+          "recording"
+        ]
+      }
     },
     {
       "id": "prune-performance",
-      "kind": "performance",
       "paths": [
         "stagehand/discovery.go",
         "stagehand/git_inventory.go",
         "stagehand/cleanup_scan.go",
         "stagehand/scripts/benchmark-prune.py"
-      ]
+      ],
+      "tables": [
+        {
+          "id": "benchmark",
+          "fields": [
+            {
+              "name": "Workload",
+              "type": "text"
+            },
+            {
+              "name": "Metric",
+              "type": "text"
+            },
+            {
+              "name": "Unit",
+              "type": "text"
+            },
+            {
+              "name": "Before",
+              "type": "number",
+              "revision": "base"
+            },
+            {
+              "name": "After",
+              "type": "number",
+              "revision": "head"
+            },
+            {
+              "name": "Environment",
+              "type": "text"
+            },
+            {
+              "name": "Reproduce",
+              "type": "text"
+            }
+          ]
+        }
+      ],
+      "require": "benchmark"
     }
   ],
   "observedEvidence": {

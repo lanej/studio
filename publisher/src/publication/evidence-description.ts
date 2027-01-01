@@ -1,37 +1,51 @@
 import { decodeHTMLStrict } from "entities";
 import type { Token, Tokens } from "marked";
 import type { TriggeredEvidenceContract } from "./evidence-paths.js";
+import { requirementLabel, type EvidenceField, type EvidenceTable } from "./evidence-definition.js";
 import type { ReviewRevision } from "./review-model.js";
 
-export function evidenceMarker(id: string, revision: ReviewRevision) {
-  return `contract ${id} ${revision.diffBase} ${revision.head}`;
+export function evidenceMarker(id: string, revision: ReviewRevision, table?: string) {
+  const prefix = `contract ${id} ${revision.diffBase} ${revision.head}`;
+  return table === undefined ? prefix : prefix + " " + table;
 }
 
-const headers = {
-  ui: ["State", "After"],
-  "ui-comparison": ["State", "Before", "After"],
-  tui: ["Scenario", "Start", "End"],
-  performance: ["Workload", "Metric", "Unit", "Before", "After", "Environment", "Reproduce"],
-} as const;
-const recordingHeaders = ["Scenario", "Recording"];
+function fieldInstruction(field: EvidenceField): string {
+  let instruction: string = field.type;
+  if (field.type === "image") {
+    instruction = "HTTPS Markdown image with descriptive alt text";
+    if (field.imageKind === "screenshot") instruction += " (Screenshot: description)";
+    if (field.imageKind === "diagram") instruction += " (Diagram: description)";
+  }
+  if (field.type === "link") instruction = "descriptive HTTPS Markdown link";
+  if (field.type === "code") instruction = "inline code";
+  if (field.type === "number") {
+    instruction = "finite numeric value";
+    if (field.min !== undefined) instruction += " >= " + String(field.min);
+    if (field.max !== undefined) instruction += " <= " + String(field.max);
+  }
+  if (field.type === "boolean") instruction = field.equals === undefined ? "true or false" : String(field.equals);
+  if (field.revision !== undefined) instruction += " at " + (field.revision === "base" ? "merge base" : "head");
+  return field.name + ": " + instruction;
+}
 
 export function evidenceScaffold(contract: TriggeredEvidenceContract, revision: ReviewRevision): string {
-  const columns = headers[contract.kind];
-  const instruction = {
-    ui: "Replace the After cell with a labeled HTTPS Markdown screenshot of the running candidate.",
-    "ui-comparison":
-      "Show the same running interface state at the merge base and head using distinct labeled HTTPS Markdown screenshots.",
-    tui: "Show start/end of a terminal interaction using distinct labeled HTTPS Markdown screenshots, or use Scenario | Recording with a descriptive HTTPS Markdown link.",
-    performance:
-      "Compare finite numeric results for the same workload, metric and unit; identify the shared environment and reproducible command.",
-  }[contract.kind];
-  return [
-    `<!-- ${instruction} -->\n`,
-    `<!-- review:${evidenceMarker(contract.id, revision)} -->\n`,
-    "| " + columns.join(" | ") + " |",
-    "| " + columns.map(() => "---").join(" | ") + " |",
-    "| " + columns.map(() => "").join(" | ") + " |",
-  ].join("\n");
+  const parts = [
+    `<!-- Evidence contract ${contract.id}: complete ${requirementLabel(contract.require)}; remove unused alternative tables. -->`,
+  ];
+  for (const table of contract.tables) {
+    const columns = table.fields.map(({ name }) => name);
+    const distinct = (table.distinct ?? []).map((group) => group.join(" / ")).join("; ");
+    parts.push(
+      [
+        `<!-- ${table.id}: at least ${String(table.minRows ?? 1)} row(s). ${table.fields.map(fieldInstruction).join("; ")}.${distinct === "" ? "" : " Distinct within each row: " + distinct + "."} -->\n`,
+        `<!-- review:${evidenceMarker(contract.id, revision, table.id)} -->\n`,
+        "| " + columns.join(" | ") + " |",
+        "| " + columns.map(() => "---").join(" | ") + " |",
+        "| " + columns.map(() => "").join(" | ") + " |",
+      ].join("\n"),
+    );
+  }
+  return parts.join("\n\n");
 }
 
 function inlineText(token: Token): string {
@@ -39,12 +53,7 @@ function inlineText(token: Token): string {
     return token.tokens === undefined ? decodeHTMLStrict(token.text) : token.tokens.map(inlineText).join("");
   }
   if (is<Tokens.Codespan>(token, "codespan") || is<Tokens.Escape>(token, "escape")) return token.text;
-  if (
-    is<Tokens.Strong>(token, "strong") ||
-    is<Tokens.Em>(token, "em") ||
-    is<Tokens.Del>(token, "del") ||
-    is<Tokens.Link>(token, "link")
-  )
+  if (is<Tokens.Strong>(token, "strong") || is<Tokens.Em>(token, "em") || is<Tokens.Link>(token, "link"))
     return token.tokens.map(inlineText).join("");
   return "";
 }
@@ -53,16 +62,14 @@ function cellText(cell: Tokens.TableCell | undefined): string {
   return cell?.tokens.map(inlineText).join("").trim() ?? "";
 }
 
-function substantive(cell: Tokens.TableCell | undefined): boolean {
-  const text = cellText(cell);
+function substantive(text: string): boolean {
   return (
     /[\p{L}\p{N}]/u.test(text) &&
     !/^(?:tbd|todo|n\/?a|none|unknown|pending|placeholder|not available|replace me)$/iu.test(text)
   );
 }
 
-function finiteNumber(cell: Tokens.TableCell | undefined): boolean {
-  const text = cellText(cell);
+function finiteNumber(text: string): boolean {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(text) && Number.isFinite(Number(text));
 }
 
@@ -79,76 +86,103 @@ function is<T extends Tokens.Generic>(token: Token | undefined, type: T["type"])
   return token?.type === type;
 }
 
-type Screenshot = { kind: "screenshot"; label: string; url: string };
-function screenshot(cell: Tokens.TableCell | undefined): Screenshot | undefined {
-  const image = cell?.tokens[0];
-  if (cell?.tokens.length !== 1 || !is<Tokens.Image>(image, "image")) return undefined;
-  const token = image;
-  const label = /^Screenshot:\s*(.+)$/iu.exec(decodeHTMLStrict(token.text))?.[1]?.trim();
+type ImageEvidence = { kind: "image" | "screenshot" | "diagram"; label: string; url: string };
+type FieldValue = { value: string | number | boolean; image?: ImageEvidence };
+
+function image(
+  cell: Tokens.TableCell | undefined,
+  expected: ImageEvidence["kind"] | undefined,
+): ImageEvidence | undefined {
+  const token = cell?.tokens[0];
+  if (cell?.tokens.length !== 1 || !is<Tokens.Image>(token, "image")) return undefined;
+  const alt = decodeHTMLStrict(token.text).trim();
+  const prefix = /^(Screenshot|Diagram):\s*/iu.exec(alt);
+  let kind: ImageEvidence["kind"] = "image";
+  if (prefix !== null) kind = prefix[1]?.toLowerCase() === "screenshot" ? "screenshot" : "diagram";
+  if (expected !== undefined && expected !== "image" && kind !== expected) return undefined;
+  const label = prefix === null ? alt : alt.slice(prefix[0].length);
   const url = httpsUrl(token.href);
-  if (url !== undefined && label !== undefined && (label.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2)
-    return { kind: "screenshot", label, url };
-  return undefined;
+  if (url === undefined || (label.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) < 2) return undefined;
+  return { kind, label, url };
 }
 
-function recording(cell: Tokens.TableCell | undefined): boolean {
-  const link = cell?.tokens[0];
-  if (cell?.tokens.length !== 1 || !is<Tokens.Link>(link, "link")) return false;
-  const token = link;
-  return httpsUrl(token.href) !== undefined && /[\p{L}]/u.test(token.text) && !/^https?:/iu.test(token.text);
+function link(cell: Tokens.TableCell | undefined): string | undefined {
+  const token = cell?.tokens[0];
+  if (cell?.tokens.length !== 1 || !is<Tokens.Link>(token, "link")) return undefined;
+  if (!/[\p{L}]/u.test(token.text) || /^https?:/iu.test(token.text)) return undefined;
+  return httpsUrl(token.href);
 }
 
-function sameHeaders(actual: string[], expected: readonly string[]): boolean {
-  return actual.length === expected.length && actual.every((name, index) => name === expected[index]);
+function fieldValue(field: EvidenceField, cell: Tokens.TableCell | undefined): FieldValue | undefined {
+  const text = cellText(cell);
+  switch (field.type) {
+    case "text":
+      return substantive(text) ? { value: text } : undefined;
+    case "code": {
+      const token = cell?.tokens[0];
+      return cell?.tokens.length === 1 && is<Tokens.Codespan>(token, "codespan") && substantive(text)
+        ? { value: text }
+        : undefined;
+    }
+    case "link": {
+      const url = link(cell);
+      return url === undefined ? undefined : { value: url };
+    }
+    case "image": {
+      const parsed = image(cell, field.imageKind);
+      return parsed === undefined ? undefined : { value: parsed.url, image: parsed };
+    }
+    case "number": {
+      if (!finiteNumber(text)) return undefined;
+      const value = Number(text);
+      if ((field.min !== undefined && value < field.min) || (field.max !== undefined && value > field.max))
+        return undefined;
+      return { value };
+    }
+    case "boolean": {
+      if (text !== "true" && text !== "false") return undefined;
+      const value = text === "true";
+      return field.equals !== undefined && field.equals !== value ? undefined : { value };
+    }
+  }
 }
 
-export function checkEvidenceTable(contract: TriggeredEvidenceContract, table: Tokens.Table) {
+export function evidenceTableMatches(definition: EvidenceTable, table: Tokens.Table): boolean {
   const actual = table.header.map(cellText);
-  const screenshots: Screenshot[] = [];
+  return (
+    actual.length === definition.fields.length && definition.fields.every(({ name }, index) => name === actual[index])
+  );
+}
+
+export function checkEvidenceTable(contractId: string, definition: EvidenceTable, table: Tokens.Table) {
+  const images: ImageEvidence[] = [];
   const errors: string[] = [];
-  const report = (message: string) => errors.push(`Evidence contract "${contract.id}": ${message}`);
-  const recordingMode = contract.kind === "tui" && sameHeaders(actual, recordingHeaders);
-  if (!recordingMode && !sameHeaders(actual, headers[contract.kind])) {
-    report("Use the generated table columns exactly.");
-    return { screenshots, errors };
+  const report = (message: string) => errors.push(`Evidence contract "${contractId}/${definition.id}": ${message}`);
+  if (!evidenceTableMatches(definition, table)) {
+    report("Use the generated table columns exactly: " + definition.fields.map(({ name }) => name).join(" | ") + ".");
+    return { images, errors };
   }
-  if (table.rows.length === 0) report("Populate the evidence table with at least one scenario.");
-  for (const row of table.rows) {
-    if (row.length !== actual.length || !substantive(row[0])) {
-      report("Name each affected state or workload and supply every column.");
-      continue;
+  if (table.rows.length < (definition.minRows ?? 1))
+    report("Populate the evidence table with at least " + String(definition.minRows ?? 1) + " row(s).");
+  for (const [index, row] of table.rows.entries()) {
+    const values = new Map<string, FieldValue>();
+    for (const [column, field] of definition.fields.entries()) {
+      const value = fieldValue(field, row[column]);
+      if (value === undefined) {
+        report("Row " + String(index + 1) + " needs " + fieldInstruction(field) + ".");
+      } else {
+        values.set(field.name, value);
+        if (value.image !== undefined) images.push(value.image);
+      }
     }
-    if (contract.kind === "performance") {
-      if (
-        !substantive(row[1]) ||
-        !substantive(row[2]) ||
-        !finiteNumber(row[3]) ||
-        !finiteNumber(row[4]) ||
-        !substantive(row[5]) ||
-        !substantive(row[6])
-      )
-        report(
-          "Supply a metric, unit, finite numeric before/after values, shared environment, and reproducible command for each workload.",
-        );
-      continue;
+    for (const group of definition.distinct ?? []) {
+      const observed = group.flatMap((name) => {
+        const result = values.get(name);
+        return result === undefined ? [] : [result.value];
+      });
+      if (observed.length === group.length && new Set(observed).size !== group.length)
+        report("Row " + String(index + 1) + " needs distinct values for " + group.join(", ") + ".");
     }
-    if (recordingMode) {
-      if (!recording(row[1])) report("Supply a descriptive HTTPS Markdown recording link.");
-      continue;
-    }
-    const first = screenshot(row[1]);
-    const secondRequired = contract.kind !== "ui";
-    const second = screenshot(row[2]);
-    if (first === undefined || (secondRequired && (second === undefined || first.url === second.url))) {
-      report(
-        secondRequired
-          ? "Supply two distinct labeled HTTPS Markdown screenshots (Screenshot: description) for each scenario."
-          : "Supply a labeled HTTPS Markdown screenshot (Screenshot: description) for each state.",
-      );
-      continue;
-    }
-    screenshots.push(first);
-    if (second !== undefined) screenshots.push(second);
   }
-  return { screenshots, errors };
+  return { images, errors };
 }
