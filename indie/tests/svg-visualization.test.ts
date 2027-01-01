@@ -42,6 +42,16 @@ await test("SVG marks, lines, guides, default ink and background use the bundled
   ]);
 });
 
+await test("SVG currentColor inherits theme ink unless the author sets a color", async () => {
+  for (const [attribute, expected] of [
+    ["", sage.roles.text],
+    ['color="#FF0000"', "#FF0000"],
+  ] as const) {
+    const source = `<svg width="10" height="10" ${attribute}><g fill="currentColor"><rect width="10" height="10"/></g></svg>`;
+    assert.deepEqual(await samplePixels(source, [5]), [expected]);
+  }
+});
+
 await test("Explicit SVG root fills preserve hollow shapes and authored colors", async () => {
   for (const [fill, expected] of [
     ["none", sage.roles.surface],
