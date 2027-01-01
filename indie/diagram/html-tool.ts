@@ -104,21 +104,27 @@ function latest(entries: SessionEntry[], requested: string) {
 
 export function registerHtmlTool(pi: ExtensionAPI) {
   pi.registerTool({ ...htmlDefinition(), modelOnlyAliases: [claudeHtmlTool] });
-  pi.registerMessageRenderer("indie-visualization", (message, options, theme) => {
+  const replayType = "indie-visualization";
+  pi.on("context", (event) => {
+    const messages = event.messages.filter((message) => message.role !== "custom" || message.customType !== replayType);
+    if (messages.length !== event.messages.length) return { messages };
+    return;
+  });
+  pi.registerMessageRenderer(replayType, (message, options, theme) => {
     const view = new Container();
-    if (typeof message.content === "string") return new Text(selectorText(message.content), 0, 0);
-    for (const part of message.content) {
-      if (part.type === "text") view.addChild(new Text(selectorText(part.text), 0, 0));
-      else if (getCapabilities().images !== null && pi.getSettings().terminal?.showImages !== false) {
-        view.addChild(
-          new Image(
-            part.data,
-            part.mimeType,
-            { fallbackColor: (text) => theme.fg("muted", text) },
-            { maxWidthCells: options.expanded ? Number.MAX_SAFE_INTEGER : "auto" },
-          ),
-        );
-      }
+    const replay = receipt.extend({ png: z.string() }).safeParse(message.details);
+    if (!replay.success) return new Text(theme.fg("error", "Invalid saved visualization."), 0, 0);
+    const { summary, revision, png } = replay.data;
+    view.addChild(new Text(`${label(summary)}\n${selectorText(visualizationPath(root(), revision))}`, 0, 0));
+    if (getCapabilities().images !== null && pi.getSettings().terminal?.showImages !== false) {
+      view.addChild(
+        new Image(
+          png,
+          "image/png",
+          { fallbackColor: (text) => theme.fg("muted", text) },
+          { maxWidthCells: options.expanded ? Number.MAX_SAFE_INTEGER : "auto" },
+        ),
+      );
     }
     return view;
   });
@@ -131,12 +137,16 @@ export function registerHtmlTool(pi: ExtensionAPI) {
         return;
       }
       try {
-        const path = await verifyVisualization(root(), saved.revision);
-        pi.sendMessage({
-          customType: "indie-visualization",
-          display: true,
-          content: [{ type: "text", text: `${label(saved.summary)}\n${selectorText(path)}` }, saved.image],
-        });
+        await verifyVisualization(root(), saved.revision);
+        pi.sendMessage(
+          {
+            customType: replayType,
+            display: true,
+            content: [],
+            details: { revision: saved.revision, summary: saved.summary, png: saved.image.data },
+          },
+          { triggerTurn: false },
+        );
       } catch (error) {
         ctx.ui.notify(error instanceof Error ? error.message : "Could not reopen the visualization.", "error");
       }

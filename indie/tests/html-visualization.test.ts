@@ -10,6 +10,8 @@ await test("An HTML revision previews only the real SVG and never evaluates page
   const root = await mkdtemp(join(tmpdir(), "indie-html-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const first = await saveVisualization(root, svg);
+  const labeled = await saveVisualization(root, svg.replace("</svg>", '<text x="12" y="40">Week 3</text></svg>'));
+  assert.notEqual(labeled.png, first.png, "Axis labels must change the rendered pixels");
   const source = `<script>throw Error('<svg></svg>')</script>${svg}<p>"</iframe>&</p>`;
   const second = await saveVisualization(root, source);
   assert.notEqual(first.revision, second.revision);

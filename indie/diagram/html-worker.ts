@@ -25,21 +25,37 @@ function staticSvg(html: string) {
   throw new Error("Include a static inline SVG in the HTML so Indie can display the visualization.");
 }
 
+async function previewFont(svg: string) {
+  const candidates =
+    process.platform === "darwin"
+      ? ([
+          ["/System/Library/Fonts/Helvetica.ttc", "Helvetica"],
+          ["/System/Library/Fonts/Menlo.ttc", "Menlo"],
+        ] as const)
+      : ([
+          ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "DejaVu Sans"],
+          ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "DejaVu Sans Mono"],
+          ["/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "DejaVu Sans"],
+        ] as const);
+  for (const [path, family] of candidates) {
+    const file = Bun.file(path);
+    if (await file.exists())
+      return {
+        fontBuffers: [await file.bytes()],
+        defaultFontFamily: family,
+        sansSerifFamily: family,
+        serifFamily: family,
+        monospaceFamily: family,
+      };
+  }
+  if (/<text\b/iu.test(svg))
+    throw new Error("No preview font available. Install DejaVu Sans or DejaVu Sans Mono and retry.");
+  return { fontBuffers: [] };
+}
 async function render(source: string) {
   const svg = staticSvg(source);
-  const mac = process.platform === "darwin";
-  const font = Bun.file(
-    mac ? "/System/Library/Fonts/Helvetica.ttc" : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-  );
-  const family = mac ? "Helvetica" : "DejaVu Sans";
   await initWasm(Bun.file(new URL(import.meta.resolve("@resvg/resvg-wasm/index_bg.wasm"))).arrayBuffer());
-  const renderer = new Resvg(svg, {
-    font: {
-      fontBuffers: (await font.exists()) ? [await font.bytes()] : [],
-      defaultFontFamily: family,
-      sansSerifFamily: family,
-    },
-  });
+  const renderer = new Resvg(svg, { font: await previewFont(svg) });
   try {
     if (renderer.width > 2048 || renderer.height > 1600 || renderer.width * renderer.height > 2000000)
       throw new Error("Reduce the SVG to at most 2048 × 1600 and two million pixels.");

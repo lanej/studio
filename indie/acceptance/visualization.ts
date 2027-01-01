@@ -48,6 +48,7 @@ ${compare ? series([14, 10, 18, 11], "#95b5d3", "Last year") : ""}
 }
 const home = await temporary("indie-visualization-");
 const output = outputArgument();
+const followup = "What was the peak?";
 const draftReady = Promise.withResolvers<undefined>();
 let requests = 0;
 const server = Bun.serve({
@@ -59,6 +60,13 @@ const server = Bun.serve({
     const last = req.messages.at(-1);
     assert(last);
     if (last.role === "user") {
+      if (messageText(last) === followup) {
+        assert.deepEqual(req.messages.filter((message) => message.role === "user").map(messageText), [
+          ...prompts,
+          followup,
+        ]);
+        return complete({ role: "assistant", content: "The peak was 26." }, req.model);
+      }
       const i = prompts.indexOf(messageText(last));
       assert(i >= 0);
       assert.equal(
@@ -147,6 +155,9 @@ try {
     await restored.send("/visualization unknown\r");
     await restored.contains("No matching visualization on this conversation branch.");
     assert.equal(requests, 4);
+    await restored.send(`${followup}\r`);
+    await restored.contains("The peak was 26.");
+    assert.equal(requests, 5);
   } finally {
     await restored.close();
   }
