@@ -12,6 +12,16 @@ import {
   kittyPngs,
 } from "../../indie/acceptance/pi-terminal-fixture.ts";
 import { dashboard } from "./dashboard.ts";
+import { change, initial, describe } from "./workspace.ts";
+const original = initial();
+const moved = change(original, { op: "new_tab", metric: "per_prospect" }, original.revision);
+assert.throws(() => change(moved, { op: "split" }, original.revision), /Workspace changed/);
+assert.equal(describe(moved).selectedBuffer, "per_prospect");
+const split = change(original, { op: "split" }, 0);
+const swapped = change(split, { op: "move", direction: "top" }, split.revision);
+const upper = change(swapped, { op: "above" }, swapped.revision);
+assert.equal(describe(upper).selectedBuffer, "per_prospect");
+assert.equal(describe(change(upper, { op: "below" }, upper.revision)).selectedBuffer, "total");
 const home = await temporary("parcel-demo-");
 const output = process.argv[2] ?? join(home, "demo");
 const prompts = [
@@ -30,6 +40,30 @@ const server = Bun.serve({
   async fetch(request) {
     const req = completionSchema.parse(await request.json());
     const last = req.messages.at(-1)!;
+    if (turn === 3) {
+      if (last.role === "user") {
+        return complete(
+          tool("parcel_workspace", { op: "arrange", chat: "bottom", chartPercent: 75 }, "arrange"),
+          req.model,
+          "tool_calls",
+        );
+      }
+      assert.match(
+        messageText(last),
+        /"axis":"rows","firstPercent":75,"first":\{"axis":"columns".*"second":"conversation"/,
+      );
+      return complete({ role: "assistant", content: "Charts above the conversation." }, req.model);
+    }
+    if (turn === 2) {
+      if (last.role === "user") {
+        const snapshot = req.messages.map(messageText).find((text) => text.includes("Parcel workspace at submission:"));
+        assert.match(snapshot ?? "", /"activeTab":2,"selectedBuffer":"per_prospect"/);
+        return complete(tool("parcel_workspace", { op: "split" }, "split"), req.model, "tool_calls");
+      }
+      assert.match(messageText(last), /"metric":"per_prospect".*"metric":"total".*"selected":2/);
+      turn++;
+      return complete({ role: "assistant", content: "Totals are below your selection." }, req.model);
+    }
     if (last.role === "user") {
       assert.equal(messageText(last), prompts[turn]);
       assert(req.tools?.some((t) => t.function.name === "parcel_dashboard"));
@@ -81,9 +115,74 @@ try {
     assert(!terminal.text().includes("Parcel study"));
     await terminal.send("/parcel\r");
     await terminal.contains("Parcel study / Per prospect");
+    await terminal.send("/workspace\r");
+    await terminal.contains("NAV");
+    await terminal.keys(",bb1tc,bi");
+    await terminal.contains("1 Totals [2 Per prospect]");
+    await terminal.send("i");
+    const splitStart = terminal.raw.length;
+    await terminal.send("Put the other measure below it.\r");
+    await terminal.contains("Totals are below your selection.");
+    await terminal.contains("› Parcel study / Total contribution");
+    const graphics = [...kittyPngs(terminal.raw.subarray(splitStart))];
+    for (const metric of metrics) {
+      const view = await dashboard(metric);
+      assert(
+        graphics.some((bytes) => bytes.equals(view.short)),
+        "Missing split graphic for " + metric,
+      );
+    }
+    await terminal.send("Put chat below both charts. Give charts 75 percent.\r");
+    await terminal.send("Unsent draft");
+    await terminal.contains("Charts above the conversation.");
+    await terminal.contains("Unsent draft");
+    const titles = terminal.screen.rowText(1);
+    assert(titles.indexOf("Per prospect") >= 0 && titles.indexOf("Per prospect") < 68);
+    assert(titles.indexOf("Total contribution") >= 68);
+    assert(terminal.screen.display.findIndex((line) => line.includes("Unsent draft")) >= 27);
+    await terminal.capture("compare");
+    await terminal.send("\x15");
+    await terminal.send("/workspace s\r");
+    await terminal.contains("Already split");
+    await terminal.send("Unsent draft");
+    await terminal.send("\x0b");
+    await terminal.contains("NAV");
+    await terminal.send("\x08");
+    await terminal.contains("› Parcel study / Per prospect");
+    await terminal.keys(["\x17", "x"]);
+    await terminal.pump(150);
+    assert.equal(terminal.screen.rowText(1).indexOf("› Parcel study"), 68);
+    await terminal.keys(["\x06", "H"]);
+    await terminal.keys(["\x06", "L"]);
+    await terminal.pump(150);
+    assert(terminal.screen.rowText(1).indexOf("› Parcel study") === 68);
+    assert(terminal.screen.rowText(1).indexOf("Total contribution") < 68);
+    await terminal.keys(["\x06", "H"]);
+    await terminal.send("\x0a");
+    await terminal.send(" retained");
+    await terminal.contains("Unsent draft retained");
+    await terminal.keys(["\x06", "K"]);
+    await terminal.pump(200);
+    await terminal.contains("Unsent draft retained");
+    assert(terminal.screen.display.findIndex((line) => line.includes("Unsent draft retained")) < 27);
+    assert(terminal.screen.display.some((row) => row.startsWith("─") && !row.endsWith("─")));
+    await terminal.keys(["\x06", "J"]);
+    await terminal.pump(200);
+    assert(terminal.screen.display.findIndex((line) => line.includes("Unsent draft retained")) >= 27);
+    await terminal.send("\x15");
+    await terminal.keys(["\x06", "k"]);
+    await terminal.contains("NAV");
+    await terminal.keys("z");
+    await terminal.contains("Per prospect (zoom)");
+    await terminal.keys("t1");
+    await terminal.contains("[1 Totals] 2 Both");
+    await terminal.keys("tnzlqi");
+    await terminal.contains("1 Totals [2 Per prospect]");
     await terminal.resize(85, 30);
     await terminal.contains("Parcel study / Per prospect Lower volume −$9.85 / Higher volume +$24.72");
-    console.log("Verified two visual states, dismissal, restore and compact layout.");
+    console.log(
+      "Verified draft, hide/restore, directional focus, Ctrl-f swaps, Ctrl-w x, model handoff, split graphics, zoom, tabs and compact layout.",
+    );
   } finally {
     await terminal.close();
   }

@@ -113,6 +113,7 @@ export class Zellij {
     actionType: NonNullable<MessageInitShape<typeof ActionSchema>["actionType"]>,
     expectOutput = true,
     terminalId = this.terminal,
+    clientId?: number,
   ): Promise<string> {
     this.validate();
     const payload = toBinary(
@@ -123,6 +124,7 @@ export class Zellij {
           value: {
             action: { actionType },
             terminalId,
+            clientId,
             isCliClient: true,
           },
         },
@@ -196,6 +198,57 @@ export class Zellij {
       case: "listPanes",
       value: { showAll: true, outputJson: true },
     });
+  }
+
+  private async navigationOwner() {
+    if (this.terminal === undefined) return;
+    const clients = (await this.request({ case: "listClients", value: {} })).trim().split("\n");
+    if (!/^CLIENT_ID\s+ZELLIJ_PANE_ID\s+RUNNING_COMMAND\s*$/u.test(clients[0] ?? "") || clients.length > 2) return;
+    const tabs = z
+      .array(z.object({ tab_id: uint32, other_focused_clients: z.array(uint32), is_fullscreen_active: z.boolean() }))
+      .parse(JSON.parse(await this.request({ case: "listTabs", value: { showAll: true, outputJson: true } })));
+    const owners = tabs.flatMap((tab) => tab.other_focused_clients.map((client) => ({ tab, client })));
+    const owner = owners[0];
+    if (!owner || owners.length !== 1 || owner.tab.is_fullscreen_active) return;
+    if (clients[1] !== undefined) {
+      const [id, pane] = clients[1].trim().split(/\s+/u);
+      if (id !== String(owner.client) || pane !== `terminal_${String(this.terminal)}`) return;
+    }
+    const listing = z
+      .array(
+        z.object({
+          id: uint32,
+          tab_id: uint32,
+          is_plugin: z.boolean(),
+          is_focused: z.boolean(),
+          is_suppressed: z.boolean(),
+          is_fullscreen: z.boolean(),
+        }),
+      )
+      .parse(JSON.parse(await this.paneListing()));
+    if (
+      !listing.some(
+        (p) =>
+          p.id === this.terminal &&
+          !p.is_plugin &&
+          p.tab_id === owner.tab.tab_id &&
+          p.is_focused &&
+          !p.is_suppressed &&
+          !p.is_fullscreen,
+      )
+    ) {
+      return;
+    }
+    return { client: owner.client, tab: owner.tab.tab_id };
+  }
+
+  async moveFocusAtEdge(edge: "left" | "right" | "top" | "bottom", current: () => boolean): Promise<void> {
+    const owner = await this.navigationOwner();
+    if (!owner || !current()) return;
+    const confirmed = await this.navigationOwner();
+    if (!confirmed || confirmed.client !== owner.client || confirmed.tab !== owner.tab || !current()) return;
+    const direction = { left: Direction.LEFT, right: Direction.RIGHT, top: Direction.UP, bottom: Direction.DOWN }[edge];
+    await this.request({ case: "moveFocus", value: { direction } }, false, this.terminal, owner.client);
   }
 
   async panes(): Promise<z.infer<typeof panes>> {

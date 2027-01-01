@@ -30,10 +30,11 @@ export async function dashboard(metric: Metric) {
     return { ...cohort, amount, size, start };
   });
   const summary = rows.map((row) => row.label + " " + row.amount).join("  /  ");
-  const bars = rows
-    .map(
-      (row) => `
-    <section style="margin-top:24px">
+  const bars = (compact: boolean) =>
+    rows
+      .map(
+        (row) => `
+    <section style="margin-top:${compact ? 10 : 24}px">
       <div style="display:flex;align-items:center;justify-content:space-between">
         <div style="font-size:23px;font-weight:600">${row.label}</div>
         <div style="font-weight:700;color:${row.color};font-size:29px">${row.amount}</div>
@@ -44,13 +45,13 @@ export async function dashboard(metric: Metric) {
         <div style="position:absolute;left:269px;top:0;width:2px;height:34px;background:${ink}"></div>
       </div>
     </section>`,
-    )
-    .join("");
+      )
+      .join("");
   const html = `<div style="width:604px;height:594px;background:${colors["surface.raised"]};color:${ink};padding:32px;font-family:sans-serif">
     <div style="font-size:16px;letter-spacing:2px;color:${green};font-weight:700">PARCEL COORDINATION</div>
     <div style="margin-top:10px;font-size:36px;font-weight:700">${title}</div>
     <div style="font-size:18px;color:${muted};margin-top:5px">Routing · 36 months · USD before launch costs</div>
-    ${bars}
+    ${bars(false)}
     <div style="display:flex;justify-content:space-between;font-size:16px;color:${muted};margin-top:9px">
       <span>−$${unit ? "25" : "10k"}</span><span>$0</span><span>+$${unit ? "25" : "10k"}</span>
     </div>
@@ -60,5 +61,9 @@ export async function dashboard(metric: Metric) {
     <div style="position:absolute;bottom:24px;left:32px;color:${muted};font-size:16px">Illustrative cohorts · Modeled outcomes</div>
   </div>`;
   const png = await renderer.render(html, { width: 604, height: 594, format: "png" });
-  return { title, summary, png };
+  const short = await renderer.render(
+    `<div style="width:604px;height:308px;background:${colors["surface.raised"]};color:${ink};padding:14px 32px;font-family:sans-serif"><div style="color:${green};font-size:17px;font-weight:600">Modeled routing · 36 months · USD before launch costs</div>${bars(true)}<div style="display:flex;justify-content:space-between;color:${muted};font-size:16px;margin-top:6px"><span>−$${unit ? "25" : "10k"}</span><span>$0</span><span>+$${unit ? "25" : "10k"}</span></div></div>`,
+    { width: 604, height: 308, format: "png" },
+  );
+  return { title, summary, png, short };
 }
