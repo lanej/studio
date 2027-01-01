@@ -26,15 +26,16 @@ function boundedList(items: string[]): string {
   return items.slice(0, limit).join("; ") + (omitted > 0 ? "; plus " + String(omitted) + " more" : "");
 }
 
-function fieldInstruction(field: EvidenceField): string {
+function fieldInstruction(field: EvidenceField, personal = false): string {
   let instruction: string = field.type;
   if (field.type === "text" && field.enum !== undefined) instruction = "one of " + labelList(field.enum);
   if (field.type === "image") {
-    instruction = "HTTPS Markdown image with descriptive alt text";
+    instruction = (personal ? "HTTPS or local file" : "HTTPS") + " Markdown image with descriptive alt text";
     if (field.imageKind === "screenshot") instruction += " (Screenshot: description)";
     if (field.imageKind === "diagram") instruction += " (Diagram: description)";
   }
-  if (field.type === "link") instruction = "descriptive HTTPS Markdown link";
+  if (field.type === "link")
+    instruction = personal ? "descriptive HTTPS or local file Markdown link" : "descriptive HTTPS Markdown link";
   if (field.type === "code") instruction = "inline code";
   if (field.type === "number") {
     instruction = "finite numeric value";
@@ -72,7 +73,7 @@ export function evidenceScaffold(contract: TriggeredEvidenceContract, revision: 
     const constraints = [...required, ...matrix];
     parts.push(
       [
-        `<!-- ${table.id}: at least ${String(table.minRows ?? 1)} row(s). ${table.fields.map(fieldInstruction).join("; ")}.${distinct === "" ? "" : " Distinct within each row: " + distinct + "."}${constraints.length === 0 ? "" : " " + constraints.join(" ")} -->\n`,
+        `<!-- ${table.id}: at least ${String(table.minRows ?? 1)} row(s). ${table.fields.map((field) => fieldInstruction(field)).join("; ")}.${distinct === "" ? "" : " Distinct within each row: " + distinct + "."}${constraints.length === 0 ? "" : " " + constraints.join(" ")} -->\n`,
         `<!-- review:${evidenceMarker(contract.id, revision, table.id)} -->\n`,
         "| " + columns.join(" | ") + " |",
         "| " + columns.map(() => "---").join(" | ") + " |",
@@ -101,9 +102,15 @@ function finiteNumber(text: string): boolean {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(text) && Number.isFinite(Number(text));
 }
 
-function httpsUrl(href: string): string | undefined {
+function evidenceUrl(href: string, personal: boolean): string | undefined {
   const url = URL.parse(href);
-  if (url?.protocol === "https:" && url.username === "" && url.password === "") {
+  if (
+    url !== null &&
+    (url.protocol === "https:" ||
+      (personal && url.protocol === "file:" && url.hostname === "" && url.search === "" && url.hash === "")) &&
+    url.username === "" &&
+    url.password === ""
+  ) {
     url.hash = "";
     return url.href;
   }
@@ -120,6 +127,7 @@ type FieldValue = { value: string | number | boolean; image?: ImageEvidence };
 function image(
   cell: Tokens.TableCell | undefined,
   expected: ImageEvidence["kind"] | undefined,
+  personal: boolean,
 ): ImageEvidence | undefined {
   const token = cell?.tokens[0];
   if (cell?.tokens.length !== 1 || !is<Tokens.Image>(token, "image")) return undefined;
@@ -129,16 +137,16 @@ function image(
   if (prefix !== null) kind = prefix[1]?.toLowerCase() === "screenshot" ? "screenshot" : "diagram";
   if (expected !== undefined && expected !== "image" && kind !== expected) return undefined;
   const label = prefix === null ? alt : alt.slice(prefix[0].length);
-  const url = httpsUrl(token.href);
+  const url = evidenceUrl(token.href, personal);
   if (url === undefined || (label.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) < 2) return undefined;
   return { kind, label, url };
 }
 
-function link(cell: Tokens.TableCell | undefined): string | undefined {
+function link(cell: Tokens.TableCell | undefined, personal: boolean): string | undefined {
   const token = cell?.tokens[0];
   if (cell?.tokens.length !== 1 || !is<Tokens.Link>(token, "link")) return undefined;
   if (!/[\p{L}]/u.test(token.text) || /^https?:/iu.test(token.text)) return undefined;
-  return httpsUrl(token.href);
+  return evidenceUrl(token.href, personal);
 }
 
 function labelToken(token: Token): boolean {
@@ -154,6 +162,7 @@ function fieldValue(
   field: EvidenceField,
   cell: Tokens.TableCell | undefined,
   coverageAxis: boolean,
+  personal: boolean,
 ): FieldValue | undefined {
   const text = cellText(cell);
   switch (field.type) {
@@ -174,11 +183,11 @@ function fieldValue(
         : undefined;
     }
     case "link": {
-      const url = link(cell);
+      const url = link(cell, personal);
       return url === undefined ? undefined : { value: url };
     }
     case "image": {
-      const parsed = image(cell, field.imageKind);
+      const parsed = image(cell, field.imageKind, personal);
       return parsed === undefined ? undefined : { value: parsed.url, image: parsed };
     }
     case "number": {
@@ -203,7 +212,12 @@ export function evidenceTableMatches(definition: EvidenceTable, table: Tokens.Ta
   );
 }
 
-export function checkEvidenceTable(contractId: string, definition: EvidenceTable, table: Tokens.Table) {
+export function checkEvidenceTable(
+  contractId: string,
+  definition: EvidenceTable,
+  table: Tokens.Table,
+  personal = false,
+) {
   const images: ImageEvidence[] = [];
   const errors: string[] = [];
   const report = (message: string) => errors.push(`Evidence contract "${contractId}/${definition.id}": ${message}`);
@@ -229,9 +243,9 @@ export function checkEvidenceTable(contractId: string, definition: EvidenceTable
     const errorsBefore = errors.length;
     const values = new Map<string, FieldValue>();
     for (const [column, field] of definition.fields.entries()) {
-      const value = fieldValue(field, row[column], axisNames.has(field.name));
+      const value = fieldValue(field, row[column], axisNames.has(field.name), personal);
       if (value === undefined) {
-        report("Row " + String(index + 1) + " needs " + fieldInstruction(field) + ".");
+        report("Row " + String(index + 1) + " needs " + fieldInstruction(field, personal) + ".");
       } else {
         values.set(field.name, value);
         if (value.image !== undefined) images.push(value.image);

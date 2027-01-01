@@ -36,12 +36,16 @@ const capabilityTopics: Readonly<Partial<Record<Capability, string>>> = {
 const commandTopics: Readonly<Partial<Record<string, string>>> = {
   "pr plan": "review",
   "pr evidence": "review",
+  "pr evidence-init": "review",
   merge: "merge",
 };
 const optionHelp: Readonly<Record<string, string>> = {
   "--no-review-intake": "Skip seeding the repository review-intake policy",
   "--base <ref>": "Target Git ref from the PR base",
   "--head <ref>": "Proposed Git ref (default: HEAD)",
+  "--scope <scope>": "Choose personal or repository policy storage",
+  "--personal": "Evaluate private contributor evidence only",
+  "--require-complete": "Exit unsuccessfully unless all triggered evidence contracts are complete",
   "--manifest <path>": "Versioned producer evidence manifest",
   "--producer <name>": "Optional saved-evidence producer (viewrule)",
   "--producer-input <path>": "Producer-specific JSON input",

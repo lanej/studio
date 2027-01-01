@@ -16,6 +16,9 @@ export interface Options extends Record<string, string | boolean | undefined> {
   purpose?: string;
   assessment?: string;
   manifest?: string;
+  scope?: string;
+  personal?: boolean;
+  "require-complete"?: boolean;
   producer?: string;
   "producer-input"?: string;
   instructions?: string;

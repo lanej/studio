@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, realpathSync, writeFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, sep, posix } from "node:path";
 import { Check } from "typebox/value";
 import { parse as parseYaml } from "yaml";
 import {
@@ -11,7 +11,8 @@ import {
   type EvidenceContract,
 } from "./evidence-definition.js";
 import { supportedEvidenceGlob } from "./evidence-paths.js";
-import { readContract, safePath } from "./contract.js";
+import { contractPath, PublicationError, readContract, safePath } from "./contract.js";
+import { readEvidenceFile } from "./evidence-producers/files.js";
 import { defaultReviewPolicy } from "./review-definition.js";
 import { parseReviewIntakeContract, reviewIntakeMaxBytes, reviewIntakePath } from "./review-policy.js";
 import cookbook from "./evidence-cookbook.json" with { type: "json" };
@@ -398,13 +399,47 @@ function detect(
   };
 }
 
-export function initializeReviewDefaults(root: string, enabled: boolean) {
+export function personalEvidencePath(root: string): string {
+  const directory = realpathSync(git(root, ["rev-parse", "--absolute-git-dir"], 4096).trim());
+  const offset = relative(realpathSync(root), directory);
+  if (!isAbsolute(offset) && offset !== ".." && !offset.startsWith(".." + sep) && offset.split(sep)[0] !== ".git")
+    throw new PublicationError(
+      "personal_policy",
+      "Git metadata is inside a trackable worktree path; use private external metadata or .git.",
+    );
+  return join(directory, "publisher-personal-evidence.json");
+}
+
+export function initializeReviewDefaults(
+  root: string,
+  enabled: boolean,
+  scope: "repository" | "personal" = "repository",
+) {
   if (!enabled) return { status: "disabled" as const };
   root = realpathSync(root);
-  safePath(root, ".publisher");
-  const target = join(root, reviewIntakePath);
-  if (lstatSync(target, { throwIfNoEntry: false }) !== undefined)
-    return { status: "preserved" as const, path: reviewIntakePath };
+  const personal = scope === "personal";
+  if (!personal) safePath(root, ".publisher");
+  const target = personal ? personalEvidencePath(root) : join(root, reviewIntakePath);
+  const path = personal ? target : reviewIntakePath;
+  function preserved() {
+    if (personal) {
+      try {
+        const raw = new TextDecoder("utf-8", { fatal: true }).decode(
+          readEvidenceFile(target, reviewIntakeMaxBytes, "personal evidence policy"),
+        );
+        if (parseReviewIntakeContract(raw).schemaVersion !== 3) throw new Error("Invalid policy version");
+      } catch {
+        return {
+          status: "unavailable" as const,
+          path,
+          reason:
+            "Preserved invalid or linked personal policy; inspect the file and correct it to a regular version 3 policy.",
+        };
+      }
+    }
+    return { status: "preserved" as const, path };
+  }
+  if (lstatSync(target, { throwIfNoEntry: false }) !== undefined) return preserved();
   let indexed: string[];
   try {
     if (realpathSync(git(root, ["rev-parse", "--show-toplevel"], 4096).trim()) !== root) {
@@ -419,10 +454,10 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
       reason: "Could not read the bounded local Git index; configure review intake manually.",
     };
   }
-  if (indexed.some((line) => line.slice(line.indexOf("\t") + 1) === reviewIntakePath)) {
+  if (!personal && indexed.some((line) => line.slice(line.indexOf("\t") + 1) === reviewIntakePath)) {
     return {
       status: "preserved" as const,
-      path: reviewIntakePath,
+      path,
       reason: "The index already contains review intake policy.",
     };
   }
@@ -462,7 +497,10 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
       return undefined;
     }
   });
-  const rules = readContract(root).contract.review ?? defaultReviewPolicy.rules;
+  const rules =
+    !personal && lstatSync(join(root, contractPath), { throwIfNoEntry: false }) !== undefined
+      ? (readContract(root).contract.review ?? defaultReviewPolicy.rules)
+      : defaultReviewPolicy.rules;
   const adopted: DetectedContract[] = [];
   const serialize = () =>
     JSON.stringify(
@@ -489,18 +527,18 @@ export function initializeReviewDefaults(root: string, enabled: boolean) {
     };
   }
   parseReviewIntakeContract(raw);
-  safePath(root, ".publisher");
+  if (!personal) mkdirSync(safePath(root, ".publisher"), { recursive: true });
   try {
-    writeFileSync(target, raw, { flag: "wx" });
+    writeFileSync(target, raw, { flag: "wx", ...(personal ? { mode: 0o600 } : {}) });
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-      return { status: "preserved" as const, path: reviewIntakePath };
+      return preserved();
     }
     throw error;
   }
   return {
     status: "created" as const,
-    path: reviewIntakePath,
+    path,
     detected: adopted,
     notes: result.notes,
     verification: result.verification,

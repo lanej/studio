@@ -1,5 +1,6 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
 import { PublicationError } from "../contract.js";
@@ -91,10 +92,12 @@ const input = Type.Object(
     page: label,
     checkpoint: Type.Optional(label),
     viewports: Type.Optional(Type.Array(label, { minItems: 1, maxItems: 32, uniqueItems: true })),
-    references: Type.Record(reference, Type.String({ minLength: 1, maxLength: 2048 }), {
-      maxProperties: 64,
-      additionalProperties: false,
-    }),
+    references: Type.Optional(
+      Type.Record(reference, Type.String({ minLength: 1, maxLength: 2048 }), {
+        maxProperties: 64,
+        additionalProperties: false,
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -161,6 +164,7 @@ function imageFor(
   baselineTime: number,
   artifacts: Map<string, string>,
   references: Record<string, string>,
+  personal: boolean,
   budget: { remaining: number },
 ): EvidenceCell {
   const page = report.pages.find((entry) => inState(entry, state));
@@ -193,7 +197,11 @@ function imageFor(
   )
     fail("Reused Viewrule head capture predates the baseline: " + context + ".");
   const digest = artifacts.get(saved.image);
-  const url = Object.hasOwn(references, saved.image) ? references[saved.image] : undefined;
+  const url = personal
+    ? pathToFileURL(join(directory, saved.image)).href
+    : Object.hasOwn(references, saved.image)
+      ? references[saved.image]
+      : undefined;
   if (digest === undefined || url === undefined)
     fail("Provide a saved artifact digest and explicit reviewer-accessible reference for " + saved.image + ".");
   const bytes = readEvidenceFile(
@@ -224,6 +232,8 @@ export const viewruleProducer: EvidenceProducer = {
         "Use a Viewrule input with pinned revision, comparison file, target table, page, and explicit capture references.",
       );
     requireEvidenceRevision(context.revision, request.revision);
+    const personal = context.referenceScope === "personal";
+    if (!personal && request.references === undefined) fail("Provide explicit reviewer-accessible capture references.");
     const table = evidenceTarget(context, request.contractId, request.tableId);
     const fields = table.fields.map(({ name }) => name);
     const hasViewport = fields.includes("Viewport");
@@ -294,7 +304,8 @@ export const viewruleProducer: EvidenceProducer = {
           before,
           Date.parse(before.createdAt),
           artifacts,
-          request.references,
+          request.references ?? {},
+          personal,
           budget,
         ),
         After: imageFor(
@@ -304,7 +315,8 @@ export const viewruleProducer: EvidenceProducer = {
           after,
           Date.parse(before.createdAt),
           artifacts,
-          request.references,
+          request.references ?? {},
+          personal,
           budget,
         ),
       };

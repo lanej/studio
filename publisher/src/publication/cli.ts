@@ -395,7 +395,10 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
     }
     emit(receipt(value));
   };
-  if (command === "pr" && !["init", "refresh", "instructions", "validate", "plan", "evidence"].includes(argument ?? ""))
+  if (
+    command === "pr" &&
+    !["init", "refresh", "instructions", "validate", "plan", "evidence", "evidence-init"].includes(argument ?? "")
+  )
     return false;
   if (
     !["pr", "submit-pr", "submission", "submissions", "retry-submission", "publication-request"].includes(command ?? "")
@@ -409,29 +412,80 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
     }
     if (command === "pr") {
       const root = await rootPath(parsed);
-      if (argument === "evidence") {
+      if (argument === "evidence-init") {
+        const scope = parsed.values.scope;
+        if (scope !== "personal" && scope !== "repository")
+          throw new PublicationError("evidence_scope", "Pass --scope personal or --scope repository.");
+        const result = (await import("./evidence-defaults.js")).initializeReviewDefaults(
+          root,
+          parsed.values["review-intake"] !== false,
+          scope,
+        );
+        if (result.status === "unavailable") process.exitCode = 1;
+        emit({ scope, ...result }, 128 * 1024);
+      } else if (argument === "evidence") {
         const base = parsed.values.base;
         if (base === undefined)
           throw new PublicationError("review_base", "Pass --base REF for the intended review target.");
-        const plan = await reviewPlan(root, base, parsed.values.head ?? "HEAD");
-        if (plan.kind !== "review_briefing")
+        const plan =
+          parsed.values.personal === true
+            ? await (
+                await import("./personal-evidence.js")
+              ).personalEvidencePlan(root, base, parsed.values.head ?? "HEAD")
+            : await reviewPlan(root, base, parsed.values.head ?? "HEAD");
+        const required = parsed.values["require-complete"] === true;
+        const provenance = "policyProvenance" in plan ? { policyProvenance: plan.policyProvenance } : {};
+        const supplied = [parsed.values.manifest, parsed.values.producer, parsed.values["producer-input"]].some(
+          (value) => value !== undefined,
+        );
+        if (
+          !supplied &&
+          required &&
+          (plan.kind === "no_change" || ("evidenceContracts" in plan && plan.evidenceContracts.length === 0))
+        ) {
+          emit(
+            {
+              kind: "evidence_preflight",
+              revision: plan.revision,
+              complete: true,
+              remainingContracts: [],
+              ...provenance,
+            },
+            512 * 1024,
+          );
+          return true;
+        }
+        if (plan.kind !== "review_briefing" && plan.kind !== "personal_evidence_plan")
           throw new PublicationError("evidence_target", "The current review has no changed paths.");
         const cwd = parsed.values.cwd ?? process.cwd();
         const path = (value: string | undefined) => (value === undefined ? undefined : resolve(cwd, value));
         const { evidenceTables } = await import("./evidence-producers/operation.js");
-        emit(
-          evidenceTables(plan, {
-            manifest: path(parsed.values.manifest),
-            producer: parsed.values.producer,
-            input: path(parsed.values["producer-input"]),
-          }),
-          512 * 1024,
-        );
+        const result = evidenceTables(plan, {
+          manifest: path(parsed.values.manifest),
+          producer: parsed.values.producer,
+          input: path(parsed.values["producer-input"]),
+        });
+        if (required && !result.complete) process.exitCode = 1;
+        emit({ ...result, ...provenance }, 512 * 1024);
       } else if (argument === "plan") {
         const base = parsed.values.base;
         if (base === undefined)
           throw new PublicationError("review_base", "Pass --base REF for the intended review target.");
         const file = parsed.values.assessment;
+        if (parsed.values.personal === true) {
+          if (file !== undefined || parsed.values["body-file"] !== undefined)
+            throw new PublicationError(
+              "personal_scope",
+              "Personal evidence plans do not assess or validate upstream PR descriptions.",
+            );
+          emit(
+            await (
+              await import("./personal-evidence.js")
+            ).personalEvidencePlan(root, base, parsed.values.head ?? "HEAD"),
+            512 * 1024,
+          );
+          return true;
+        }
         const cwd = parsed.values.cwd ?? process.cwd();
         const plan = await reviewPlan(
           root,

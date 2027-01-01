@@ -18,14 +18,8 @@ const exec = promisify(execFile);
 const maxBytes = 128 * 1024;
 const displayedPaths = 80;
 
-export async function reviewPlan(
-  root: string,
-  baseRef: string,
-  headRef: string,
-  assessmentFile?: string,
-  expectedIntake?: string,
-) {
-  async function git(...args: string[]): Promise<string> {
+function reviewGit(root: string) {
+  return async (...args: string[]): Promise<string> => {
     const output = await exec("git", args, {
       cwd: root,
       env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" },
@@ -33,24 +27,12 @@ export async function reviewPlan(
       maxBuffer: 1024 * 1024,
     });
     return output.stdout;
-  }
+  };
+}
 
-  async function commit(ref: string): Promise<string> {
-    try {
-      return (await git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")).trim();
-    } catch {
-      throw new PublicationError("review_ref", "Use a locally available Git commit or branch for --base and --head.");
-    }
-  }
-
-  const [base, head] = await Promise.all([commit(baseRef), commit(headRef)]);
-  let diffBase: string;
-  try {
-    diffBase = (await git("merge-base", base, head)).trim();
-  } catch {
-    throw new PublicationError("review_merge_base", "The review refs need a locally available common ancestor.");
-  }
-  const files = (
+export async function changedReviewPaths(root: string, diffBase: string, head: string): Promise<string[]> {
+  const git = reviewGit(root);
+  return (
     await git(
       "diff",
       "--no-ext-diff",
@@ -67,6 +49,33 @@ export async function reviewPlan(
   )
     .split("\0")
     .filter((path) => path !== "");
+}
+
+export async function reviewPlan(
+  root: string,
+  baseRef: string,
+  headRef: string,
+  assessmentFile?: string,
+  expectedIntake?: string,
+) {
+  const git = reviewGit(root);
+
+  async function commit(ref: string): Promise<string> {
+    try {
+      return (await git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")).trim();
+    } catch {
+      throw new PublicationError("review_ref", "Use a locally available Git commit or branch for --base and --head.");
+    }
+  }
+
+  const [base, head] = await Promise.all([commit(baseRef), commit(headRef)]);
+  let diffBase: string;
+  try {
+    diffBase = (await git("merge-base", base, head)).trim();
+  } catch {
+    throw new PublicationError("review_merge_base", "The review refs need a locally available common ancestor.");
+  }
+  const files = await changedReviewPaths(root, diffBase, head);
   const policyEntry = await git("ls-tree", "--full-tree", base, "--", contractPath);
   if (policyEntry !== "" && !/^100(?:644|755) blob /u.test(policyEntry))
     throw new PublicationError("review_policy", "The base revision's publication contract must be a regular file.");

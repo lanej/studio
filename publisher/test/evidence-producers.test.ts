@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -15,7 +15,7 @@ import {
 import { evidenceTables } from "../src/publication/evidence-producers/operation.js";
 import { reviewPlan } from "../src/publication/review-planning.js";
 import { checkReviewDescription } from "../src/publication/review-description.js";
-import { reviewIntakePath } from "../src/publication/review-policy.js";
+import { parseReviewIntakeContract, reviewIntakePath } from "../src/publication/review-policy.js";
 import comparisonFixture from "./fixtures/viewrule-comparison/comparison.json" with { type: "json" };
 import reportFixture from "./fixtures/viewrule-comparison/after/report.json" with { type: "json" };
 
@@ -375,6 +375,127 @@ test("Viewrule adapter rejects stale, missing, tampered and failing evidence wit
     const failed = run(root, base, "--producer", "viewrule", "--producer-input", input);
     expect(failed.exit).toBe(1);
     expect(failed.stdout + failed.stderr).toContain("failing review");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("personal evidence uses private worktree policy and local Viewrule captures without upstream authority", async () => {
+  const root = await mkdtemp("/tmp/publisher-personal-evidence-");
+  try {
+    const { base, briefing } = await setup(root);
+    const before = commit(root, "status", "--porcelain");
+    const { personalEvidencePath } = await import("../src/publication/evidence-defaults.js");
+    const { personalEvidencePlan } = await import("../src/publication/personal-evidence.js");
+    const seeded = initializeReviewDefaults(root, true, "personal");
+    expect(seeded.status).toBe("created");
+    expect(initializeReviewDefaults(root, true, "personal").status).toBe("preserved");
+    expect(initializeReviewDefaults(root, false, "personal").status).toBe("disabled");
+    expect(commit(root, "status", "--porcelain")).toBe(before);
+    const policyPath = personalEvidencePath(root);
+    expect(policyPath).toBe(join(await realpath(root), ".git", "publisher-personal-evidence.json"));
+    const plan = await personalEvidencePlan(root, base, "HEAD");
+    expect(plan.revision.policyDigest).not.toBe(briefing.revision.policyDigest);
+    expect(plan.policyProvenance.target.revision).toEqual(briefing.revision);
+    expect(plan.evidenceContracts.map(({ id }) => id)).toEqual(["web-ui", "performance"]);
+    expect(run(root, base, "--personal", "--require-complete").exit).not.toBe(0);
+    expect(run(root, "HEAD", "--personal", "--require-complete").exit).toBe(0);
+    const input = join(root, ".git", "viewrule.json");
+    await json(input, {
+      revision: plan.revision,
+      comparison: join(fixture, "comparison.json"),
+      contractId: "web-ui",
+      tableId: "comparison",
+      page: comparisonFixture.states[0]?.page,
+    });
+    const result = evidenceTables(plan, producerSource(input));
+    expect(result.satisfiedContracts).toEqual(["web-ui"]);
+    expect(result.complete).toBe(false);
+    expect(result.markdown).toBe("");
+    const performance: EvidenceManifest = {
+      schemaVersion: 1,
+      revision: plan.revision,
+      producer: "benchmark-runner",
+      tables: [
+        {
+          contractId: "performance",
+          tableId: "benchmark",
+          rows: [
+            {
+              Workload: "100 requests",
+              Metric: "p95",
+              Unit: "ms",
+              Before: 20,
+              After: 15,
+              Environment: "Linux x64",
+              Reproduce: "bun bench/run.ts | grep `p95`",
+            },
+          ],
+        },
+      ],
+    };
+    const completeManifest = { ...result.manifest, tables: [...result.manifest.tables, ...performance.tables] };
+    const manifestFile = join(root, ".git", "personal-manifest.json");
+    await json(manifestFile, completeManifest);
+    expect(run(root, base, "--personal", "--require-complete", "--manifest", manifestFile).exit).toBe(0);
+
+    expect(JSON.stringify(result.manifest)).toContain("file://");
+    expect(
+      run(root, base, "--personal", "--require-complete", "--producer", "viewrule", "--producer-input", input).exit,
+    ).not.toBe(0);
+    expect(() => renderEvidenceManifest(briefing, result.manifest)).toThrow("revision");
+    expect(() => renderEvidenceManifest(briefing, { ...result.manifest, revision: briefing.revision })).toThrow(
+      "HTTPS",
+    );
+    await writeFile(policyPath, (await readFile(policyPath, "utf8")) + "\n");
+    const updated = await personalEvidencePlan(root, base, "HEAD");
+    expect(updated.revision.policyDigest).not.toBe(plan.revision.policyDigest);
+    expect(() => renderEvidenceManifest(updated, result.manifest)).toThrow("revision");
+    expect(await reviewPlan(root, base, "HEAD")).toEqual(briefing);
+    const policy = parseReviewIntakeContract(await readFile(policyPath, "utf8"));
+    await json(policyPath, { ...policy, evidenceContracts: [] });
+    expect(run(root, base, "--personal", "--require-complete").exit).toBe(0);
+    await writeFile(policyPath, "invalid");
+    expect(initializeReviewDefaults(root, true, "personal").status).toBe("unavailable");
+    expect(await readFile(policyPath, "utf8")).toBe("invalid");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("evidence-only init works without a publication contract and isolates linked worktrees", async () => {
+  const root = await mkdtemp("/tmp/publisher-personal-worktree-");
+  try {
+    const primary = join(root, "primary");
+    const linked = join(root, "linked");
+    await mkdir(primary);
+    commit(primary, "init", "-q");
+    commit(primary, "commit", "--allow-empty", "-qm", "initial");
+    const { personalEvidencePath } = await import("../src/publication/evidence-defaults.js");
+    const runInit = (scope: string) =>
+      Bun.spawnSync([
+        process.execPath,
+        fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
+        "pr",
+        "evidence-init",
+        "--scope",
+        scope,
+        "--cwd",
+        primary,
+        "--json",
+      ]);
+    expect(runInit("personal").exitCode).toBe(0);
+    expect(commit(primary, "status", "--porcelain")).toBe("");
+    commit(primary, "worktree", "add", "-qb", "linked", linked);
+    expect(initializeReviewDefaults(linked, true, "personal").status).toBe("created");
+    expect(personalEvidencePath(primary)).not.toBe(personalEvidencePath(linked));
+    expect(commit(linked, "status", "--porcelain")).toBe("");
+    expect(runInit("repository").exitCode).toBe(0);
+    expect(commit(primary, "status", "--porcelain")).toBe("?? .publisher/");
+    const separate = join(root, "separate");
+    await mkdir(separate);
+    commit(separate, "init", "--separate-git-dir=" + join(separate, "metadata"));
+    expect(() => personalEvidencePath(separate)).toThrow("trackable");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

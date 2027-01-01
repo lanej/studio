@@ -1,3 +1,6 @@
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { evidenceDigest, readEvidenceFile } from "./files.js";
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
 import { lexer, type Token, type Tokens } from "marked";
@@ -58,7 +61,11 @@ export const EvidenceManifestSchema = Type.Object(
 );
 export type EvidenceManifest = Static<typeof EvidenceManifestSchema>;
 export type EvidenceCell = Static<typeof cell>;
-export type EvidenceContext = { revision: ReviewRevision; evidenceContracts: TriggeredEvidenceContract[] };
+export type EvidenceContext = {
+  revision: ReviewRevision;
+  evidenceContracts: TriggeredEvidenceContract[];
+  referenceScope?: "personal";
+};
 
 export interface EvidenceProducer {
   produce(context: EvidenceContext, inputFile: string): EvidenceManifest;
@@ -107,7 +114,12 @@ function code(value: string): string {
   return fence + " " + value.replaceAll("|", "\\|") + " " + fence;
 }
 
-function cellMarkdown(field: EvidenceField, value: EvidenceCell | undefined): string {
+function cellMarkdown(
+  field: EvidenceField,
+  value: EvidenceCell | undefined,
+  personal: boolean,
+  budget: { remaining: number },
+): string {
   switch (field.type) {
     case "text":
       if (typeof value === "string") return plain(value);
@@ -124,17 +136,36 @@ function cellMarkdown(field: EvidenceField, value: EvidenceCell | undefined): st
     case "link":
     case "image":
       if (typeof value === "object") {
-        const url = URL.parse(value.url);
+        let url = URL.parse(value.url);
         if (
-          url?.protocol !== "https:" ||
+          url === null ||
+          (url.protocol !== "https:" &&
+            !(personal && url.protocol === "file:" && url.hostname === "" && url.search === "" && url.hash === "")) ||
           url.username !== "" ||
           url.password !== "" ||
           /[\s<>|\\\p{Cc}]/u.test(value.url)
         )
           throw new PublicationError(
             "evidence_reference",
-            "Use a reviewer-accessible HTTPS URL without credentials or Markdown delimiters.",
+            personal
+              ? "Use an absolute local file URL or HTTPS URL without credentials or Markdown delimiters."
+              : "Use a reviewer-accessible HTTPS URL without credentials or Markdown delimiters.",
           );
+        if (url.protocol === "file:") {
+          const file = fileURLToPath(url);
+          const bytes = readEvidenceFile(
+            file,
+            Math.min(32 * 1024 * 1024, budget.remaining),
+            "personal evidence artifact",
+          );
+          budget.remaining -= bytes.length;
+          if (bytes.length === 0 || (value.sha256 !== undefined && value.sha256 !== evidenceDigest(bytes)))
+            throw new PublicationError(
+              "evidence_reference",
+              "Personal evidence artifact is empty or its digest does not match.",
+            );
+          url = pathToFileURL(realpathSync(file));
+        }
         let prefix = "";
         if (field.type === "image") {
           if (field.imageKind === "screenshot") prefix = "Screenshot: ";
@@ -155,6 +186,8 @@ export function renderEvidenceManifest(context: EvidenceContext, manifest: Evide
   requireEvidenceRevision(context.revision, manifest.revision);
   const present = new Map<string, Set<string>>();
   const snippets: string[] = [];
+  const personal = context.referenceScope === "personal";
+  const budget = { remaining: 256 * 1024 * 1024 };
   for (const item of manifest.tables) {
     const definition = evidenceTarget(context, item.contractId, item.tableId);
     const supplied = present.get(item.contractId) ?? new Set<string>();
@@ -170,14 +203,14 @@ export function renderEvidenceManifest(context: EvidenceContext, manifest: Evide
           "evidence_fields",
           "Use exactly the declared fields for " + item.contractId + "/" + item.tableId + ": " + fields.join(", "),
         );
-      return definition.fields.map((field) => cellMarkdown(field, row[field.name]));
+      return definition.fields.map((field) => cellMarkdown(field, row[field.name], personal, budget));
     });
     const table = [fields, fields.map(() => "---"), ...rows].map((row) => "| " + row.join(" | ") + " |").join("\n");
     const tokens = lexer(table, { gfm: true });
     const parsed = tokens[0];
     if (tokens.length !== 1 || !isTable(parsed) || parsed.rows.length !== rows.length)
       throw new PublicationError("evidence_markdown", "The typed rows could not be represented as one Markdown table.");
-    const checked = checkEvidenceTable(item.contractId, definition, parsed);
+    const checked = checkEvidenceTable(item.contractId, definition, parsed, personal);
     if (checked.errors.length > 0) throw new PublicationError("evidence_incomplete", checked.errors.join(" "));
     snippets.push(
       "<!-- review:" + evidenceMarker(item.contractId, context.revision, item.tableId) + " -->\n\n" + table,
@@ -195,7 +228,7 @@ export function renderEvidenceManifest(context: EvidenceContext, manifest: Evide
   const result = {
     kind: "evidence_tables" as const,
     manifest,
-    markdown: snippets.join("\n\n"),
+    markdown: personal ? "" : snippets.join("\n\n"),
     satisfiedContracts,
     remainingContracts,
     complete: remainingContracts.length === 0,
