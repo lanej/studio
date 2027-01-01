@@ -1,6 +1,7 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
 import { PublicationError } from "./contract.js";
+import { evidenceProgram, validateEvidenceProgram } from "./evidence-definition.js";
 import { supportedEvidenceGlob } from "./evidence-paths.js";
 import {
   defaultReviewPolicy,
@@ -118,7 +119,8 @@ export function parseReviewIntakeContract(raw: string): ReviewIntakeContract {
     const contracts = value.evidenceContracts ?? [];
     if (new Set(contracts.map(({ id }) => id)).size !== contracts.length)
       throw new PublicationError("review_policy", "Use unique evidence contract IDs.");
-    for (const { id, paths } of contracts) {
+    for (const contract of contracts) {
+      const { id, paths } = contract;
       if (!paths.some((path) => !path.startsWith("!")) || paths.some((path) => !supportedEvidenceGlob(path)))
         throw new PublicationError(
           "review_policy",
@@ -126,6 +128,9 @@ export function parseReviewIntakeContract(raw: string): ReviewIntakeContract {
             id +
             " needs repository-relative paths using literal segments, *, **, and ordered ! exclusions, with at least one inclusion.",
         );
+      const problem = validateEvidenceProgram(evidenceProgram(contract));
+      if (problem !== undefined)
+        throw new PublicationError("review_policy", "Evidence contract " + id + ": " + problem);
     }
   }
   return value;

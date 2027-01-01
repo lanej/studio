@@ -4,7 +4,9 @@ import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { resolveReviewPlan } from "./review-model.js";
 import type { ReviewTemplate } from "./review-definition.js";
-import { checkEvidenceTable, evidenceMarker, evidenceScaffold } from "./evidence-description.js";
+import { checkEvidenceTable, evidenceMarker, evidenceScaffold, evidenceTableMatches } from "./evidence-description.js";
+
+import { requirementLabel, satisfiesEvidence } from "./evidence-definition.js";
 
 type Plan = ReturnType<typeof resolveReviewPlan>;
 type Evidence = Plan["evidenceNeeded"][number]["kind"];
@@ -580,7 +582,7 @@ function visibleBlocks(body: string, errors: Set<string>) {
       if (/^<!--(?:(?!-->)[\s\S])*-->$/u.test(html)) {
         if (!folded && html.startsWith("<!-- review:")) {
           const marker =
-            /^<!-- review:(decision|(?:answer|evidence|section) [a-z][a-z0-9_-]*|contract [a-z][a-z0-9_-]* [a-f0-9]{40}(?:[a-f0-9]{24})? [a-f0-9]{40}(?:[a-f0-9]{24})?) -->$/u.exec(
+            /^<!-- review:(decision|(?:answer|evidence|section) [a-z][a-z0-9_-]*|contract [a-z][a-z0-9_-]* [a-f0-9]{40}(?:[a-f0-9]{24})? [a-f0-9]{40}(?:[a-f0-9]{24})?(?: [a-z][a-z0-9_-]*)?) -->$/u.exec(
               html,
             )?.[1];
           if (marker === undefined) errors.add("Copy the hidden review marker exactly from the template.");
@@ -640,6 +642,12 @@ export function checkReviewDescription(plan: Plan, body: string) {
   const expectedContracts = new Map(
     plan.evidenceContracts.map((item) => [evidenceMarker(item.id, plan.revision), item]),
   );
+  const expectedTables = new Map(
+    plan.evidenceContracts.flatMap((item) =>
+      item.tables.map((table) => [evidenceMarker(item.id, plan.revision, table.id), { item, table }] as const),
+    ),
+  );
+  const validTables = new Map<string, Set<string>>();
   const contractEvidence = new Map<string, true>();
   let supporting = false;
   for (const block of located.slice(1)) {
@@ -647,7 +655,8 @@ export function checkReviewDescription(plan: Plan, body: string) {
     const artifacts = scanVisuals(token);
     const contractMarker = markers?.find((marker) => marker.startsWith("contract "));
     if (contractMarker !== undefined) {
-      const item = expectedContracts.get(contractMarker);
+      const explicit = expectedTables.get(contractMarker);
+      const item = explicit?.item ?? expectedContracts.get(contractMarker);
       if (item === undefined) {
         errors.add("Use the generated evidence contract marker with the current merge-base and head pins.");
       } else if (seenMarkers.has(contractMarker) || markers?.length !== 1) {
@@ -660,11 +669,26 @@ export function checkReviewDescription(plan: Plan, body: string) {
         );
       } else {
         seenMarkers.add(contractMarker);
-        const check = checkEvidenceTable(item, token);
+        const matches =
+          explicit === undefined ? item.tables.filter((table) => evidenceTableMatches(table, token)) : [explicit.table];
+        const definition = matches.length === 1 ? matches[0] : undefined;
+        if (definition === undefined) {
+          errors.add("Evidence contract " + item.id + ": use a generated table marker and matching columns.");
+          continue;
+        }
+        const qualifiedMarker = evidenceMarker(item.id, plan.revision, definition.id);
+        if (contractMarker !== qualifiedMarker && seenMarkers.has(qualifiedMarker)) {
+          errors.add("Use each evidence contract table once.");
+          continue;
+        }
+        seenMarkers.add(qualifiedMarker);
+        const check = checkEvidenceTable(item.id, definition, token);
         for (const error of check.errors) errors.add(error);
         if (check.errors.length === 0) {
-          contractEvidence.set(item.id, true);
-          visuals.push(...check.screenshots, ...artifacts);
+          const present = validTables.get(item.id) ?? new Set<string>();
+          present.add(definition.id);
+          validTables.set(item.id, present);
+          visuals.push(...check.images, ...artifacts);
         }
       }
       continue;
@@ -775,9 +799,20 @@ export function checkReviewDescription(plan: Plan, body: string) {
       return section === undefined ? [] : [[id, section]];
     }),
   );
-  for (const { id } of plan.evidenceContracts)
-    if (!contractEvidence.has(id))
-      errors.add("Add the required evidence contract table for " + id + " using the generated marker.");
+  for (const { id, require } of plan.evidenceContracts) {
+    const present = validTables.get(id) ?? new Set<string>();
+    if (satisfiesEvidence(require, present)) contractEvidence.set(id, true);
+    else
+      errors.add(
+        "Add the required evidence contract table for " +
+          id +
+          ": " +
+          requirementLabel(require) +
+          ". Satisfied: " +
+          ([...present].join(", ") || "none") +
+          ".",
+      );
+  }
   const structuredDescription = {
     opening: openingText,
     visuals,
@@ -797,6 +832,7 @@ export function checkReviewDescription(plan: Plan, body: string) {
     valid: errors.size === 0 && writing.findings.length === 0,
     visibleWords: writing.visibleWords,
     structuredDescription,
+    satisfiedEvidenceTables: Object.fromEntries([...validTables].map(([id, tables]) => [id, [...tables]])),
     errors: [...errors, ...messages],
     writingFindings: writing.findings,
     omittedWritingFindings: writing.omitted,

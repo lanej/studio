@@ -1,5 +1,7 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
+import { EvidenceContractSchema } from "./evidence-definition.js";
+export type { EvidenceContract } from "./evidence-definition.js";
 import shipped from "./default-review-intake.json" with { type: "json" };
 
 export const reviewImpact = Type.Enum({
@@ -109,21 +111,6 @@ const reviewLevel = Type.Object(
   { id: reviewId, name: singleLine, boundaries: Type.Array(boundary, { maxItems: 8 }), schema: description },
   { additionalProperties: false },
 );
-const evidenceContract = Type.Object(
-  {
-    id: reviewId,
-    paths: Type.Array(reviewText, { minItems: 1, maxItems: 32, uniqueItems: true }),
-    kind: Type.Union([
-      Type.Literal("ui"),
-      Type.Literal("ui-comparison"),
-      Type.Literal("tui"),
-      Type.Literal("performance"),
-    ]),
-  },
-  { additionalProperties: false },
-);
-export type EvidenceContract = Static<typeof evidenceContract>;
-
 export const ReviewIntakeContractSchema = Type.Object(
   {
     $schema: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
@@ -131,7 +118,7 @@ export const ReviewIntakeContractSchema = Type.Object(
     levels: Type.Array(reviewLevel, { minItems: 1, maxItems: 8 }),
     rules: Type.Array(ruleSchema, { maxItems: 24 }),
     observedEvidence: Type.Partial(Type.Record(reviewImpact, ruleEvidence), { additionalProperties: false }),
-    evidenceContracts: Type.Optional(Type.Array(evidenceContract, { maxItems: 24 })),
+    evidenceContracts: Type.Optional(Type.Array(EvidenceContractSchema, { maxItems: 24 })),
   },
   { additionalProperties: false },
 );

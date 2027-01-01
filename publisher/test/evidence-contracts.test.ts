@@ -155,7 +155,7 @@ test("pinned glob evidence composes independently of findings and is enforced on
     const packet = await reviewPlan(root, base, head);
     if (packet.kind !== "review_briefing") throw new Error("Expected briefing");
     expect(packet.changedPaths).not.toContain("web/screen.ts");
-    expect(packet.evidenceContracts).toEqual([
+    expect(packet.evidenceContracts).toMatchObject([
       { id: "web", kind: "ui-comparison", matchedPaths: ["web/screen.ts"], omittedPaths: 0 },
       { id: "terminal", kind: "tui", matchedPaths: ["terminal/old.ts"], omittedPaths: 0 },
       { id: "throughput", kind: "performance", matchedPaths: ["perf/bench.ts"], omittedPaths: 0 },
@@ -241,4 +241,264 @@ test("pinned glob evidence composes independently of findings and is enforced on
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+const generalContract = {
+  id: "api-regression",
+  paths: ["api/**"],
+  tables: [
+    {
+      id: "assertions",
+      fields: [
+        { name: "Scenario", type: "text" },
+        { name: "Passed", type: "boolean", equals: true, revision: "head" },
+        { name: "Latency", type: "number", min: 0, max: 100, revision: "head" },
+      ],
+      minRows: 2,
+    },
+    { id: "log", fields: [{ name: "Test log", type: "link", revision: "head" }] },
+    { id: "invocation", fields: [{ name: "Command", type: "code", revision: "head" }] },
+    { id: "output", fields: [{ name: "Result", type: "code", revision: "head" }] },
+  ],
+  require: { allOf: ["assertions", { anyOf: ["log", { allOf: ["invocation", "output"] }] }] },
+} satisfies EvidenceContract;
+
+test("declarative policy rejects malformed or unresolvable programs", () => {
+  const parse = (contract: unknown) =>
+    parseReviewIntakeContract(JSON.stringify({ ...defaultReviewPolicy, evidenceContracts: [contract] }));
+  expect(parse(generalContract)).toMatchObject({ evidenceContracts: [generalContract] });
+  const cases: [unknown, string][] = [
+    [{ ...generalContract, require: { anyOf: [] } }, "supported review intake schema"],
+    [{ ...generalContract, require: { allOf: ["missing"] } }, "declared table ID"],
+    [{ ...generalContract, require: "assertions" }, "Every declared table"],
+    [{ ...generalContract, tables: [...generalContract.tables, generalContract.tables[0]] }, "unique table IDs"],
+    [
+      {
+        ...generalContract,
+        tables: [{ id: "only", fields: [{ name: "X", type: "number", min: 9, max: 2 }] }],
+        require: "only",
+      },
+      "Invalid numeric range",
+    ],
+    [
+      {
+        ...generalContract,
+        tables: [
+          {
+            id: "only",
+            fields: [
+              { name: "X", type: "text" },
+              { name: "x", type: "text" },
+            ],
+          },
+        ],
+        require: "only",
+      },
+      "unique field names",
+    ],
+    [
+      {
+        ...generalContract,
+        tables: [
+          {
+            id: "only",
+            fields: [
+              { name: "X", type: "text" },
+              { name: "Y", type: "number" },
+            ],
+            distinct: [["X", "Y"]],
+          },
+        ],
+        require: "only",
+      },
+      "same type",
+    ],
+    [
+      { ...generalContract, tables: [{ id: "only", fields: [{ name: "Bad|header", type: "text" }] }], require: "only" },
+      "supported review intake schema",
+    ],
+    [
+      {
+        ...generalContract,
+        tables: [{ id: "only", fields: [{ name: "X", type: "boolean", equals: "true" }] }],
+        require: "only",
+      },
+      "supported review intake schema",
+    ],
+    [{ ...generalContract, kind: "tui" }, "supported review intake schema"],
+  ];
+  for (const [contract, message] of cases) expect(() => parse(contract)).toThrow(message);
+});
+
+test("a repository-defined contract composes typed fields and alternatives at saved-body intake", async () => {
+  const root = await mkdtemp("/tmp/publisher-general-evidence-");
+  try {
+    git(root, "init", "-q");
+    await mkdir(join(root, ".publisher"));
+    await mkdir(join(root, "api"));
+    const raw = JSON.stringify({ ...defaultReviewPolicy, evidenceContracts: [generalContract] });
+    await writeFile(join(root, ".publisher/review-intake.json"), raw);
+    await writeFile(join(root, "api/handler.ts"), "export const status = 200;\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "base");
+    const base = git(root, "rev-parse", "HEAD");
+    await writeFile(join(root, "api/handler.ts"), "export const status = 201;\n");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "candidate");
+    const head = git(root, "rev-parse", "HEAD");
+    const briefing = await reviewPlan(root, base, head);
+    if (briefing.kind !== "review_briefing") throw new Error("Expected briefing");
+    expect(briefing.evidenceContracts).toMatchObject([
+      { id: generalContract.id, tables: generalContract.tables, require: generalContract.require },
+    ]);
+    const file = join(root, "assessment.json");
+    await writeFile(
+      file,
+      JSON.stringify({
+        revision: briefing.revision,
+        findings: [
+          {
+            id: "handler",
+            status: "observed",
+            impact: "behavior",
+            reach: "local",
+            consequence: "The handler responds with Created.",
+            sources: [{ side: "after", path: "api/handler.ts", line: 1 }],
+          },
+        ],
+      }),
+    );
+    const plan = await reviewPlan(root, base, head, file);
+    if (plan.kind !== "review_plan") throw new Error("Expected review plan");
+    expect(plan.descriptionTemplate).toContain("(assertions and (log or (invocation and output)))");
+    expect(plan.descriptionTemplate).toContain("Passed: true at head");
+    expect(plan.descriptionTemplate).toContain(evidenceMarker(generalContract.id, plan.revision, "output"));
+    const opening = "The create endpoint now returns the expected status to callers.";
+    const mark = (id: string, table: string) =>
+      `<!-- review:${evidenceMarker(generalContract.id, plan.revision, id)} -->\n\n${table}`;
+    const assertions = mark(
+      "assertions",
+      "| Scenario | Passed | Latency |\n| --- | --- | --- |\n| Create | true | 42 |\n| Conflict | true | 50 |",
+    );
+    const log = mark("log", "| Test log |\n| --- |\n| [Integration test log](https://example.com/log.txt) |");
+    const invocation = mark("invocation", "| Command |\n| --- |\n| `bun test api` |");
+    const output = mark("output", "| Result |\n| --- |\n| `2 tests passed` |");
+    const withLog = [opening, assertions, log].join("\n\n");
+    const withOutput = [opening, assertions, invocation, output].join("\n\n");
+    const check = (body: string) => checkReviewDescription(plan, body);
+    expect(check(withLog).errors).toEqual([]);
+    expect(check(withLog).satisfiedEvidenceTables).toEqual({ [generalContract.id]: ["assertions", "log"] });
+    expect(check(withOutput).errors).toEqual([]);
+    expect(check([opening, assertions, invocation].join("\n\n")).valid).toBe(false);
+    expect(check([opening, output, log].join("\n\n")).valid).toBe(false);
+    expect(check(withLog.replace("true | 42", "false | 42")).errors.join(" ")).toContain("Passed: true");
+    expect(check(withLog.replace("true | 42", "~~true~~ | 42")).valid).toBe(false);
+    expect(check(withLog.replace("true | 42", "true | 101")).errors.join(" ")).toContain("finite numeric");
+    expect(check(withLog.replace("| Conflict | true | 50 |", "")).errors.join(" ")).toContain("at least 2");
+    expect(check(withOutput.replace("`bun test api`", "bun test api")).errors.join(" ")).toContain("inline code");
+    expect(check(withLog.replace("https://example.com/log.txt", "http://example.com/log.txt")).valid).toBe(false);
+    expect(check([withLog, log].join("\n\n")).errors.join(" ")).toContain("once");
+    expect(
+      check(
+        withLog.replace(
+          evidenceMarker(generalContract.id, plan.revision, "log"),
+          evidenceMarker(generalContract.id, { ...plan.revision, head: base }, "log"),
+        ),
+      ).errors.join(" "),
+    ).toContain("current merge-base and head");
+    expect(
+      check([opening, assertions, "<details>\n<summary>Log</summary>", log, "</details>"].join("\n\n")).valid,
+    ).toBe(false);
+
+    // Unqualified markers from the original schema remain accepted if the table shape identifies exactly one definition.
+    const oldLog = log.replace(
+      evidenceMarker(generalContract.id, plan.revision, "log"),
+      evidenceMarker(generalContract.id, plan.revision),
+    );
+    expect(check([opening, assertions, oldLog].join("\n\n")).valid).toBe(true);
+    expect(check([opening, assertions, oldLog, log].join("\n\n")).errors.join(" ")).toContain("once");
+    expect(check([opening, assertions, log, oldLog].join("\n\n")).errors.join(" ")).toContain("once");
+
+    // A remote PR is checked against the same pinned assessment, not a caller-supplied success flag.
+    let body = [opening, assertions, invocation].join("\n\n");
+    const github = {
+      read(path: string) {
+        if (path.includes("/contents/"))
+          return Promise.resolve({ type: "file", encoding: "base64", content: Buffer.from(raw).toString("base64") });
+        return Promise.resolve({
+          state: "open",
+          draft: false,
+          body,
+          head: { sha: head, repo: { private: true, visibility: "private" } },
+          base: { sha: base, repo: { private: true, visibility: "private" } },
+        });
+      },
+    };
+    const intake = () => checkReviewIntake(github, "https://github.com/example/project/pull/1", root, file);
+    expect(await rejectionMessage(intake())).toContain("assertions and (log or (invocation and output))");
+    body = withOutput;
+    expect(await intake()).toEqual({ targetSha: base, headSha: head, diffBaseSha: base });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("qualified table IDs disambiguate identical schemas and generic image fields retain typed visual evidence", () => {
+  const revision = {
+    base: "a".repeat(40),
+    diffBase: "a".repeat(40),
+    head: "b".repeat(40),
+    policyDigest: "c".repeat(64),
+  };
+  const assessment: ReviewAssessment = {
+    revision,
+    findings: [
+      {
+        id: "appearance",
+        impact: "visual",
+        reach: "local",
+        status: "observed",
+        consequence: "Changes the preferences display.",
+        sources: [{ side: "after", path: "ui.ts", line: 1 }],
+      },
+    ],
+  };
+  const config: EvidenceContract[] = [
+    {
+      id: "multiple",
+      paths: ["ui.ts"],
+      tables: [
+        { id: "desktop", fields: [{ name: "Capture", type: "image", imageKind: "screenshot", revision: "head" }] },
+        { id: "mobile", fields: [{ name: "Capture", type: "image", imageKind: "screenshot", revision: "head" }] },
+      ],
+      require: { allOf: ["desktop", "mobile"] },
+    },
+  ];
+  const plan = resolveReviewPlan(
+    assessment,
+    [],
+    ["ui.ts"],
+    defaultReviewPolicy,
+    triggeredEvidenceContracts(config, ["ui.ts"]),
+  );
+  const opening = "The preferences display now adapts to both supported layouts.";
+  const table = (id: string) => "| Capture |\n| --- |\n| " + screenshot(id) + " |";
+  const mark = (id: string) => `<!-- review:${evidenceMarker("multiple", revision, id)} -->`;
+  const desktop = [mark("desktop"), table("desktop")].join("\n\n");
+  const mobile = [mark("mobile"), table("mobile")].join("\n\n");
+  const body = [opening, desktop, mobile].join("\n\n");
+  expect(checkReviewDescription(plan, body).errors).toEqual([]);
+  expect(checkReviewDescription(plan, body).structuredDescription.visuals).toHaveLength(2);
+  expect(
+    checkReviewDescription(
+      plan,
+      body.replace(mark("desktop"), `<!-- review:${evidenceMarker("multiple", revision)} -->`),
+    ).errors.join(" "),
+  ).toContain("matching columns");
+  expect(
+    checkReviewDescription(
+      plan,
+      body.replace(screenshot("desktop"), "![Diagram: Desktop layout](https://example.com/desktop.svg)"),
+    ).valid,
+  ).toBe(false);
 });

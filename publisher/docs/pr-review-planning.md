@@ -135,27 +135,65 @@ A second assessor reviewed the dependency bump independently. The initial plan c
 
 Version 3 policies may also declare `evidenceContracts`. These rules operate on the complete committed path diff, including deleted paths and both paths of a rename, not on the assessment's selected findings or the path preview. They do not raise the description level. Multiple matched contracts are cumulative. Policies are read from the target commit; a proposed change cannot remove an active requirement.
 
+Define a contract in terms of named evidence tables and a requirement that refers to their IDs. A table's ordered fields describe the visible Markdown columns and the values each row must contain. For example:
+
 ```json
 {
   "evidenceContracts": [
-    { "id": "settings-ui", "kind": "ui-comparison", "paths": ["web/src/**", "!web/src/tests/**"] },
-    { "id": "dashboard", "kind": "tui", "paths": ["terminal/view.ts", "terminal/components/**"] },
-    { "id": "batch-throughput", "kind": "performance", "paths": ["worker/batch.ts", "benchmarks/**"] }
+    {
+      "id": "settings-ui",
+      "paths": ["web/src/**", "!web/src/tests/**"],
+      "tables": [
+        {
+          "id": "comparison",
+          "fields": [
+            { "name": "State", "type": "text" },
+            { "name": "Before", "type": "image", "imageKind": "screenshot", "revision": "base" },
+            { "name": "After", "type": "image", "imageKind": "screenshot", "revision": "head" }
+          ],
+          "distinct": [["Before", "After"]]
+        }
+      ],
+      "require": "comparison"
+    }
   ]
 }
 ```
 
-Patterns use a deliberately limited GitHub Actions-style subset: literal path segments, `*` within a segment (zero or more characters), `**` as a whole segment (zero or more segments), and leading `!` to exclude. Match case-sensitively from the repository root, including dotfiles. Evaluate in order per path; a later positive match can re-include a path. Each rule needs at least one inclusion. Unsupported metacharacters, absolute paths, empty segments, and traversal segments are rejected; shell expansion and GitHub's other pattern operators are not implemented. Choose narrow paths that actually justify the evidence cost, rather than broad directories that contain unrelated refactors or tests.
+Patterns use a deliberately limited GitHub Actions-style subset: literal path segments, `*` within a segment (zero or more characters), `**` as a whole segment (zero or more segments), and leading `!` to exclude. Match case-sensitively from the repository root, including dotfiles. Evaluate in order per path; a later positive match can re-include a path. Each rule needs at least one inclusion. Unsupported metacharacters, absolute paths, empty segments, and traversal segments are rejected; shell expansion and GitHub's other pattern operators are not implemented. Choose narrow paths that justify the evidence cost.
 
-The briefing and resolved plan list triggered contracts and matching paths (up to 80 per contract, with an omitted count). The description template generates a marked table for each. Fill the visible tables immediately after the opening (and any other scan-first visuals), before supporting prose or folded material. Keep each marker once: it contains the contract ID, merge-base SHA, and head SHA. Regenerate the plan and capture fresh evidence if either revision changes.
+### Define evidence and composition
 
-| Kind | Required table columns | Evidence |
+| Field type | Required cell | Optional constraints |
 | --- | --- | --- |
-| `ui` | State, After | One labeled image of the running candidate per affected state. |
-| `ui-comparison` | State, Before, After | Distinct labeled images of the same state at the merge base and head. |
-| `tui` | Scenario, Start, End | Two distinct labeled terminal screenshots from the candidate, or use Scenario, Recording with a descriptive recording link. |
-| `performance` | Workload, Metric, Unit, Before, After, Environment, Reproduce | Finite numeric values under matched conditions; identify the environment and command to reproduce the measurement. |
+| `text` | Substantive visible text, not a placeholder | |
+| `code` | One substantive inline code span, e.g. a command or short output | |
+| `link` | One descriptive HTTPS Markdown link, e.g. a recording or long output | |
+| `image` | One HTTPS Markdown image with descriptive alt text | `imageKind`: `image`, `screenshot`, or `diagram`; the latter two require the matching colon-prefixed alt text |
+| `number` | Finite numeric value | Inclusive `min` and/or `max` |
+| `boolean` | Literal `true` or `false` | `equals` for a required value |
 
-Use an HTTPS Markdown image such as `![Screenshot: Settings dialog before](https://example.com/before.png)` with descriptive alt text, or an HTTPS Markdown link for a recording. Use synthetic/redacted data when capturing private applications; keep evidence accessible to the authorized reviewers. A screenshot embedded in a matched evidence table can also satisfy an assessed screenshot requirement. Other assessment-driven requirements still apply.
+Any field may declare `revision: "base"` (the merge base, not the target tip) or `"head"`. The table's hidden marker binds both revisions; the field annotation tells the reviewer which revision the value claims to represent. The validator does not establish the provenance of the value. Field names are unique, plain Markdown-safe column names. Every field is required in every row. `minRows` defaults to one. Optional `distinct` groups name two or more fields of the same type whose parsed values must differ within each row; links and images compare normalized HTTPS URLs without fragments.
 
-Preflight and review intake reject missing, duplicate, folded, stale, or malformed evidence tables. Draft publication remains unchanged. Publisher validates the declared revisions, table form, labeled links and numeric fields; it does not fetch artifacts or authenticate their contents, measure performance itself, prove that a screenshot was captured at a revision, or determine whether the workload or captured states are representative. The author must inspect the rendered evidence and the reviewer must judge the claims. There is no silent waiver; adjust overbroad policy in a separate target-branch change.
+A requirement is a table ID, `{"allOf": [...]}` (every member), or `{"anyOf": [...]}` (at least one member). Members may be nested requirements. For example, `{"allOf":["assertions",{"anyOf":["recording",{"allOf":["command","output"]}]}]}` requires assertions plus either a recording or both command and output. Every referenced table must exist, and every declared table must be referenced. No empty groups, executable expressions, negation, or arbitrary provider calls are supported. The schema bounds a contract to 12 tables, 12 columns per table, eight members per group and three levels of groups; the policy remains within the existing 16 KiB limit.
+
+### Author the evidence
+
+The briefing and resolved plan list triggered contracts, normalized table definitions, their requirement expressions, and matching paths (up to 80 per contract, with an omitted count). The description template generates a marked table for each declaration. Complete the tables needed to satisfy the expression and remove unused alternative scaffolds. Any supplied marked table must be valid even if another branch already satisfies the expression. Place the visible tables immediately after the opening (and other scan-first visuals), before supporting prose or folded material. Use each table marker once; it contains the contract ID, merge-base SHA, head SHA and table ID. Regenerate the plan and capture fresh evidence if either revision changes.
+
+Use an HTTPS Markdown image such as `![Screenshot: Settings dialog before](https://example.com/before.png)`, or a descriptive HTTPS Markdown link for a recording. Use synthetic/redacted data when capturing private applications; keep evidence accessible to authorized reviewers. A labeled screenshot or diagram embedded in a valid evidence table can also satisfy an assessed screenshot or diagram requirement. Other assessment-driven requirements still apply. Preflight returns the satisfied table IDs and actionable errors naming the missing requirement or invalid field.
+
+### Migrate a legacy contract
+
+Old `kind` policies remain supported; Publisher translates them to the same declarative evaluation model without changing their glob triggers or policy fingerprint. Studio's policy uses the declarative form. Older Publisher versions do not recognize the new shape; upgrade before committing a migrated target policy.
+
+| Legacy kind | Equivalent declarations |
+| --- | --- |
+| `ui` | One candidate table with State and After screenshot |
+| `ui-comparison` | One comparison table with State and distinct Before/After screenshots |
+| `tui` | `anyOf` sequence table (Scenario, distinct Start/End screenshots) or recording table (Scenario, Recording link) |
+| `performance` | One benchmark table with Workload, Metric, Unit, finite numeric Before/After, Environment and Reproduce text |
+
+Legacy policies keep their existing markers and descriptions: the unqualified marker is accepted if its table header identifies exactly one declaration. Use explicit table IDs in newly generated markers, especially for multiple tables with identical headers. The legacy reproduction field stays text to avoid rejecting existing descriptions; new policies can opt into the stricter inline-code field. Existing assessments remain valid against unchanged policy and Git pins; after a target policy migration regenerate the briefing and assessment.
+
+Preflight and review intake reject missing, duplicate, folded, stale, or malformed evidence tables. Draft publication remains unchanged. Publisher validates declared revisions and visible data shape, not artifact accessibility, provenance, semantic accuracy, workload equivalence, benchmark results or the truth of a Boolean assertion. It does not execute commands, fetch artifacts, or judge whether the evidence is sufficient. The author must inspect the rendered evidence and the reviewer must judge the claims. There is no silent waiver; adjust overbroad policy in a separate target-branch change.
