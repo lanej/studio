@@ -937,8 +937,8 @@ async function exerciseDiscovery(
   );
   await terminal.send("/morris-end\r");
   await terminal.wait(
-    () => !leadFooter().includes("¶ Morris") && leadFooter().includes("Attended"),
-    "Direct coding did not regain its attendance label",
+    () => !leadFooter().includes("¶ Morris") && !/\b(?:Attended|Unattended)\b/u.test(leadFooter()),
+    "Direct coding did not restore the default footer",
   );
 
   await terminal.send("/discoveries\r");

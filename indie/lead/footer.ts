@@ -375,9 +375,17 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
     branch === "" ? "" : theme.fg("syntaxType", `${symbols.branch} ${branch}`),
   );
   const reservedStatus = morrisStatus === "" ? primaryStatus : morrisPrimaryStatus;
-  const secondary = [...statuses].flatMap(([key, value]) =>
-    reservedStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
-  );
+  const secondary = [...statuses].flatMap(([key, value]) => {
+    if (reservedStatus.has(key) || value.trim() === "") {
+      return [];
+    }
+
+    if (key === FooterStatus.Attendance && value === AttendanceLabel.Attended) {
+      return [];
+    }
+
+    return [fit(value)];
+  });
   const left = [
     editor,
     task,
