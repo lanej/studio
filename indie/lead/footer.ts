@@ -380,7 +380,7 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
       return [];
     }
 
-    if (key === FooterStatus.Attendance && value === AttendanceLabel.Attended) {
+    if (key === String(FooterStatus.Attendance) && value === AttendanceLabel.Attended) {
       return [];
     }
 
