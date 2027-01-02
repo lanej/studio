@@ -35,7 +35,7 @@ async function git(cwd: string, args: string[]): Promise<string> {
   return r.stdout.trim();
 }
 
-async function fixture(conflicting = false) {
+async function fixture(conflicting = false, emptyCommit = false) {
   const root = await mkdtemp(join(tmpdir(), "octo-rebase-"));
   const remote = join(root, "remote.git"),
     seed = join(root, "seed");
@@ -49,6 +49,10 @@ async function fixture(conflicting = false) {
   await writeFile(join(seed, "policy.txt"), "timeout=60\n");
   await git(seed, ["commit", "-am", "target timeout"]);
   await git(seed, ["switch", "feature"]);
+  if (emptyCommit) {
+    await git(seed, ["commit", "--allow-empty", "-m", "intentional marker"]);
+  }
+
   await writeFile(
     join(seed, conflicting ? "policy.txt" : "readme.txt"),
     conflicting ? "timeout=90\n" : "feature docs\n",
@@ -134,7 +138,7 @@ function enroll(coordinator: ApplicationFixture) {
 }
 
 test("RPC rebase uses Git without an agent, pushes the linear result, verifies GitHub, and replays once", async () => {
-  const f = await fixture();
+  const f = await fixture(false, true);
   let agents = 0;
   const before = await f.source();
   const c = await createApplicationFixture(join(f.root, "state"), {
@@ -164,6 +168,11 @@ test("RPC rebase uses Git without an agent, pushes the linear result, verifies G
     assert.notEqual(done.resultHead, before.headSha);
     assert.equal(await git(f.remote, ["rev-parse", "feature"]), done.resultHead);
     await git(f.remote, ["merge-base", "--is-ancestor", before.targetSha, "feature"]);
+    assert.equal(
+      await git(f.remote, ["log", "--format=%s", "--reverse", `${before.targetSha}..feature`]),
+      "intentional marker\nfeature change",
+    );
+
     assert.equal((await client.requestRebase(request)).repair?.id, id);
     assert.equal(c.store.repairs.list().length, 1);
     assert.equal(c.store.tracking.agents()[0]?.sessionId, "owner");

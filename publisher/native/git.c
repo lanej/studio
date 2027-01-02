@@ -564,6 +564,40 @@ done:
   return value;
 }
 
+static int preserve_empty_commit(git_repository *repo, git_rebase *rebase,
+                                 const git_signature *committer) {
+  git_commit *original = NULL, *original_parent = NULL, *head = NULL;
+  git_tree *tree = NULL;
+  git_oid created;
+  size_t current = git_rebase_operation_current(rebase);
+  const git_rebase_operation *op = git_rebase_operation_byindex(rebase, current);
+  if (!op)
+    return GIT_ENOTFOUND;
+
+  int result = git_commit_lookup(&original, repo, &op->id);
+  if (result < 0 || git_commit_parentcount(original) != 1)
+    goto done;
+  result = git_commit_parent(&original_parent, original, 0);
+  if (result < 0 || !git_oid_equal(git_commit_tree_id(original), git_commit_tree_id(original_parent)))
+    goto done;
+
+  // libgit2 also reports EAPPLIED for commits that started empty. Only
+  // commits made empty by replay should be dropped from this detached repair.
+  if ((result = commit_lookup(&head, repo, "HEAD")) < 0 ||
+      (result = git_commit_tree(&tree, head)) < 0)
+    goto done;
+  const git_commit *parents[] = {head};
+  result = git_commit_create(&created, repo, "HEAD", git_commit_author(original), committer,
+                             git_commit_message_encoding(original), git_commit_message(original),
+                             tree, 1, parents);
+done:
+  git_tree_free(tree);
+  git_commit_free(head);
+  git_commit_free(original_parent);
+  git_commit_free(original);
+  return result;
+}
+
 static napi_value replay(napi_env env, git_repository *repo, const char **args) {
   git_rebase *rebase = NULL;
   git_annotated_commit *base = NULL;
@@ -605,12 +639,14 @@ static napi_value replay(napi_env env, git_repository *repo, const char **args) 
     }
     continuing = false;
     result = git_rebase_commit(&commit, rebase, NULL, signature, NULL, NULL);
+    if (result == GIT_EAPPLIED)
+      result = preserve_empty_commit(repo, rebase, signature);
     if (result == GIT_EUNMERGED) {
       const char *all[] = {NULL};
       value = conflicts(env, repo, all);
       goto done;
     }
-  } while (!result || result == GIT_EAPPLIED);
+  } while (!result);
   value = git_failure(env);
 done:
   git_annotated_commit_free(base);
