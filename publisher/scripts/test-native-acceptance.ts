@@ -117,6 +117,13 @@ try {
     initialization.stderr.toString() + initialization.stdout.toString(),
   );
   await access(join(gitFixture, ".publisher/pr-contract.json"));
+  await access(join(gitFixture, ".publisher/review-intake.json"));
+  const personal = Bun.spawnSync(
+    [binary, "pr", "evidence-init", "--scope", "personal", "--cwd", gitFixture],
+    { cwd: home, env: { ...env, PATH: emptyPath } },
+  );
+  assert(personal.exitCode === 0, personal.stderr.toString() + personal.stdout.toString());
+  await access(join(gitFixture, ".git/publisher-personal-evidence.json"));
   const artifact = Bun.spawnSync([binary, "lifecycle", "artifact"], {
     cwd: home,
     env,

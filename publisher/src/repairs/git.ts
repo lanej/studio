@@ -200,7 +200,7 @@ export class RebaseWorkspace {
       }
 
       try {
-        const bytes = git.blobBytes(this.directory, blob);
+        const bytes = git.blobBytes(this.directory, blob, "repair");
         if (bytes !== undefined) {
           const value = decoder.decode(bytes);
           if (!value.includes("\0")) {

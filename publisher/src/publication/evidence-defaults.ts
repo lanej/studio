@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { nativeGit, repositoryRoot } from "../git/repository.js";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, sep, posix } from "node:path";
@@ -111,22 +111,6 @@ function webId(config: string): string {
           .replace(/[^a-z0-9]+/gu, "-")
           .slice(0, 36);
   return "web-ui-" + slug + "-" + createHash("sha256").update(config).digest("hex").slice(0, 12);
-}
-
-function git(root: string, args: string[], maxBuffer: number): string {
-  return execFileSync("git", args, {
-    cwd: root,
-    env: {
-      ...process.env,
-      GIT_NO_LAZY_FETCH: "1",
-      GIT_NO_REPLACE_OBJECTS: "1",
-      GIT_OPTIONAL_LOCKS: "0",
-    },
-    encoding: "utf8",
-    timeout: 3000,
-    maxBuffer,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
 }
 
 function literalPath(path: string): boolean {
@@ -618,7 +602,7 @@ function detect(
 }
 
 export function personalEvidencePath(root: string): string {
-  const directory = realpathSync(git(root, ["rev-parse", "--absolute-git-dir"], 4096).trim());
+  const directory = realpathSync(nativeGit().metadataPath(root));
   const offset = relative(realpathSync(root), directory);
   if (
     !isAbsolute(offset) &&
@@ -679,25 +663,29 @@ export function initializeReviewDefaults(
     return preserved();
   }
 
-  let indexed: string[];
+  const git = nativeGit();
+  let indexed: ReturnType<typeof git.indexEntries>;
   try {
-    if (realpathSync(git(root, ["rev-parse", "--show-toplevel"], 4096).trim()) !== root) {
+    if (realpathSync(repositoryRoot(root)) !== root) {
       return { status: "unavailable" as const, reason: "Initialize from the Git worktree root." };
     }
 
-    indexed = git(root, ["ls-files", "--stage", "-z"], 2 * 1024 * 1024)
-      .split("\0")
-      .filter((line) => line !== "");
+    indexed = git.indexEntries(root);
   } catch {
     return {
       status: "unavailable" as const,
       reason: "Could not read the bounded local Git index; configure review intake manually.",
     };
   }
-  if (
-    !personal &&
-    indexed.some((line) => line.slice(line.indexOf("\t") + 1) === reviewIntakePath)
-  ) {
+
+  if (indexed === undefined) {
+    return {
+      status: "unavailable" as const,
+      reason: "Git index exceeds 20,000 entries; configure review intake manually.",
+    };
+  }
+
+  if (!personal && indexed.some(({ path }) => path === reviewIntakePath)) {
     return {
       status: "preserved" as const,
       path,
@@ -705,14 +693,7 @@ export function initializeReviewDefaults(
     };
   }
 
-  if (indexed.length > 20000) {
-    return {
-      status: "unavailable" as const,
-      reason: "Git index exceeds 20,000 entries; configure review intake manually.",
-    };
-  }
-
-  if (indexed.some((line) => /^[0-9]+ [a-f0-9]+ [123]\t/u.test(line))) {
+  if (indexed.some(({ stage }) => stage !== 0)) {
     return {
       status: "unavailable" as const,
       reason: "Resolve unmerged index entries before generating review intake.",
@@ -721,26 +702,20 @@ export function initializeReviewDefaults(
 
   const manifestPaths = new Set(
     indexed
-      .map((line) => line.slice(line.indexOf("\t") + 1))
+      .map(({ path }) => path)
       .filter((path) => ["package.json", "go.mod", "Cargo.toml"].includes(posix.basename(path))),
   );
   const viewrulePaths = new Set(
     indexed
-      .map((line) => line.slice(line.indexOf("\t") + 1))
+      .map(({ path }) => path)
       .filter((path) => isViewruleConfig(path) && literalPath(path) && !excluded(path, ignored)),
   );
-  const files = indexed.flatMap((line) => {
-    const match = /^100(?:644|755) ([a-f0-9]{40}(?:[a-f0-9]{24})?) 0\t([\s\S]+)$/u.exec(line);
-    const oid = match?.[1],
-      path = match?.[2];
-
-    return oid !== undefined && path !== undefined && literalPath(path) && !excluded(path, ignored)
-      ? [{ path, oid }]
-      : [];
-  });
+  const files = indexed
+    .filter(({ path, regular }) => regular && literalPath(path) && !excluded(path, ignored))
+    .map(({ path, oid }) => ({ path, oid }));
   const result = detect(files, manifestPaths, viewrulePaths, (file) => {
     try {
-      return git(root, ["cat-file", "blob", file.oid], 64 * 1024);
+      return git.blobBytes(root, file.oid, "evidence")?.toString("utf8");
     } catch {
       return undefined;
     }

@@ -18,7 +18,11 @@ interface GitLibrary {
   conflictPaths(cwd: string): string[];
   conflictBlobs(cwd: string, path: string): { base?: string; target?: string; replayed?: string };
   tracked(cwd: string, path: string): boolean;
-  blobBytes(cwd: string, oid: string): Buffer | undefined;
+  metadataPath(cwd: string): string;
+  indexEntries(
+    cwd: string,
+  ): { path: string; oid: string; stage: number; regular: boolean }[] | undefined;
+  blobBytes(cwd: string, oid: string, scope: "repair" | "evidence"): Buffer | undefined;
   isAncestor(cwd: string, base: string, head: string): boolean;
   rejectMerges(cwd: string, base: string, head: string): void;
   rebase(cwd: string, base: string, name: string, email: string): string[] | undefined;

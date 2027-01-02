@@ -240,6 +240,45 @@ static napi_value common_dir(napi_env env, git_repository *repo, const char **ar
   return text(env, git_repository_commondir(repo));
 }
 
+static napi_value metadata_path(napi_env env, git_repository *repo, const char **args) {
+  (void)args;
+  return text(env, git_repository_path(repo));
+}
+
+static napi_value index_entries(napi_env env, git_repository *repo, const char **args) {
+  (void)args;
+  git_index *index = NULL;
+  if (git_repository_index(&index, repo) < 0)
+    return git_failure(env);
+  napi_value array;
+  napi_create_array(env, &array);
+  size_t count = git_index_entrycount(index);
+  if (count > 20000) {
+    git_index_free(index);
+    return missing(env);
+  }
+  size_t bytes = 0;
+  for (size_t i = 0; i < count; i++) {
+    const git_index_entry *entry = git_index_get_byindex(index, i);
+    bytes += strlen(entry->path) + 64;
+    if (bytes > 2 * 1024 * 1024) {
+      git_index_free(index);
+      return failure(env, "Git index exceeds the evidence byte limit");
+    }
+    napi_value item, stage, regular;
+    napi_create_object(env, &item);
+    napi_create_uint32(env, (uint32_t)git_index_entry_stage(entry), &stage);
+    napi_get_boolean(env, entry->mode == GIT_FILEMODE_BLOB || entry->mode == GIT_FILEMODE_BLOB_EXECUTABLE, &regular);
+    napi_set_named_property(env, item, "path", text(env, entry->path));
+    napi_set_named_property(env, item, "oid", oid_text(env, &entry->id));
+    napi_set_named_property(env, item, "stage", stage);
+    napi_set_named_property(env, item, "regular", regular);
+    napi_set_element(env, array, (uint32_t)i, item);
+  }
+  git_index_free(index);
+  return array;
+}
+
 static napi_value status_paths(napi_env env, git_repository *repo, const char **args) {
   git_status_options options;
   git_status_options_init(&options, GIT_STATUS_OPTIONS_VERSION);
@@ -465,7 +504,7 @@ static napi_value blob_bytes(napi_env env, git_repository *repo, const char **ar
   size_t length;
   if (git_oid_fromstr(&oid, args[0]) < 0 || blob_length(&length, repo, &oid) < 0)
     return git_failure(env);
-  if (length > 256 * 1024)
+  if (length > (!strcmp(args[1], "evidence") ? 64 : 256) * 1024)
     return missing(env);
   if (git_blob_lookup(&blob, repo, &oid) < 0)
     return git_failure(env);
@@ -943,7 +982,12 @@ static void execute_network(napi_env env, void *data) {
     if (!result && !strcmp(request->operation, "push") && request->expected[0] && request->url[0] == '/') {
       result = push_local_with_lease(repo, request);
     } else if (!result) {
-      result = git_remote_create_anonymous(&remote, repo, request->url);
+      git_remote_create_options options;
+      git_remote_create_options_init(&options, GIT_REMOTE_CREATE_OPTIONS_VERSION);
+      options.repository = repo;
+      // Preserve the effective URL used to choose the atomic local lease path.
+      options.flags = GIT_REMOTE_CREATE_SKIP_INSTEADOF;
+      result = git_remote_create_with_opts(&remote, request->url, &options);
       if (!result)
         result = perform_network(remote, request);
     }
@@ -1029,6 +1073,8 @@ NAPI_MODULE_INIT() {
   git_libgit2_opts(GIT_OPT_SET_SERVER_CONNECT_TIMEOUT, 15000);
   git_libgit2_opts(GIT_OPT_SET_SERVER_TIMEOUT, 30000);
   static operation operations[] = {
+    {"metadataPath", 0, metadata_path, GIT_REPOSITORY_OPEN_NO_SEARCH},
+    {"indexEntries", 0, index_entries, GIT_REPOSITORY_OPEN_NO_SEARCH},
     {"commonDir", 0, common_dir, GIT_REPOSITORY_OPEN_CROSS_FS},
     {"statusPaths", 1, status_paths, GIT_REPOSITORY_OPEN_NO_SEARCH},
     {"stage", 1, stage, GIT_REPOSITORY_OPEN_NO_SEARCH},
@@ -1039,7 +1085,7 @@ NAPI_MODULE_INIT() {
     {"conflictPaths", 0, conflicts, GIT_REPOSITORY_OPEN_NO_SEARCH},
     {"conflictBlobs", 1, conflicts, GIT_REPOSITORY_OPEN_NO_SEARCH},
     {"tracked", 1, tracked, GIT_REPOSITORY_OPEN_NO_SEARCH},
-    {"blobBytes", 1, blob_bytes, GIT_REPOSITORY_OPEN_NO_SEARCH},
+    {"blobBytes", 2, blob_bytes, GIT_REPOSITORY_OPEN_NO_SEARCH},
     {"isAncestor", 2, ancestor, GIT_REPOSITORY_OPEN_NO_SEARCH},
     {"rejectMerges", 2, reject_merges, GIT_REPOSITORY_OPEN_NO_SEARCH},
     {"rebase", 3, replay, GIT_REPOSITORY_OPEN_NO_SEARCH},
