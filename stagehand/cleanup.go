@@ -48,7 +48,7 @@ type cleanupRequest struct {
 	Presentation    *prunePresentation
 	Args            []string
 	Capture         bool
-	Registered      []string // Common Git directories for the initial --all scan.
+	Registered      []string // Common Git directories to scan instead of filesystem discovery.
 	Repositories    []string
 	ForceTaskID     string
 	Force           bool
@@ -254,8 +254,8 @@ func (p *policy) runCleanup(request cleanupRequest) (result cleanupResult, resul
 	return result, err
 }
 
-func (p *policy) prune(args []string) (int, error) { return p.pruneTarget(args, nil) }
-func (p *policy) pruneTarget(args []string, finishing *task) (status int, resultErr error) {
+func (p *policy) prune(args []string) (int, error) { return p.pruneTarget(args, nil, nil) }
+func (p *policy) pruneTarget(args []string, finishing *task, recovery *allocationPrune) (status int, resultErr error) {
 	cleanArgs, options, parseErr := pruneArguments(args)
 	if parseErr != nil {
 		return 2, parseErr
@@ -280,7 +280,7 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	var archived map[string]pruneArchiveCandidate
 
 	if finishing == nil && !options.force && !contains(cleanArgs, "--wip-push") &&
-		!contains(cleanArgs, "--accept-dirty") && !contains(cleanArgs, "--accept-ignored") {
+		!contains(cleanArgs, "--accept-dirty") {
 		var archiveErr error
 
 		archived, archiveErr = p.pruneArchivedCandidates(config.ArchiveCleanup)
@@ -303,6 +303,9 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 	archiveFields := archiveCandidateFields(archived)
 
 	var registered []string
+	if recovery != nil && !all {
+		registered = []string{recovery.common}
+	}
 
 	var staleRepositories []staleRepository
 
@@ -490,6 +493,10 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 			path, pathOK := row["path"].(string)
 			if !pathOK {
 				return 1, errors.New("missing checkout path")
+			}
+
+			if recovery != nil && (within(recovery.source, path) || within(recovery.cwd, path) || within(recovery.destination, path)) {
+				continue
 			}
 
 			if action == "remove-registration" || options.force {
@@ -681,6 +688,17 @@ func (p *policy) pruneTarget(args []string, finishing *task) (status int, result
 		}
 
 		return 1, errors.New("checkout removal could not be confirmed")
+	}
+
+	if recovery != nil {
+		summary := "automatic prune"
+		if status != 0 {
+			summary = "incomplete automatic prune"
+		}
+
+		_, err := fmt.Fprintf(os.Stderr, "stagehand: %s removed %d worktree(s), rechecking capacity\n", summary, len(applied.Removed))
+
+		return status, err
 	}
 
 	report["outcome"] = "applied"
@@ -879,6 +897,20 @@ func (p *policy) cleanupInventory(args []string) (int, error) {
 }
 
 func writeCleanupInventory(out *bufio.Writer, state inventory) error {
+	// An ignored child checkout is invisible to the parent's Git status.
+	parents := map[gitText]bool{}
+
+	for _, row := range state.Worktrees {
+		path, ok := row["worktree"].(gitText)
+		if !ok {
+			continue
+		}
+
+		for dir := filepath.Dir(string(path)); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			parents[gitText(dir)] = true
+		}
+	}
+
 	for _, row := range state.Worktrees {
 		for _, key := range []string{"worktree", "HEAD", "locked", "prunable", "commitTime", "sizeKey", "verified", "task"} {
 			if value, exists := row[key]; exists {
@@ -896,6 +928,12 @@ func writeCleanupInventory(out *bufio.Writer, state inventory) error {
 				if _, writeErr := fmt.Fprintf(out, "%s%c", field, 0); writeErr != nil {
 					return writeErr
 				}
+			}
+		}
+
+		if path, ok := row["worktree"].(gitText); ok && parents[path] {
+			if _, err := out.WriteString("nested\x00"); err != nil {
+				return err
 			}
 		}
 

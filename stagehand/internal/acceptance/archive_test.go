@@ -138,15 +138,7 @@ func TestArchiveCleanup(t *testing.T) {
 	f.run("sqlite3", database, "DELETE FROM threads WHERE id='sibling';")
 	lifecycleRemove(f, filepath.Join(path, "valuable"))
 	f.write(filepath.Join(f.repo, ".git", "info", "exclude"), "private\n")
-	f.write(filepath.Join(path, "private"), "valuable ignored artifact\n")
-	f.call(append(pruneArgs, "--apply")...)
-
-	if _, err := os.Stat(filepath.Join(path, "private")); err != nil {
-		t.Fatal(err)
-	}
-
-	lifecycleRemove(f, filepath.Join(path, "private"))
-
+	f.write(filepath.Join(path, "private"), "ignored output\n")
 	report = f.call(append(pruneArgs, "--apply")...)
 	removed := lifecycleRow(t, report, "worktrees", "path", path)
 	lifecycleCheck(t, removed["outcome"] == "removed", "expected confirmed removal: %v", removed)

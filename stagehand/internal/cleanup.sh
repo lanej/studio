@@ -11,7 +11,6 @@ REFRESH=0
 WIP_PUSH=0
 FORCE=0
 ACCEPT_DIRTY=0
-ACCEPT_IGNORED=0
 ACCEPT_UNMERGED=0
 ACCEPT_RECENT=0
 JSON=0
@@ -40,7 +39,7 @@ Discovery stops at each repository; repositories nested inside it are excluded.
 
 By default, only idle, clean worktrees merged into their repository's base branch whose
 HEAD commit is older than the age threshold are eligible. Primary and locked worktrees are
-retained, as are ignored files other than disposable dependency/build caches.
+retained. Git removes ignored files with the checkout, including ignored .env files.
 Requires lsof to check for processes using a worktree. Dry-run by default;
 eligibility is checked again before removal. Branches are never deleted.
 When archive cleanup is enabled, an exact Codex owner archived past the grace
@@ -58,12 +57,11 @@ rebase integration. Detached non-ancestor commits are retained.
 With --wip-push, idle worktrees can instead be preserved on unique wip/cleanup
 branches, including dirty and unmerged work. Only GitHub push URLs owned by
 explicitly approved owners are allowed. Changes are committed, pushed, and verified before
-removal. The age threshold applies to HEAD before the WIP commit. Ignored
-artifacts, locks, active processes, and unfinished Git operations still prevent
+removal. The age threshold applies to HEAD before the WIP commit. Ignored files are
+not backed up. Locks, active processes, and unfinished Git operations still prevent
 cleanup. Dry-run shows the proposed recovery branch without committing or pushing.
 Each --accept-* flag relaxes only its named check:
 --accept-dirty discards tracked edits, untracked files, and hidden index edits.
---accept-ignored discards ignored artifacts beyond disposable build caches.
 --accept-unmerged accepts HEAD retained by the checkout's named local branch.
 --accept-recent bypasses the age threshold, including with --wip-push.
 --force bypasses all retention checks in bulk or targeted mode, including
@@ -74,7 +72,7 @@ a positive age threshold in force mode. Missing checkouts qualify for registrati
 Primary checkouts, unrelated nested checkouts and changed registration identities
 are not removed. Explicit selection filters still apply. Force can discard
 unreferenced commits and local files. Preview is the default; add -y to remove.
---force, --accept-dirty, --accept-ignored, and --accept-unmerged exclude
+--force, --accept-dirty and --accept-unmerged exclude
 --wip-push. All branches are preserved.
 
 Shows allocated disk usage; the combined reclaimable total includes only
@@ -114,7 +112,7 @@ Codex's local state database without modifying it; unavailable metadata is label
              Bare values and B are bytes; fractional values are accepted.
   --wip-push preserve work on an explicitly approved remote before removal
   --accept-dirty     discard tracked edits, untracked files, and hidden index edits
-  --accept-ignored   discard ignored artifacts beyond disposable build caches
+  --accept-ignored   deprecated compatibility option with no effect
   --accept-unmerged  accept unmerged HEAD retained by the checkout's local branch
   --accept-recent    bypass the age threshold
   --force    bypass retention policy, not minimum HEAD age or selection filters
@@ -202,7 +200,7 @@ while getopts ":a:b:yh-:" opt; do
                wip-push) WIP_PUSH=1 ;;
                force) FORCE=1 ;;
                accept-dirty) ACCEPT_DIRTY=1 ;;
-               accept-ignored) ACCEPT_IGNORED=1 ;;
+               accept-ignored) : ;;
                accept-unmerged) ACCEPT_UNMERGED=1 ;;
                accept-recent) ACCEPT_RECENT=1 ;;
                json) JSON=1 ;;
@@ -241,10 +239,10 @@ if [[ "$FORCE" -eq 1 && "$WIP_PUSH" -eq 1 ]]; then
     exit 1
 fi
 if [[ "$FORCE" -eq 1 ]]; then
-    ACCEPT_DIRTY=1 ACCEPT_IGNORED=1 ACCEPT_UNMERGED=1 ACCEPT_RECENT=0
+    ACCEPT_DIRTY=1 ACCEPT_UNMERGED=1 ACCEPT_RECENT=0
 fi
-if [[ "$WIP_PUSH" -eq 1 && ( "$ACCEPT_DIRTY" -eq 1 || "$ACCEPT_IGNORED" -eq 1 || "$ACCEPT_UNMERGED" -eq 1 ) ]]; then
-    echo "error: --accept-dirty, --accept-ignored, and --accept-unmerged exclude --wip-push" >&2
+if [[ "$WIP_PUSH" -eq 1 && ( "$ACCEPT_DIRTY" -eq 1 || "$ACCEPT_UNMERGED" -eq 1 ) ]]; then
+    echo "error: --accept-dirty and --accept-unmerged exclude --wip-push" >&2
     exit 1
 fi
 if [[ "$JSON" -eq 1 && "$APPLY" -eq 1 ]]; then
@@ -1002,7 +1000,7 @@ print_json() {
         printf '%s\0' "$repo" >> "$scratch/json-repositories"
     done
     "$WORKTREE_MANAGER_EXECUTABLE" internal-cleanup-json "$scratch" "$ROOT" "$AGE_HOURS" "$errors" \
-        "$ACCEPT_DIRTY" "$ACCEPT_IGNORED" "$ACCEPT_UNMERGED" "$ACCEPT_RECENT" "$MIN_SIZE_KIB"
+        "$ACCEPT_DIRTY" "$ACCEPT_UNMERGED" "$ACCEPT_RECENT" "$MIN_SIZE_KIB"
 
 }
 
@@ -1141,23 +1139,6 @@ inspect_git_state() {
     done
 }
 
-inspect_ignored_files() {
-    local path="$1" ignored
-    if ! git -C "$path" ls-files --others --ignored --exclude-standard --directory -z \
-        > "$scratch/ignored" 2>/dev/null; then
-        CHECK_REASON="ignored-file check failed"; return 1
-    fi
-    while IFS= read -r -d '' ignored; do
-        case "$ignored" in
-            node_modules/*|*/node_modules/*|.venv/*|*/.venv/*|target/*|*/target/*|\
-            .next/*|*/.next/*|__pycache__/*|*/__pycache__/*|.pytest_cache/*|*/.pytest_cache/*|\
-            .mypy_cache/*|*/.mypy_cache/*|.ruff_cache/*|*/.ruff_cache/*) ;;
-            *) [[ "$ACCEPT_IGNORED" -eq 1 ]] || { CHECK_REASON="ignored files"; return 1; }
-               CHECK_ACCEPTED_IGNORED=1 ;;
-        esac
-    done < "$scratch/ignored"
-}
-
 inspect_index_flags() {
     local path="$1" entry
     # WARN: Status can hide tracked edits under these flags; --accept-dirty permits discarding them.
@@ -1214,13 +1195,21 @@ restore_task_lock() {
     fi
 }
 
+inspect_registration() {
+    local path="$1" head="$2"
+    if ! CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-registration-check "$REPOSITORY" "$path" "$head" 2>&1)"; then
+        CHECK_REASON="registration check failed: $CHECK_REASON"
+        return 1
+    fi
+}
+
 inspect_worktree() {
     local path="$1" locked="$2" saved_head="${3:-}" head top status commit_ts merge_status=0 branch_status=0 key slug head_tree base_tree branch branch_head conflict_base
     CHECK_REASON=""
     CHECK_DIRTY=0 CHECK_PUSH_URL="" CHECK_PUSH_REMOTE="" CHECK_WIP_BRANCH=""
     CHECK_MERGE="merged"
     CHECK_SIZE_MEASURED=0 CHECK_SIZE_KIB="" CHECK_SIZE_AGE="-"
-    CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_IGNORED=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
+    CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
     CHECK_ACCEPTED_TASK=0
     CHECK_TASK_PROTECTION=""
     local task_status=0
@@ -1239,6 +1228,7 @@ inspect_worktree() {
         *) CHECK_REASON="task protection check failed"; return 1 ;;
     esac
     [[ "$path" == "$PRIMARY_WORKTREE" ]] && { CHECK_REASON="primary"; return 1; }
+    [[ "${scan_nested:-0}" == 0 ]] || { CHECK_REASON="checkout contains a separately registered worktree"; return 1; }
     # The configured Treehouse pool keeps these slots warm between tasks.
     # Its own return/prune commands own their lifecycle, including idle slots.
     if [[ "$path" == "$PRIMARY_WORKTREE"/.worktrees/.treehouse/* ]]; then
@@ -1344,18 +1334,15 @@ inspect_worktree() {
         fi
         [[ "$ACCEPT_DIRTY" -eq 0 ]] || CHECK_ACCEPTED_DIRTY=1
     fi
-    inspect_ignored_files "$path" || return 1
     inspect_minimum_size "$path" || return 1
     # A later candidate may become busy while earlier worktrees are removed.
     [[ "$RECHECK" -eq 0 ]] || load_activity
     inspect_activity "$path" || return 1
     if [[ "$RECHECK" -eq 1 ]]; then
-        # WARN: Ordinary removal can discard ignored files and hidden edits created during the activity check.
+        inspect_registration "$path" "$head" || return 1
+        # WARN: Ordinary removal can discard hidden edits created during the activity check.
         if [[ "$ACCEPT_DIRTY" -eq 0 ]]; then
             inspect_index_flags "$path" || return 1
-        fi
-        if [[ "$ACCEPT_IGNORED" -eq 0 ]]; then
-            inspect_ignored_files "$path" || return 1
         fi
         # WHY: Native --force bypasses Git's dirty-index refusal; refresh Git state after the slower checks.
         inspect_git_state "$path" || return 1
@@ -1391,7 +1378,7 @@ save_wip_worktree() {
         CHECK_REASON="snapshot check failed"; return 1
     fi
     # Hooks can change working files. Recheck cleanliness, locks, operations,
-    # ignored artifacts, and processes both before and after publication.
+    # and processes both before and after publication.
     if ! inspect_worktree "$path" 0 "$saved_head"; then
         return 1
     fi
@@ -1417,7 +1404,6 @@ save_wip_worktree() {
 describe_accepted_conditions() {
     CHECK_ACCEPTED_CONDITIONS=""
     [[ "$CHECK_ACCEPTED_DIRTY" -eq 0 ]] || CHECK_ACCEPTED_CONDITIONS+="dirty,"
-    [[ "$CHECK_ACCEPTED_IGNORED" -eq 0 ]] || CHECK_ACCEPTED_CONDITIONS+="ignored,"
     [[ "$CHECK_ACCEPTED_UNMERGED" -eq 0 ]] || CHECK_ACCEPTED_CONDITIONS+="unmerged,"
     [[ "$CHECK_ACCEPTED_RECENT" -eq 0 ]] || CHECK_ACCEPTED_CONDITIONS+="recent,"
     if [[ "$CHECK_ACCEPTED_TASK" -eq 1 ]]; then
@@ -1461,15 +1447,12 @@ inspect_force() {
     local path="$1" head="$2"
     CHECK_REASON="" CHECK_SIZE_MEASURED=0 CHECK_SIZE_KIB="" CHECK_SIZE_AGE="-"
     CHECK_AGE="" CHECK_MERGE="forced" CHECK_PUSH_URL="" CHECK_WIP_BRANCH=""
-    CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_IGNORED=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
+    CHECK_ACCEPTED_DIRTY=0 CHECK_ACCEPTED_UNMERGED=0 CHECK_ACCEPTED_RECENT=0
     CHECK_ACCEPTED_TASK=0 CHECK_TASK_PROTECTION=""
     CHECK_ARCHIVE_TASK="" CHECK_ARCHIVED_AT=""
     force_in_preview "$path" "$head" || return 1
     if [[ "$APPLY" -eq 1 || "${scan_verified:-0}" != 1 ]]; then
-        if ! CHECK_REASON="$("$WORKTREE_MANAGER_EXECUTABLE" internal-force-check "$REPOSITORY" "$path" "$head" 2>&1)"; then
-            CHECK_REASON="registration check failed: $CHECK_REASON"
-            return 1
-        fi
+        inspect_registration "$path" "$head" || return 1
     fi
     inspect_force_age "$head" || return 1
     inspect_minimum_size "$path"
@@ -1535,8 +1518,6 @@ evaluate() {
         add_row force-remove "retention checks overridden; discard local files" "$size" "$path" "$REPOSITORY" "${BASE_BRANCH:--}" "$MEASURED_AGE" - "$MEASURED_KIB" "$age_seconds" "" "$head"
     elif [[ "$ACCEPT_DIRTY" -eq 1 ]]; then
         add_row force-remove "$CHECK_MERGE; discard local files" "$size" "$path" "$REPOSITORY" "$BASE_BRANCH" "$MEASURED_AGE" "-" "$MEASURED_KIB" "$CHECK_AGE" "$CHECK_ACCEPTED_CONDITIONS"
-    elif [[ "$ACCEPT_IGNORED" -eq 1 ]]; then
-        add_row remove "$CHECK_MERGE; discard ignored artifacts" "$size" "$path" "$REPOSITORY" "$BASE_BRANCH" "$MEASURED_AGE" "-" "$MEASURED_KIB" "$CHECK_AGE" "$CHECK_ACCEPTED_CONDITIONS"
     else
         local archive_reason=""
         [[ -z "$CHECK_ARCHIVED_AT" ]] || archive_reason="; Codex owner archived at $CHECK_ARCHIVED_AT"
@@ -1615,8 +1596,8 @@ evaluate_stale() {
     removal_primaries+=("$PRIMARY_WORKTREE") removal_urls+=("") removal_branches+=("") removal_stale_heads+=("$head") removal_force_heads+=("")
 }
 
-# Keep workers independent even when Git emits conflicts or an ignored-file
-# listing. The parent alone owns final row order, counters and terminal output.
+# Keep workers independent even when Git emits conflicts.
+# The parent alone owns final row order, counters and terminal output.
 preview_worker() {
     local scratch="$1" preview_worker_running=1
     shift
@@ -1833,7 +1814,7 @@ scan_repository() {
     local REPOSITORY="$1" BASE_BRANCH="$REQUESTED_BASE" PRIMARY_WORKTREE="" candidate path="" head="" locked=0 prunable=0 line
     local common="${repository_ids[repositories_checked]}"
     local listing="${scan_listings[repositories_checked]}" scan_base_id="${scan_ids[repositories_checked]}"
-    local scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
+    local scan_head="" scan_commit_time="" scan_verified=0 scan_nested=0 scan_size_key="" scan_task=""
     if [[ -n "$scan_base_id" ]]; then
         [[ -z "${scan_bases[repositories_checked]}" ]] || BASE_BRANCH="${scan_bases[repositories_checked]}"
     fi
@@ -1874,7 +1855,7 @@ scan_repository() {
         if [[ -z "$line" ]]; then
             [[ -z "$path" ]] || check_worktree "$path" "$locked" "$head" "$prunable"
             path="" head="" locked=0 prunable=0
-            scan_head="" scan_commit_time="" scan_verified=0 scan_size_key="" scan_task=""
+            scan_head="" scan_commit_time="" scan_verified=0 scan_nested=0 scan_size_key="" scan_task=""
             continue
         fi
         case "$line" in
@@ -1891,6 +1872,7 @@ scan_repository() {
                 ;;
             sizeKey\ *) scan_size_key="${line#sizeKey }" ;;
             verified) scan_verified=1 ;;
+            nested) scan_nested=1 ;;
             task\ *) scan_task="${line#task }" ;;
         esac
     done < "$listing"
@@ -2136,8 +2118,6 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
     if [[ "$ACCEPT_DIRTY" -eq 1 ]]; then
         remove_options+=(--force)
         echo "Force-removing $path; local files will be discarded"
-    elif [[ "$ACCEPT_IGNORED" -eq 1 ]]; then
-        echo "Removing $path; ignored artifacts will be discarded"
     else
         echo "Removing $path"
     fi
@@ -2155,7 +2135,7 @@ for (( i=0; i<${#to_remove[@]}; i++ )); do
         # Keep Git's task lock through the last owner lookup and file checks.
         load_activity
         inspected_head="$CHECK_HEAD"
-        if ! inspect_activity "$path" || ! inspect_index_flags "$path" || ! inspect_ignored_files "$path" \
+        if ! inspect_activity "$path" || ! inspect_index_flags "$path" \
             || ! inspect_git_state "$path" || [[ "$CHECK_HEAD" != "$inspected_head" ]]; then
             report_event retained "$path" "$REPOSITORY" "activity, files, or Git state changed during archive verification"
             echo "Retaining $path: activity, files, or Git state changed during archive verification" >&2

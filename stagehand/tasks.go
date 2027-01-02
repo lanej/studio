@@ -440,7 +440,46 @@ func (p *policy) taskResult(command string, t task, machine, compact bool) error
 	return p.result(command, result, machine)
 }
 
-func (p *policy) create(command string, args []string) (status int, resultErr error) {
+type allocationPrune struct {
+	common, source, destination, cwd string
+	global                           bool
+}
+
+func (r *allocationPrune) plan(full []budgetCheck) bool {
+	for _, check := range full {
+		if check.maximum.Sign() == 0 {
+			return false
+		}
+
+		r.global = r.global || check.global
+	}
+
+	return true
+}
+
+func (p *policy) create(command string, args []string) (int, error) {
+	var recovery allocationPrune
+
+	status, err := p.tryCreate(command, args, &recovery)
+	if err != nil || recovery.common == "" {
+		return status, err
+	}
+
+	// Prune acquires repository locks in its own order. Retry admission from
+	// scratch after it releases them, without reserving the recovered space.
+	pruneArgs := []string{"--apply", "--json"}
+	if recovery.global {
+		pruneArgs = append(pruneArgs, "--all")
+	}
+
+	if _, pruneErr := p.pruneTarget(pruneArgs, nil, &recovery); pruneErr != nil {
+		return 1, fmt.Errorf("pruning for allocation: %w", pruneErr)
+	}
+
+	return p.tryCreate(command, args, nil)
+}
+
+func (p *policy) tryCreate(command string, args []string, recovery *allocationPrune) (status int, resultErr error) {
 	args, machine := jsonFlag(args)
 	caller := currentCaller()
 
@@ -510,15 +549,6 @@ func (p *policy) create(command string, args []string) (status int, resultErr er
 		return 1, err
 	}
 
-	capacity, err := p.capacityAt(common, state, true)
-	if err != nil {
-		return 1, err
-	}
-
-	if capacity != 0 {
-		return 1, errBudgetFull
-	}
-
 	options := allocationOptions{repo: *repo, common: common, agent: *agent, branch: *branch, path: *destination}
 
 	if *destination == "" {
@@ -539,6 +569,30 @@ func (p *policy) create(command string, args []string) (status int, resultErr er
 		if errors.Is(err, errAllocationRejected) {
 			return 2, err
 		}
+
+		return 1, err
+	}
+
+	full, err := p.fullBudgets(common, state)
+	if err != nil {
+		return 1, err
+	}
+
+	if len(full) > 0 {
+		if recovery == nil || !recovery.plan(full) {
+			_, reportErr := reportBudgets(full, true)
+			return 1, errors.Join(errBudgetFull, reportErr)
+		}
+
+		recovery.common = common
+
+		recovery.source, err = canonical(*repo)
+		if err != nil {
+			return 1, err
+		}
+
+		recovery.destination = allocation.path
+		recovery.cwd, err = canonical(".")
 
 		return 1, err
 	}
@@ -655,7 +709,7 @@ func (p *policy) finish(args []string) (int, error) {
 		}
 	}
 
-	status, err := p.pruneTarget([]string{"--worktree", path, "-b", "HEAD", "--accept-recent", "--accept-unmerged", "--apply", "--json"}, &t)
+	status, err := p.pruneTarget([]string{"--worktree", path, "-b", "HEAD", "--accept-recent", "--accept-unmerged", "--apply", "--json"}, &t, nil)
 	if err != nil || status != 0 {
 		return status, err
 	}

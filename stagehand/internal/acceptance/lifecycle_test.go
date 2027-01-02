@@ -691,6 +691,9 @@ func TestFinishFromSubdirectory(t *testing.T) {
 	f.fail(f.binary, "finish", path)
 	f.env["CODEX_THREAD_ID"] = "owner"
 	f.fail(f.binary, "finish", sub)
+	f.write(filepath.Join(f.repo, ".git", "info", "exclude"), "custom-output/\n")
+	f.mkdir(filepath.Join(sub, "custom-output"))
+	f.write(filepath.Join(sub, "custom-output", "bundle.js"), "generated")
 	f.write(filepath.Join(path, "dirty"), "keep")
 	f.fail(f.binary, "finish", path)
 	lifecycleCheck(t, strings.Contains(f.git("worktree", "list", "--porcelain"), "locked worktree-manager:"), "failed finish lost lock")
@@ -711,4 +714,77 @@ func TestFinishPrefersCurrentRegistration(t *testing.T) {
 	lifecycleCheck(t, !f.exists(path) && f.exists(moved), "finish confused reused checkout path")
 	f.git("show-ref", "--verify", "refs/heads/"+lifecycleString(t, replacement, "branch"))
 	f.call("finish", moved)
+}
+
+func TestAllocationPrunesAtCapacity(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	old := filepath.Join(f.root, "merged")
+	f.git("worktree", "add", "-b", "merged", old)
+	other := filepath.Join(f.root, "other")
+	f.project(other, "main")
+	unrelated := filepath.Join(f.root, "unrelated")
+	f.gitAt(other, "worktree", "add", "-b", "unrelated", unrelated)
+	policyRun(f, other, true, nil, "refresh")
+	f.call("limits", "--max-worktrees", "2")
+	first := f.call("start", "active")
+	active := lifecycleString(t, first, "path")
+	lifecycleCheck(t, f.exists(old), "pruned below capacity")
+
+	f.fail(f.binary, "create", "--branch", "merged")
+	lifecycleCheck(t, f.exists(old), "invalid branch triggered cleanup")
+
+	second := f.call("create", "--branch", "second")
+	lifecycleCheck(t, !f.exists(old) && f.exists(active) && f.exists(lifecycleString(t, second, "path")), "wrong local cleanup: %v", second)
+	lifecycleCheck(t, f.exists(unrelated), "local limit triggered global cleanup")
+	f.git("show-ref", "--verify", "refs/heads/merged")
+	denied := f.fail(f.binary, "start", "blocked", "--json")
+	lifecycleCheck(t, lifecycleObject(t, lifecycleJSON(t, denied.stdout)["error"])["code"] == "budget_full", "lost budget error: %+v", denied)
+	lifecycleCheck(t, strings.Count(denied.stderr, "automatic prune") == 1, "expected one prune: %+v", denied)
+	lifecycleCheck(t, f.exists(active) && f.execute(f.repo, f.gitBinary, "show-ref", "--verify", "refs/heads/blocked").code != 0, "blocked allocation mutated worktrees")
+}
+
+func TestStartPrunesGlobalBudget(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	other := filepath.Join(f.root, "other")
+	f.project(other, "main")
+	old := filepath.Join(f.root, "other-merged")
+	f.gitAt(other, "worktree", "add", "-b", "merged", old)
+	policyRun(f, other, true, nil, "refresh")
+	f.call("limits", "--global", "--max-worktrees", "1")
+	created := f.call("start", "next")
+	lifecycleCheck(t, !f.exists(old) && f.exists(lifecycleString(t, created, "path")), "global capacity not reclaimed: %v", created)
+}
+
+func TestAllocationProtectsSourceAndHonorsZeroBudget(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	source := filepath.Join(f.root, "source")
+	old := filepath.Join(f.root, "old")
+	f.git("worktree", "add", "-b", "source", source)
+	f.git("worktree", "add", "-b", "old", old)
+	f.call("limits", "--max-worktrees", "0")
+	f.fail(f.binary, "start", "impossible")
+	lifecycleCheck(t, f.exists(old) && f.exists(source), "zero budget triggered cleanup")
+
+	f.mkdir(filepath.Join(old, "node_modules"))
+	f.write(filepath.Join(old, "node_modules", "output"), strings.Repeat("x", 65536))
+	f.call("limits", "--max-worktrees", "off", "--max-bytes", "48KiB")
+	created := f.call("create", "--repo", source, "--branch", "from-source")
+	lifecycleCheck(t, f.exists(source) && !f.exists(old) && f.exists(lifecycleString(t, created, "path")), "byte budget cleanup removed the wrong checkout: %v", created)
+}
+
+func TestAllocationRetainsNestedRegistration(t *testing.T) {
+	f := newFixture(t)
+	lifecycleInit(f)
+	outer := filepath.Join(f.root, "outer")
+	child := filepath.Join(outer, ".worktrees", "child")
+	f.git("worktree", "add", "-b", "outer", outer)
+	f.git("worktree", "add", "-b", "child", child)
+	f.write(filepath.Join(child, "tracked"), "unfinished")
+	f.call("limits", "--max-worktrees", "2")
+	denied := f.execute(f.repo, f.binary, "start", "blocked", "--json")
+	lifecycleCheck(t, f.exists(child) && f.read(filepath.Join(child, "tracked")) == "unfinished" && strings.Contains(f.git("worktree", "list", "--porcelain"), "worktree "+child+"\n"), "nested checkout lost: %+v", denied)
+	lifecycleCheck(t, denied.code == 1 && lifecycleObject(t, lifecycleJSON(t, denied.stdout)["error"])["code"] == "budget_full", "unexpected allocation: %+v", denied)
 }

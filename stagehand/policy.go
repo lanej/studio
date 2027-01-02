@@ -648,54 +648,60 @@ func (p *policy) status() (int, error) {
 	return 0, nil
 }
 
-func (p *policy) capacity(state inventory, block bool) (int, error) {
-	return p.capacityAt("", state, block)
+type budgetCheck struct {
+	description     string
+	actual, maximum *big.Int
+	global          bool
 }
 
-func (p *policy) capacityAt(directory string, state inventory, block bool) (int, error) {
-	type check struct {
-		description     string
-		actual, maximum *big.Int
-	}
-
-	checks := []check{}
-
-	count, err := p.localLimit(directory, "worktree.limit", false)
+func (p *policy) capacity(state inventory, block bool) (int, error) {
+	full, err := p.fullBudgets("", state)
 	if err != nil {
 		return 1, err
 	}
 
+	return reportBudgets(full, block)
+}
+
+func (p *policy) fullBudgets(directory string, state inventory) ([]budgetCheck, error) {
+	checks := []budgetCheck{}
+
+	count, err := p.localLimit(directory, "worktree.limit", false)
+	if err != nil {
+		return nil, err
+	}
+
 	if count != nil {
-		checks = append(checks, check{"repository linked worktrees", big.NewInt(int64(state.LinkedCount)), count})
+		checks = append(checks, budgetCheck{"repository linked worktrees", big.NewInt(int64(state.LinkedCount)), count, false})
 	}
 
 	maximum, err := p.localLimit(directory, "worktree.maxBytes", true)
 	if err != nil {
-		return 1, err
+		return nil, err
 	}
 
 	if maximum != nil {
 		used, allocatedErr := allocated(paths(state))
 		if allocatedErr != nil {
-			return 1, allocatedErr
+			return nil, allocatedErr
 		}
 
-		checks = append(checks, check{"repository allocated bytes", used, maximum})
+		checks = append(checks, budgetCheck{"repository allocated bytes", used, maximum, false})
 	}
 
 	limits, err := readLimits()
 	if err != nil {
-		return 1, err
+		return nil, err
 	}
 
 	if len(limits) > 0 {
 		if _, refreshErr := p.refreshDiscovery(); refreshErr != nil {
-			return 1, refreshErr
+			return nil, refreshErr
 		}
 
 		records, err := p.records()
 		if err != nil {
-			return 1, err
+			return nil, err
 		}
 
 		count := 0
@@ -703,12 +709,12 @@ func (p *policy) capacityAt(directory string, state inventory, block bool) (int,
 
 		for _, row := range records {
 			if row["available"] != true {
-				return 1, fmt.Errorf("cannot evaluate global budget: %v: %v", row["common_gitdir"], row["error"])
+				return nil, fmt.Errorf("cannot evaluate global budget: %v: %v", row["common_gitdir"], row["error"])
 			}
 
 			current, err := asInventory(row)
 			if err != nil {
-				return 1, err
+				return nil, err
 			}
 
 			count += current.LinkedCount
@@ -716,37 +722,43 @@ func (p *policy) capacityAt(directory string, state inventory, block bool) (int,
 		}
 
 		if limit := limits["max_worktrees"]; limit != nil {
-			checks = append(checks, check{"global linked worktrees", big.NewInt(int64(count)), limit})
+			checks = append(checks, budgetCheck{"global linked worktrees", big.NewInt(int64(count)), limit, true})
 		}
 
 		if limit := limits["max_bytes"]; limit != nil {
 			used, err := allocated(allPaths)
 			if err != nil {
-				return 1, err
+				return nil, err
 			}
 
-			checks = append(checks, check{"global allocated bytes", used, limit})
+			checks = append(checks, budgetCheck{"global allocated bytes", used, limit, true})
 		}
 	}
 
-	exceeded := false
+	var full []budgetCheck
 
 	for _, check := range checks {
 		if check.actual.Cmp(check.maximum) >= 0 {
-			exceeded = true
-
-			suffix := "; next cooperating allocation will be refused"
-			if block {
-				suffix = "; refusing add"
-			}
-
-			if _, printErr := fmt.Fprintf(os.Stderr, "stagehand policy: %s %s; limit is %s%s\n", check.actual, check.description, check.maximum, suffix); printErr != nil {
-				return 1, printErr
-			}
+			full = append(full, check)
 		}
 	}
 
-	if block && exceeded {
+	return full, nil
+}
+
+func reportBudgets(full []budgetCheck, block bool) (int, error) {
+	suffix := "; next cooperating allocation will be refused"
+	if block {
+		suffix = "; refusing add"
+	}
+
+	for _, check := range full {
+		if _, err := fmt.Fprintf(os.Stderr, "stagehand policy: %s %s; limit is %s%s\n", check.actual, check.description, check.maximum, suffix); err != nil {
+			return 1, err
+		}
+	}
+
+	if block && len(full) > 0 {
 		return 1, nil
 	}
 

@@ -62,12 +62,12 @@ func (p *policy) publicCLI(args []string) (int, error) {
 	}{
 		{
 			"start [BRANCH]", "Start a managed checkout", "tasks",
-			"Create a new branch from local HEAD. Add --verbose for the full task record or --json for machine output.",
+			"Create a new branch from local HEAD. At capacity, prune eligible worktrees and retry once. Add --verbose for the full task record or --json for machine output.",
 			func(args []string) (int, error) { return p.create("start", args) },
 		},
 		{
 			"create", "Choose a branch, owner and checkout path", "tasks",
-			"Create a checkout with --branch NAME, --base HEAD, --path PATH or --repo PATH. Set --agent SLUG and --owner-id ID to override detection. Use --json or --verbose for the full record.",
+			"Create a checkout with --branch NAME, --base HEAD, --path PATH or --repo PATH. At capacity, prune eligible worktrees and retry once. Set --agent SLUG and --owner-id ID to override detection. Use --json or --verbose for the full record.",
 			func(args []string) (int, error) { return p.create("create", args) },
 		},
 		{

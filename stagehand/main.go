@@ -113,12 +113,12 @@ func (p *policy) app(args []string) (int, error) {
 		_, err = fmt.Fprintln(os.Stdout, path)
 
 		return 0, err
-	case "internal-force-check":
+	case "internal-registration-check":
 		if len(rest) != 3 {
 			return 2, errors.New("expected repository, checkout path and HEAD")
 		}
 
-		if err := p.forceRegistrationIdentity(rest[0], rest[1], rest[2]); err != nil {
+		if err := p.checkRegistrationIdentity(rest[0], rest[1], rest[2]); err != nil {
 			return 2, err
 		}
 
