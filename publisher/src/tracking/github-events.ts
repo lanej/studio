@@ -243,11 +243,12 @@ export function createPullRequestEventListener(
       }
 
       if (error instanceof ParseError) {
-        throw new Error("GitHub event stream exceeded the parser buffer limit");
+        throw new Error("GitHub event stream exceeded the parser buffer limit", { cause: error });
       }
 
       throw new Error(
         "GitHub event stream could not be read; check authentication, access and connectivity",
+        { cause: error },
       );
     } finally {
       controller.abort();

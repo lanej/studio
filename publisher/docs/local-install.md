@@ -4,7 +4,7 @@ Publisher takes over GitHub check and review monitoring after a PR is enrolled. 
 
 ## Install on macOS or Linux
 
-Use an environment-provided Bun meeting `package.json` `engines.bun` (currently 1.4.4 or later), the repository dependencies, GitHub CLI with an existing login. Commit reviewed source changes before installing:
+Install the [Publisher build dependencies](../README.md#run), including libgit2 and the Node-API headers. Use an environment-provided Bun meeting `package.json` `engines.bun` (currently 1.4.4 or later) and GitHub CLI with an existing login. Commit reviewed source changes before installing.
 
 ```sh
 bun scripts/install-local.ts --codex

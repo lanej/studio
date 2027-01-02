@@ -110,11 +110,8 @@ export function preparer(
         options.workspace?.(directory, source, signal) ??
         new RebaseWorkspace(directory, source, signal);
     await workspace.prepare();
-    await workspace.git(["config", "user.name", "Publisher"]);
-    await workspace.git(["config", "user.email", "publisher@localhost"]);
-    await workspace.git(["config", "commit.gpgsign", "false"]);
-    await workspace.git(["config", "core.hooksPath", "/dev/null"]);
-    let paths = await workspace.rebase();
+    workspace.usePublisherIdentity();
+    let paths = workspace.rebase();
     for (let round = 1; paths.length > 0; round++) {
       if (round > 32) {
         throw new Error("Rebase exceeded deterministic repair limit");
@@ -126,7 +123,7 @@ export function preparer(
       }
 
       await workspace.stage(paths);
-      paths = await workspace.rebase(true);
+      paths = workspace.rebase(true);
     }
     if (profile.kind === "toml_revision") {
       if (profile.path === undefined || operation.prerequisiteCommit === undefined) {
@@ -138,15 +135,9 @@ export function preparer(
       if (updated !== content) {
         await writeFile(await workspace.safePath(profile.path), updated);
         await workspace.stage([profile.path]);
-        await workspace.git([
-          "-c",
-          "user.name=Publisher",
-          "-c",
-          "user.email=publisher@localhost",
-          "commit",
-          "-m",
+        workspace.commit(
           `chore: update dependency revision to ${operation.prerequisiteCommit.slice(0, 8)}`,
-        ]);
+        );
       }
     }
 

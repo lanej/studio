@@ -97,10 +97,10 @@ export default function config(root, programs) {
       'eslint-comments/require-description': 'error',
       'eslint-comments/no-unlimited-disable': 'error',
       eqeqeq: ['error', 'always', { null: 'ignore' }],
+      'no-nested-ternary': 'error',
       'no-constant-condition': ['error', { checkLoops: false }],
       'no-debugger': 'error',
       ...readabilityRules,
-      'no-nested-ternary': 'error',
     },
   });
 }

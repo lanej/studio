@@ -2,8 +2,7 @@ import { readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
-import { promisify } from "node:util";
-import { execFile } from "node:child_process";
+import { nativeGit } from "../git/repository.js";
 import { runStage, type RunStage } from "../submissions/worker.js";
 import {
   stylePath,
@@ -16,7 +15,6 @@ import {
 } from "./contract.js";
 import { sdkTransport, type GitHubTransport } from "../github/sdk.js";
 
-const exec = promisify(execFile);
 const StyleSchema = Type.Object(
   {
     guidance: Type.Array(Type.String({ minLength: 1, maxLength: 400 }), {
@@ -72,12 +70,7 @@ export async function recentSamples(
     throw new PublicationError("sample_remote", "Choose --sample-remote origin or upstream.");
   }
 
-  const url = (
-    await exec("git", ["remote", "get-url", remote], {
-      cwd: root,
-      timeout: 15000,
-    })
-  ).stdout.trim();
+  const url = nativeGit().remoteUrl(root, remote);
   const repository = githubRepository(url);
   if (repository === undefined) {
     throw new PublicationError(

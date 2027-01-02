@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "bun": ">=1.4.4"
   },
   "prettier": {
     "printWidth": 100,
@@ -17,13 +17,13 @@
     "endOfLine": "lf"
   },
   "dependencies": {
-    "@eslint/js": "9.39.1",
-    "@eslint-community/eslint-plugin-eslint-comments": "4.5.0",
+    "@eslint/js": "10.0.1",
+    "@eslint-community/eslint-plugin-eslint-comments": "4.7.1",
     "@stylistic/eslint-plugin": "5.10.0",
-    "eslint": "9.39.1",
+    "eslint": "10.17.0",
     "prettier": "3.6.2",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.75.0",
+    "typescript-eslint": "8.56.0",
     "@biomejs/biome": "2.6.7"
   }
 }

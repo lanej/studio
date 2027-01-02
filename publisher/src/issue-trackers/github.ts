@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { nativeGit } from "../git/repository.js";
 import { Type } from "typebox";
 import { githubReads } from "../github/reads.js";
 import { checked } from "../merging/contracts.js";
@@ -52,11 +52,7 @@ export class GitHubIssueTracker implements IssueTracker {
   }
 
   verifyRepository(root: string, ref: IssueReference): void {
-    const remote = execFileSync("git", ["remote", "get-url", "origin"], {
-      cwd: root,
-      encoding: "utf8",
-      timeout: 5000,
-    }).trim();
+    const remote = nativeGit().remoteUrl(root, "origin");
     const expected = ref.project.toLowerCase();
     const project = remote
       .replace(/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)/u, "")

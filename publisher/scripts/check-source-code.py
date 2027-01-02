@@ -5,18 +5,61 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import cast
 
+RULES_JSON = (
+    '{\n'
+    '  "schema_version": 1,\n'
+    '  "policy_version": "1.1.0",\n'
+    '  "stages": {\n'
+    '    "research": {\n'
+    '      "typescript": [\n'
+    '        [\n'
+    '          "bun",\n'
+    '          "scripts/check-typescript.mjs",\n'
+    '          "typecheck"\n'
+    '        ]\n'
+    '      ]\n'
+    '    },\n'
+    '    "alpha": {\n'
+    '      "typescript": [\n'
+    '        [\n'
+    '          "bun",\n'
+    '          "scripts/check-typescript.mjs",\n'
+    '          "alpha"\n'
+    '        ]\n'
+    '      ]\n'
+    '    },\n'
+    '    "beta": {\n'
+    '      "typescript": [\n'
+    '        [\n'
+    '          "bun",\n'
+    '          "scripts/check-typescript.mjs",\n'
+    '          "all"\n'
+    '        ]\n'
+    '      ]\n'
+    '    },\n'
+    '    "production": {\n'
+    '      "typescript": [\n'
+    '        [\n'
+    '          "bun",\n'
+    '          "scripts/check-typescript.mjs",\n'
+    '          "all"\n'
+    '        ]\n'
+    '      ]\n'
+    '    }\n'
+    '  }\n'
+    '}'
+)
+
 
 def plan(root: Path, language: str) -> tuple[str, list[list[str]]]:
     policy = json.loads((root / ".source-code.json").read_text())
-    rules_path = root / ".source-code-stages.json"
-    if not rules_path.is_file():
-        rules_path = root / ".agents/skills/source-code-lifecycle/references/stages.json"
-    rules = json.loads(rules_path.read_text())
+    rules = json.loads(RULES_JSON)
     if not isinstance(policy, dict) or not isinstance(rules, dict):
         raise ValueError("source-code policy and rules must be objects")
     if (
@@ -33,7 +76,7 @@ def plan(root: Path, language: str) -> tuple[str, list[list[str]]]:
         raise ValueError("unsupported or mismatched source-code policy version")
     languages = policy.get("languages")
     if not isinstance(languages, list) or not all(
-        name in {"go", "typescript", "python", "protobuf"} for name in languages
+        name in {"go", "typescript", "python", "protobuf", "rust"} for name in languages
     ):
         raise ValueError("invalid installed language list")
     if language not in languages:
@@ -52,7 +95,7 @@ def plan(root: Path, language: str) -> tuple[str, list[list[str]]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("language", choices=("go", "typescript", "python", "protobuf"))
+    parser.add_argument("language", choices=("go", "typescript", "python", "protobuf", "rust"))
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
@@ -60,6 +103,10 @@ def main() -> int:
         stage, commands = plan(root, args.language)
         print(f"Source-code {args.language}: {stage}", flush=True)
         for command in commands:
+            if args.language == "typescript" and command[0] == "bun":
+                executable = os.environ.get("SOURCE_CODE_TYPESCRIPT_BUN")
+                if executable:
+                    command = [executable, *command[1:]]
             if args.dry_run:
                 print(json.dumps(command))
             else:

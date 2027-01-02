@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, cp, copyFile, writeFile, rm, access } from "node:fs/pro
 import { fork } from "node:child_process";
 import { join, resolve } from "node:path";
 import { schedulerClient } from "../src/client.js";
+import { nativeGit } from "../src/git/repository.js";
 import { runtimeLifecycle } from "../src/lifecycle-rpc.js";
 
 function assert(value: boolean, message: string): asserts value {
@@ -102,6 +103,27 @@ try {
     JSON.stringify({ revision, format: "native-aot" }),
   );
   const binary = join(release, "build/publisher");
+  const gitFixture = join(temporary, "repository");
+  const emptyPath = join(temporary, "no-git");
+  await mkdir(gitFixture);
+  await mkdir(emptyPath);
+  nativeGit().initialize(gitFixture, "main");
+  const initialization = Bun.spawnSync(
+    [binary, "pr", "init", "--cwd", gitFixture, "--state", state],
+    { cwd: home, env: { ...env, PATH: emptyPath } },
+  );
+  assert(
+    initialization.exitCode === 0,
+    initialization.stderr.toString() + initialization.stdout.toString(),
+  );
+  await access(join(gitFixture, ".publisher/pr-contract.json"));
+  await access(join(gitFixture, ".publisher/review-intake.json"));
+  const personal = Bun.spawnSync(
+    [binary, "pr", "evidence-init", "--scope", "personal", "--cwd", gitFixture],
+    { cwd: home, env: { ...env, PATH: emptyPath } },
+  );
+  assert(personal.exitCode === 0, personal.stderr.toString() + personal.stdout.toString());
+  await access(join(gitFixture, ".git/publisher-personal-evidence.json"));
   const artifact = Bun.spawnSync([binary, "lifecycle", "artifact"], {
     cwd: home,
     env,
@@ -277,6 +299,7 @@ try {
       physicalIdentity: identity.expected_identity,
       workerIPC: ["job", "assessment"],
       publicationWorker: "missing-receipt-rejected",
+      nativeGitPublication: "initialized-without-git-executable",
       supportedProviders,
       externalEffects: false,
     }),

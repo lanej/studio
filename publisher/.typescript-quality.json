@@ -12,6 +12,10 @@
     {
       "path": "src/agents/protocol",
       "reason": "Codex protocol types are generated from the pinned authoritative app-server contract."
+    },
+    {
+      "path": "test/fixtures/security-before",
+      "reason": "Frozen historical renderer source is replay evidence and retains its original text."
     }
   ],
   "commands": {

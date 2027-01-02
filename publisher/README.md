@@ -10,7 +10,7 @@ Start with [issue setup](docs/issues.md) and the [state-machine and flow guide](
 
 ## Run
 
-Requires Node 22+ for quality tools, Bun meeting the minimum in `package.json` `engines.bun` (currently 1.4.4 or later), Git, and GitHub CLI. Linux and macOS are supported.
+Publisher runs on Linux and macOS with libgit2, GitHub CLI, and Bun meeting the minimum in `package.json` (1.4.4 or later). Building from source requires Git, a C compiler, pkg-config, libgit2 development files (1.7 or newer), and Node-API headers from a Node installation. On macOS, Homebrew provides libgit2 and pkg-config. On Ubuntu, install `libgit2-dev` and `pkg-config`. Set `NODE_INCLUDE_DIR` if Node headers are installed separately. Publisher uses libgit2 for repository operations. Repository-authored validation commands and the worktree manager may have their own tools.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
@@ -132,14 +132,12 @@ Press **d**, then **5 GitHub**, for REST and GraphQL quota, forecasts, and reque
 ## Development
 
 ```sh
-node scripts/check-typescript.mjs tools
+bun scripts/check-typescript.mjs tools
 bun run generate
 bun run check
 ```
 
-Generation uses pinned Buf and Protobuf-ES. Checks build the application, run the TypeScript compiler/lint/format profile, exercise the Bun scheduler and Connect API, audit Bun dependencies, and verify schema compatibility. Biome lint is required without baseline exceptions, alongside typed ESLint and Prettier. TypeScript uses the existing-code retrofit: `.typescript-quality-baseline.json` records current findings and cannot grow; this is not full TypeScript compliance. Quality tools are isolated under `.typescript-quality/` with their own pinned npm lockfile; application dependencies remain managed by Bun. CI runs this command on Linux with both the minimum supported and latest Bun, along with installation and user-service acceptance. macOS remains supported; CI does not execute on macOS. Provider-backed live acceptance requires network access and existing credentials; controlled tests do not establish provider availability.
-
-The quality compiler includes source, tests, and generation scripts. It uses Bun-compatible module resolution while preserving the independent NodeNext application build. Only generated Protobuf and Codex protocol files are excluded from lint/format inventory. Imported dependency declarations are still checked; current Bun/Gaxios declaration incompatibilities are visible in the retrofit baseline. After fixing existing findings, run `node scripts/check-typescript.mjs ratchet` and commit the reduced baseline. New findings, missing modules, and suppression-policy violations fail the check.
+Generation uses pinned Buf and Protobuf-ES. The strict TypeScript profile builds the application and checks source, tests, and scripts with the TypeScript compiler, Biome, typed ESLint, and Prettier. The Bun runner installs quality tools from a separate pinned lockfile. Use `bun scripts/check-typescript.mjs fmt FILE...` for mechanical formatting and `bun scripts/check-typescript.mjs lint` for focused verification. Generated Protobuf bindings, Codex protocol types, and the frozen historical renderer fixtures are excluded from lint and formatting. Imported declarations and replay fixtures still participate in compiler checks.
 
 Rebase PRs with tools-first conflict repair using the [rebase repair guide](docs/rebase-repairs.md).
 
@@ -149,15 +147,13 @@ Agent notifications follow the [agent message standard](docs/agent-messages.md):
 
 Publisher accepts caller-written PR titles and descriptions, validates local format rules, and returns a durable pending receipt before a short-lived publisher contacts GitHub. Use `pr init`, `pr validate --title TITLE --body-file FILE`, then `submit-pr --title TITLE --body-file FILE`; inspect completion with `submission ID`. No daemon or model is required for submission. Optional `pr init --derive` samples bounded repository guidance and recent PRs to propose advisory writing guidance. Publication defaults to tracking for a Codex thread. Use `--no-track` to opt out or `--track` to require a supported owner identity. See [the submission contract and acceptance evidence](docs/pr-submission.md). The public-only restriction above applies to the older PR-summary demo.
 
-`bun run check` gives the typed TypeScript analyzer an explicit 4 GiB Node heap budget on both local machines and CI. Individual lint runs use `node --max-old-space-size=4096 scripts/check-typescript.mjs lint`. This changes analysis memory limits, without disabling rules or growing the retrofit baseline.
-
 The [CLI guide](docs/cli.md) describes capability groups and agent shortcuts. The [local API](docs/api.md) uses typed v2 contracts shared by the coordinator and dashboard.
 
 ## Protobuf quality
 
 The project runs strict Protobuf checks through its Bun descriptor rule and pinned Buf CLI. Run `bun install --frozen-lockfile --ignore-scripts` to install pinned Buf and the TypeScript descriptor checker dependencies, then `bun run generate` to regenerate formatted schemas and TypeScript bindings. Domain-message documentation comes from the canonical contracts and exporter; edit those inputs rather than generated files.
 
-Run `PROTOBUF_AGAINST='.git#ref=origin/main' bun run check` for full verification against the integration branch. The standalone gate is `python3 scripts/check-protobuf.py all --against '.git#ref=origin/main'`. Use the actual PR base or released revision when checking a change; there is no ratchet or ignored-field exception. CI uses the PR base SHA or the previous push SHA, and manual runs require a baseline revision. These checks preserve the v2 contract and do not require restarting the daemon or migrating stored state.
+Run `PROTOBUF_AGAINST="$(git rev-parse --path-format=absolute --git-common-dir)#ref=origin/main,subdir=publisher" bun run check` for full verification against the integration branch. Run `python3 scripts/check-protobuf.py all` with the same baseline for schema-only verification. Use the actual PR base or released revision when checking a change; there is no ratchet or ignored-field exception. CI uses the PR base SHA or the previous push SHA, and manual runs require a baseline revision. These checks preserve the v2 contract and do not require restarting the daemon or migrating stored state.
 
 ## Issue lifecycle
 

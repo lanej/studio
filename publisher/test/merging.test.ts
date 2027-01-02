@@ -798,8 +798,7 @@ test("real local Git preparation rebases, repins and pushes under the original s
   }
 });
 test("cancellation during Git target preflight prevents subsequent push dispatch", async () => {
-  let active = true,
-    pushes = 0;
+  const controller = new AbortController();
   const source = {
     repository: "owner/application",
     headRef: "feature",
@@ -809,27 +808,18 @@ test("cancellation during Git target preflight prevents subsequent push dispatch
   };
   const workspace = new (class extends RebaseWorkspace {
     override remoteHead(): Promise<string> {
-      active = false;
+      controller.abort(new Error("Cancelled during preflight"));
       return Promise.resolve(b);
     }
-
-    override git(args: string[]): Promise<string> {
-      if (args[0] === "push") {
-        pushes++;
-      }
-
-      return Promise.resolve("");
-    }
-  })("unused", source, new AbortController().signal);
+  })("unused", source, controller.signal, "/unused/remote.git");
+  let dispatched = false;
   await assert.rejects(
     workspace.push(c, () => {
-      if (!active) {
-        throw new Error("Cancelled before push");
-      }
+      dispatched = true;
     }),
-    /Cancelled/,
+    /Cancelled during preflight/u,
   );
-  assert.equal(pushes, 0);
+  assert.equal(dispatched, false);
 });
 test("cancelled uncertain preparation reconciles its result and releases the PR for a new chain", () =>
   fixture(

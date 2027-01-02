@@ -12,7 +12,7 @@ the failure modes on this machine that have actually cost time.
 
 - Write commit messages directly from the staged diff and relevant context.
   `/git:commit [context]` provides the commit workflow.
-- For PR drafting, publication, and title/body revisions, use the [pull-request workflow](../pull-request/SKILL.md). It selects Octo when required or selected and otherwise uses the native review-platform workflow; writers remain separate from publication.
+- For PR drafting, publication, and title/body revisions, use the [pull-request workflow](../pull-request/SKILL.md). It selects Publisher when required or selected and otherwise uses the native review-platform workflow; writers remain separate from publication.
 - Format: Commitizen conventional, `<type>(<scope>): <subject>`, subject ≤ 50 chars.
 - AI attribution trailers (`Co-Authored-By: Claude`) in commits are fine.
 - Atomic commits; the message explains *why*.

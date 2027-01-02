@@ -2,7 +2,7 @@ import { configuredNextStep } from "../notifications/next-steps.js";
 import { RepositoryPolicyMonitor } from "./monitor.js";
 import { inheritedAutomation, matchesBinding } from "./policy.js";
 import { RepositoryPolicyStore } from "./store.js";
-import { execFileSync } from "node:child_process";
+import { nativeGit, repositoryRoot } from "../git/repository.js";
 import { realpathSync } from "node:fs";
 import { githubRepository } from "../publication/contract.js";
 import type { TrackingStore } from "../tracking/store.js";
@@ -74,28 +74,16 @@ export class RepositoryPolicies {
       return;
     }
 
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", cwd, ...args], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        timeout: 2000,
-        maxBuffer: 65536,
-      }).trim();
     let root: string;
     try {
-      root = realpathSync(git("rev-parse", "--show-toplevel"));
+      root = realpathSync(repositoryRoot(cwd));
       const repository = new URL(this.tracking.pr(prId).url).pathname
         .split("/")
         .slice(1, 3)
         .join("/")
         .toLowerCase();
-      const remotes = git("config", "--get-regexp", "^remote\\..*\\.url$").split("\n");
-      if (
-        !remotes.some(
-          (line) =>
-            githubRepository(line.slice(line.indexOf(" ") + 1))?.toLowerCase() === repository,
-        )
-      ) {
+      const remotes = nativeGit().remoteUrls(cwd);
+      if (!remotes.some((url) => githubRepository(url)?.toLowerCase() === repository)) {
         return;
       }
     } catch {

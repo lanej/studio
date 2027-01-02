@@ -13,24 +13,34 @@ This summary lists the installed skill pins.
 
 | Skill | Version |
 | --- | --- |
-| architecture | 1.2.3 |
-| builder | 1.1.2 |
+| architecture | 1.2.4 |
+| builder | 1.2.0 |
 | cli | 1.0.1 |
 | code-comments | 1.1.2 |
 | data-change-planning | 1.0.0 |
-| git | 1.1.0 |
+| git | 1.1.2 |
 | javascript | 1.1.3 |
 | library-code-comments | 1.0.1 |
 | protobuf | 1.0.3 |
-| pull-request | 1.0.0 |
-| python | 1.1.3 |
-| ship | 1.0.0 |
-| source-code-lifecycle | 1.2.6 |
+| pull-request | 1.1.0 |
+| python | 1.1.4 |
+| ship | 1.1.0 |
+| source-code-lifecycle | 1.2.8 |
 | testing | 1.1.3 |
-| typescript | 1.1.5 |
+| typescript | 1.1.9 |
 
 Read the installed project policy at `.agents/skills/source-code-lifecycle/SKILL.md` first, then load the installed skills relevant to the task. Preserve existing repository instructions and required gates.
 
 Use `source-code validate` to check packages and pins. Use `source-code upgrade --dry-run` to review available updates before applying them. Run the installed generated gates: `python3 scripts/check-source-code.py typescript`.
+
+## Contributor evidence preflight
+
+Enabled. Before publishing or updating a PR (including native GitHub), run `publisher pr plan --personal --base TARGET_SHA --head HEAD_SHA --json`, then `publisher pr evidence --personal --require-complete --base TARGET_SHA --head HEAD_SHA --json` with a pinned manifest or producer input when contracts apply. A failed or missing preflight blocks publication; opt out explicitly through setup. Never publish private paths. See the pull-request skill when installed. It is independent of the target repository's requirements and does not authorize publication. Run setup again if the private policy is missing.
+
+## EasyPost PR monitoring
+
+For PRs in GitHub organizations whose names start with `easypost` (case-insensitive), use Publisher to monitor reviews and PR state changes when the CLI is available and `publisher lifecycle inventory --json` reports that its coordinator is ready. Use `publisher pr show PR_URL` to inspect existing tracking. Use your actual harness and thread ID to subscribe to an existing record with `publisher pr subscribe PR_ID --harness HARNESS --thread-id THREAD_ID` or to enroll an untracked PR with `publisher pr track --url PR_URL --harness HARNESS --thread-id THREAD_ID`. Agents that pull updates use `publisher agent inbox --applicable-only`. Keep event streams enabled with `eventStreams: true` in the coordinator configuration.
+
+If Publisher is unavailable, report the issue and use `gh event listen --resource PR_URL --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1 --timeout 30m` for a bounded wait. Read the current PR state after starting the listener and again after an event. Follow the repository publication policy.
 
 The generated `AGENTS.override.md` routes agents to this policy and the authored project instructions. Other hosts should read that router explicitly when their native instruction discovery does not load it.

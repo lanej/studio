@@ -349,6 +349,8 @@ async function main(): Promise<void> {
       await privateDirectory(stage);
       await privateDirectory(join(stage, "build"));
       run(bun, ["node_modules/typescript/bin/tsc", "--outDir", join(stage, "dist")]);
+      await mkdir(join(stage, "dist/git"), { recursive: true });
+      await copyFile(join(source, "dist/git/native.node"), join(stage, "dist/git/native.node"));
       await cp(join(source, "skills"), join(stage, "skills"), { recursive: true });
       if (native) {
         await copyFile(join(source, "build/publisher"), join(stage, "build/publisher"));

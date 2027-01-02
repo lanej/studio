@@ -13,11 +13,9 @@ Run `python3 scripts/check-source-code.py typescript` for the installed lifecycl
 
 When the selected stage requires lint, use Biome alongside typed ESLint and the existing formatter. Standalone `lint`, `typecheck`, `test`, and `audit` modes isolate checks; `fmt` requires explicit TypeScript paths and is the only source-writing mode. Treat parser errors, uncovered source, failing project checks, and suppression-policy violations as failures. Read [the correctness guide](references/correctness.md) when adopting, tuning, or explaining the profile.
 
-## Enforcement: ratchet
+## Enforcement: strict
 
-Preserve the adopted diagnostic baseline. New diagnostics fail even in unchanged consumers. Original compilation, parser/configuration failures, missing modules, suppression-policy violations, original project checks, tests, audits, and Biome findings cannot be baselined when their checks run at the selected stage. Never add an allowance to unblock a feature or filter to changed lines.
-
-After repairing old findings, run `node scripts/check-typescript.mjs ratchet` and commit the reduced baseline with the fix; it can only shrink the budget. One-time baseline creation requires committed source and an authorized adoption task. A signature budget can reuse indistinguishable findings and formatting is file-granular; do not claim individual defect identity or full legacy compliance. Read [the adoption mechanics](references/correctness.md) when installing or changing the profile.
+All findings from checks required by the selected stage must pass without grandfathered diagnostic allowances. Fix findings at their cause; do not create a baseline to unblock a feature. Preserve original project commands, strict compiler checks, and typed lint policy. Change rollout only through an explicitly scoped configuration task.
 
 ## TypeScript correctness
 
@@ -33,7 +31,8 @@ Make decisions explicit, preserve failures, and validate untrusted data at bound
 
 - Use discriminated unions for variants, exhaustive switches, and `satisfies Record<Key, Value>` for total tables. A default branch is a runtime guard, not coverage for an omitted declared variant.
 - Accept external data as `unknown` and validate it before treating it as domain data. Do not replace validation with assertions, `any`, or non-null assertions.
-- Await promises or attach a meaningful rejection handler. `void promise` does not handle rejection. Preserve cancellation and cleanup with `finally` or supported disposable resources.
+- Await promises or attach a meaningful rejection handler. `void promise` does not handle rejection. Preserve cancellation and cleanup.
+- Prefer `using` when the current scope owns a resource that supports synchronous disposal, and `await using` for asynchronous disposal. Keep explicit cleanup when it must run before scope exit or in a different order. When ownership transfers, the receiving scope owns disposal.
 - Isolate domain decisions from I/O where useful. Introduce ports or interfaces for demonstrated boundaries, not for every function. Retain existing import and architecture checks.
 
 ### Verification boundaries

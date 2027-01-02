@@ -16,9 +16,9 @@ export async function mechanicalConflicts(
   const remaining: string[] = [],
     cases = new Map<string, number>();
   let applied = 0;
-  const toolVersion = (await workspace.git(["--version"])) + "; yaml@2.9.0";
+  const toolVersion = workspace.toolVersion() + "; yaml@2.9.0";
   for (const path of paths) {
-    const captured = await workspace.conflictInputs(path);
+    const captured = workspace.conflictInputs(path);
     const id = store.add(
       repairId,
       round,
@@ -58,7 +58,7 @@ export async function mechanicalConflicts(
       continue;
     }
     try {
-      const candidate = await workspace.mergeText(expanded);
+      const candidate = workspace.mergeText(expanded);
       if (candidate === undefined || !validYamlCandidate(candidate, expanded.expected)) {
         store.decide(
           id,

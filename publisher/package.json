@@ -11,7 +11,7 @@
   },
   "scripts": {
     "generate": "bash scripts/generate.sh",
-    "build:server": "bun node_modules/typescript/bin/tsc",
+    "build:server": "bash scripts/build-git.sh && bun node_modules/typescript/bin/tsc",
     "build": "bash scripts/build.sh",
     "start": "bun dist/cli.js",
     "test": "bun test --timeout 30000 test",

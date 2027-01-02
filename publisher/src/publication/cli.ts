@@ -11,8 +11,8 @@ import { checkReviewDescription } from "./review-description.js";
 import { workerModule } from "../package-root.js";
 import { printAgentError, printResult } from "../cli/output.js";
 import { parse, SubmissionSchema } from "../submissions/contracts.js";
-import { execFile, spawn } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
+import { nativeGit, repositoryRoot } from "../git/repository.js";
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +30,6 @@ import {
 } from "./contract.js";
 import { PublicationStore, receipt, type Publication, type PublicationInput } from "./store.js";
 
-const exec = promisify(execFile);
 import { supportedTrackingTarget, TrackingHarness } from "../tracking/types.js";
 
 type Parsed = ReturnType<typeof parseCommand>;
@@ -60,12 +59,8 @@ function error(code: string, fix: string): void {
   emitOrdinary({ error: { code: clip(code, 50), fix: clip(fix, 500) } });
 }
 
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  return (await exec("git", args, { cwd, timeout: 15000, maxBuffer: 65536 })).stdout.trim();
-}
-
-async function rootPath(parsed: Parsed): Promise<string> {
-  return git(resolve(parsed.values.cwd ?? process.cwd()), "rev-parse", "--show-toplevel");
+function rootPath(parsed: Parsed): string {
+  return repositoryRoot(resolve(parsed.values.cwd ?? process.cwd()));
 }
 
 function draft(parsed: Parsed): Draft {
@@ -213,7 +208,7 @@ async function launch(state: string, value: Publication): Promise<void> {
   child.unref();
 }
 
-async function input(parsed: Parsed, root: string, value: Draft): Promise<PublicationInput> {
+function input(parsed: Parsed, root: string, value: Draft): PublicationInput {
   const track = parsed.values.track;
   const harness = parsed.values.harness ?? TrackingHarness.Codex;
   const codex = Object.is(harness, TrackingHarness.Codex);
@@ -236,13 +231,17 @@ async function input(parsed: Parsed, root: string, value: Draft): Promise<Public
     );
   }
 
-  const headRef = parsed.values.head ?? (await git(root, "branch", "--show-current"));
+  const git = nativeGit();
+  const headRef = parsed.values.head ?? git.branch(root);
   if (headRef === "") {
     throw new PublicationError("detached_head", "Select a branch or pass --head BRANCH.");
   }
 
-  await git(root, "check-ref-format", "--branch", headRef);
-  const headSha = await git(root, "rev-parse", "--verify", headRef + "^{commit}");
+  if (!git.validBranch(headRef)) {
+    throw new PublicationError("head_ref", "Select a valid head branch name.");
+  }
+
+  const headSha = git.commit(root, headRef);
   if (parsed.values["expected-head"] !== undefined && parsed.values["expected-head"] !== headSha) {
     throw new PublicationError(
       "head_changed",
@@ -250,8 +249,7 @@ async function input(parsed: Parsed, root: string, value: Draft): Promise<Public
     );
   }
 
-  const remote =
-    parsed.values.repo === undefined ? await git(root, "remote", "get-url", "origin") : "";
+  const remote = parsed.values.repo === undefined ? git.remoteUrl(root, "origin") : "";
   const repository = parsed.values.repo ?? githubRepository(remote);
   if (repository === undefined || !/^[\w.-]+\/[\w.-]+$/u.test(repository)) {
     throw new PublicationError(
@@ -263,14 +261,11 @@ async function input(parsed: Parsed, root: string, value: Draft): Promise<Public
   let baseRef = parsed.values.base;
   if (baseRef === undefined) {
     try {
-      baseRef = (await git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")).replace(
-        /^origin\//u,
-        "",
-      );
+      baseRef = git.defaultBranch(root);
     } catch {
       for (const candidate of ["main", "master"]) {
         try {
-          await git(root, "rev-parse", "--verify", "refs/remotes/origin/" + candidate);
+          git.commit(root, "refs/remotes/origin/" + candidate);
           baseRef = candidate;
           break;
         } catch {
@@ -287,7 +282,10 @@ async function input(parsed: Parsed, root: string, value: Draft): Promise<Public
     );
   }
 
-  await git(root, "check-ref-format", "--branch", baseRef);
+  if (!git.validBranch(baseRef)) {
+    throw new PublicationError("base_ref", "Select a valid base branch name.");
+  }
+
   const configured = readContract(root);
   const result: PublicationInput = {
     ...value,
@@ -434,9 +432,9 @@ async function typedPublication(parsed: Parsed, state: string): Promise<void> {
         );
       }
 
-      const root = await rootPath(parsed);
+      const root = rootPath(parsed);
       const supplied = { title, body };
-      const selected = await input(
+      const selected = input(
         {
           ...parsed,
           values: {
@@ -535,7 +533,7 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
     }
 
     if (command === "pr") {
-      const root = await rootPath(parsed);
+      const root = rootPath(parsed);
       if (argument === "evidence-init") {
         const scope = parsed.values.scope;
         if (scope !== "personal" && scope !== "repository") {
@@ -730,13 +728,13 @@ export async function publicationCLI(parsed: Parsed): Promise<boolean> {
         );
       }
 
-      const root = await rootPath(parsed),
+      const root = rootPath(parsed),
         value = draft(parsed);
       if (!check(root, value, undefined, parsed.output.agent)) {
         return true;
       }
 
-      const selected = await input(parsed, root, value);
+      const selected = input(parsed, root, value);
       if (!check(root, value, selected.contract, parsed.output.agent)) {
         return true;
       }
