@@ -1,9 +1,9 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // One entrypoint locally and in CI. Installation and source rewriting are explicit.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import {
-  existsSync, lstatSync, readFileSync, renameSync, unlinkSync,
+  copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tools = path.join(root, '.typescript-quality');
 const toolManifest = path.join(tools, 'package.json');
+const toolLockPath = '.typescript-quality/bun.lock';
 const baselinePath = '.typescript-quality-baseline.json';
 const require = createRequire(toolManifest);
 const [mode = 'all', ...args] = process.argv.slice(2);
@@ -77,14 +78,15 @@ function policy() {
 
 function toolsReady() {
   const manifest = readJSON(path.join(tools, 'package.json'));
-  if (!existsSync(path.join(tools, 'package-lock.json'))) fail('Run the tools command, then review and commit .typescript-quality/package-lock.json.');
-  const lock = readJSON(safePath('.typescript-quality/package-lock.json'));
-  if (lock.lockfileVersion !== 3) fail('Regenerate the quality tool lockfile with npm on Node 22+.');
+  const lockfile = safePath(toolLockPath, false);
+  if (!existsSync(lockfile)) fail(`Run the tools command, then review and commit ${toolLockPath}.`);
+  const lock = Bun.JSONC.parse(readFileSync(lockfile, 'utf8'));
   for (const [name, version] of Object.entries(manifest.dependencies)) {
-    const installed = readJSON(path.join(tools, 'node_modules', name, 'package.json')).version;
-    if (installed !== version || lock.packages?.['']?.dependencies?.[name] !== version) {
-      fail(`Quality tool ${name} must be ${version}; run the tools command and review the lockfile.`);
+    if (lock.workspaces?.['']?.dependencies?.[name] !== version) {
+      fail(`Quality tool ${name} must be ${version}; run the tools --refresh command and review the lockfile.`);
     }
+    const installed = readJSON(path.join(tools, 'node_modules', name, 'package.json')).version;
+    if (installed !== version) fail(`Quality tool ${name} must be ${version}; run the tools command.`);
   }
 }
 
@@ -303,12 +305,27 @@ function enforce(findings, settings) {
 async function main() {
   process.chdir(root);
   if (process.env.DOTFILES_TYPESCRIPT_QUALITY_ACTIVE === root) fail('Recursive quality command: preserve the original project gate instead of calling this runner from it.');
-  if (!modes.has(mode) || (mode !== 'fmt' && args.length)) fail('Usage: node scripts/check-typescript.mjs [all|alpha|lint|typecheck|fmt FILE...|test|audit|tools|baseline|ratchet]');
-  if (Number(process.versions.node.split('.')[0]) < 22) fail('TypeScript quality requires Node 22+.');
+  const refreshTools = mode === 'tools' && args.length === 1 && args[0] === '--refresh';
+  if (!modes.has(mode) || (mode !== 'fmt' && args.length && !refreshTools)) {
+    fail('Usage: bun scripts/check-typescript.mjs [all|alpha|lint|typecheck|fmt FILE...|test|audit|tools [--refresh]|baseline|ratchet]');
+  }
+  if (!globalThis.Bun?.JSONC) fail('TypeScript quality requires Bun. Run bun scripts/check-typescript.mjs.');
   if (mode === 'tools') {
-    run(['npm', existsSync(path.join(tools, 'package-lock.json')) ? 'ci' : 'install',
-      '--prefix', tools, '--ignore-scripts', '--no-audit', '--no-fund']);
-    console.log('Review and commit .typescript-quality/package-lock.json with the profile.');
+    const lockfile = safePath(toolLockPath, false);
+    const install = [process.execPath, 'install', '--ignore-scripts', '--save-text-lockfile'];
+    if (refreshTools) {
+      const manifest = safePath('.typescript-quality/package.json');
+      const scratch = mkdtempSync(path.join(tools, 'lock-refresh-'));
+      try {
+        copyFileSync(manifest, path.join(scratch, 'package.json'));
+        run([...install, '--cwd', scratch, '--lockfile-only']);
+        renameSync(path.join(scratch, 'bun.lock'), lockfile);
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    }
+    run([...install, '--cwd', tools, ...(existsSync(lockfile) ? ['--frozen-lockfile'] : [])]);
+    console.log(`Review and commit ${toolLockPath} with the profile.`);
     return;
   }
   const settings = policy();

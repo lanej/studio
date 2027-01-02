@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, mkdir, writeFile, rm, symlink, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { devNull, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { createApplicationFixture, type ApplicationFixture } from "./support/application.js";
 import { schedulerClient } from "../src/client.js";
 import { defaultTrackingConfig } from "../src/tracking/config.js";
@@ -102,14 +102,7 @@ async function fixture(conflicting = false) {
   };
   const workspace = (directory: string, s: RebaseSource, signal: AbortSignal) => {
     const w = new RebaseWorkspace(directory, s, signal, remote);
-    const prepare = w.prepare.bind(w);
-    w.prepare = async () => {
-      await prepare();
-      await w.git(["config", "user.name", "Repair Test"]);
-      await w.git(["config", "user.email", "repair@localhost"]);
-      await w.git(["config", "commit.gpgsign", "false"]);
-      await w.git(["config", "core.attributesFile", devNull]);
-    };
+    w.usePublisherIdentity();
     return w;
   };
   return { root, remote, source, config, observe, workspace };
@@ -200,9 +193,6 @@ test("conflicts escalate only unresolved text, then checks gate the exact leased
         await assert.rejects(w.write("readme.txt", "unrelated"));
         await assert.rejects(w.read(".git/config"));
         await assert.rejects(w.read("../secret"));
-        await w.git(["config", "user.name", "Repair Test"]);
-        await w.git(["config", "user.email", "repair@localhost"]);
-        await w.git(["config", "commit.gpgsign", "false"]);
         await w.write("policy.txt", "timeout=90\n");
       },
     },
@@ -266,10 +256,10 @@ test("exact Git lease refuses a competing source update and file tools reject sy
   const w = f.workspace(join(f.root, "checkout"), source, new AbortController().signal);
   try {
     await w.prepare();
-    await w.rebase();
-    const head = await w.git(["rev-parse", "HEAD"]);
+    w.rebase();
+    const head = await git(w.directory, ["rev-parse", "HEAD"]);
     await git(f.remote, ["update-ref", "refs/heads/feature", source.targetSha]);
-    await assert.rejects(w.push(head));
+    await assert.rejects(w.push(head), /lease rejected/u);
     assert.equal((await f.source()).headSha, source.targetSha);
     await unlink(join(w.directory, "policy.txt"));
     await symlink(join(f.root, "secret"), join(w.directory, "policy.txt"));
@@ -620,9 +610,6 @@ test("ambiguous YAML is retained as a declined recipe and escalates with its ori
       resolve: async (w, paths) => {
         agents++;
         assert.deepEqual(paths, ["config.yaml"]);
-        await w.git(["config", "user.name", "Repair Test"]);
-        await w.git(["config", "user.email", "repair@localhost"]);
-        await w.git(["config", "commit.gpgsign", "false"]);
         await w.write("config.yaml", "ports: [82, 443, 8080]\n");
       },
     },

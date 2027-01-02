@@ -436,6 +436,10 @@ test("real CLI validates offline and rejects invalid drafts before storing a rec
       called = join(h.directory, "gh-called");
     await writeFile(gh, "#!/bin/sh\nprintf called > '" + called + "'\nexit 1\n");
     await chmod(gh, 0o700);
+    const gitMarker = join(bin, "git-invoked");
+    await writeFile(join(bin, "git"), `#!/bin/sh\ntouch "${gitMarker}"\nexit 91\n`, {
+      mode: 0o700,
+    });
     const env = {
       PATH: bin + ":" + (process.env["PATH"] ?? ""),
       CODEX_THREAD_ID: "",
@@ -739,35 +743,21 @@ test("real CLI validates offline and rejects invalid drafts before storing a rec
     const page = await run(["history", "submissions"], h.root, h.directory, env);
     expect(Buffer.byteLength(page.stdout)).toBeLessThan(4096);
     expect(page.stdout).not.toContain("large ");
-    await writeFile(join(h.root, contractPath), JSON.stringify(h.input.contract));
-    const nativeGit = Bun.which("git");
-    if (nativeGit === null) {
-      throw new Error("Missing fixture Git");
-    }
-
-    const strict = JSON.stringify({
-      ...h.input.contract,
-      body: { requiredText: ["required-migration"] },
-    });
     await writeFile(
-      join(bin, "git"),
-      '#!/bin/sh\nif [ "$1 $2" = "branch --show-current" ]; then printf \'%s\' \'' +
-        strict +
-        "' > '" +
-        join(h.root, contractPath) +
-        "'; fi\nexec '" +
-        nativeGit +
-        '\' "$@"\n',
+      join(h.root, contractPath),
+      JSON.stringify({
+        ...h.input.contract,
+        body: { requiredText: ["required-migration"] },
+      }),
     );
-    await chmod(join(bin, "git"), 0o700);
-    const beforeRace = h.store.list(Number.MAX_SAFE_INTEGER).items.map((item) => item.id);
+    const beforePolicyChange = h.store.list(Number.MAX_SAFE_INTEGER).items.map((item) => item.id);
     const changedContract = await run(
       [
         "submit-pr",
         "--repo",
         "owner/repo",
         "--title",
-        "feat: racing contract",
+        "feat: changed contract",
         "--body-file",
         description,
         "--base",
@@ -779,7 +769,10 @@ test("real CLI validates offline and rejects invalid drafts before storing a rec
     );
     expect(changedContract.code).toBe(1);
     expect(JSON.stringify(changedContract.value)).toContain("text_missing");
-    expect(h.store.list(Number.MAX_SAFE_INTEGER).items.map((item) => item.id)).toEqual(beforeRace);
+    expect(h.store.list(Number.MAX_SAFE_INTEGER).items.map((item) => item.id)).toEqual(
+      beforePolicyChange,
+    );
+    expect(await Bun.file(gitMarker).exists()).toBe(false);
   } finally {
     await h.close();
   }

@@ -122,7 +122,7 @@ export async function assembleApplication(directory: string, options: Applicatio
     );
     diagnostics.close();
     if (failures.length > 0) {
-      throw new AggregateError([error, ...failures], "Application assembly cleanup failed");
+      throw new AggregateError(failures, "Application assembly cleanup failed", { cause: error });
     }
 
     store?.close();

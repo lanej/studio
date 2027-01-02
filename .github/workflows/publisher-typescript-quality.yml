@@ -10,6 +10,7 @@ on:
       - 'publisher/.npmrc'
       - 'publisher/patches/**'
       - 'publisher/src/**'
+      - 'publisher/native/**'
       - 'publisher/test/**'
       - 'publisher/scripts/**'
       - 'publisher/bin/**'
@@ -19,8 +20,6 @@ on:
       - 'publisher/.typescript-quality.json'
       - 'publisher/.prettierrc.json'
       - 'publisher/.source-code.json'
-      - 'publisher/.source-code-stages.json'
-      - 'publisher/.agents/skills/source-code-lifecycle/references/stages.json'
       - 'publisher/tsconfig*.json'
       - 'publisher/schemas/**'
       - 'publisher/proto/**'
@@ -53,5 +52,7 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: npm ci --prefix .typescript-quality --ignore-scripts
+      - run: sudo apt-get update && sudo apt-get install -y libgit2-dev pkg-config
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: publisher/.typescript-quality
       - run: python3 scripts/check-source-code.py typescript

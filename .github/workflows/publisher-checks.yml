@@ -9,6 +9,7 @@ on:
       - 'publisher/.npmrc'
       - 'publisher/patches/**'
       - 'publisher/src/**'
+      - 'publisher/native/**'
       - 'publisher/test/**'
       - 'publisher/scripts/**'
       - 'publisher/skills/**'
@@ -19,8 +20,6 @@ on:
       - 'publisher/.typescript-quality.json'
       - 'publisher/.prettierrc.json'
       - 'publisher/.source-code.json'
-      - 'publisher/.source-code-stages.json'
-      - 'publisher/.agents/skills/source-code-lifecycle/references/stages.json'
       - 'publisher/tsconfig*.json'
       - 'publisher/proto/**'
       - 'publisher/buf*.yaml'
@@ -104,7 +103,9 @@ jobs:
           setup_only: true
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: python3 scripts/check-protobuf.py tools
-      - run: npm ci --prefix .typescript-quality --ignore-scripts
+      - run: sudo apt-get update && sudo apt-get install -y libgit2-dev pkg-config
+      - run: bun install --frozen-lockfile --ignore-scripts
+        working-directory: publisher/.typescript-quality
       - run: bun run generate
       - run: git diff --exit-code -- src/gen schemas proto
       - run: bash ../scripts/generate-review-api.sh --check

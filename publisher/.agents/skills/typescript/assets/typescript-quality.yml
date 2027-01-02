@@ -16,13 +16,20 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      # Adapt this step for the project's package manager, build and native deps.
+      # Install application dependencies using the project's package manager.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: npm ci
-      - run: npm ci --prefix .typescript-quality --ignore-scripts
+      - uses: oven-sh/setup-bun@v2
+        id: quality-bun
+        with:
+          bun-version: '1.4.5'
+      - name: Install isolated quality tools
+        run: |
+          test -f .typescript-quality/bun.lock
+          bun install --cwd .typescript-quality --frozen-lockfile --ignore-scripts
       - run: python3 scripts/check-source-code.py typescript

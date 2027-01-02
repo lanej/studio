@@ -223,7 +223,7 @@ export class RepairService {
       RepairStep.Rebase,
       "Rebasing with Git; no agent needed unless conflicts remain",
     );
-    let paths = await workspace.rebase();
+    let paths = workspace.rebase();
     let rounds = 0;
     while (paths.length > 0) {
       if (++rounds > 32) {
@@ -278,7 +278,7 @@ export class RepairService {
         RepairStep.Rebase,
         "Continuing the rebase after conflict resolution",
       );
-      paths = await workspace.rebase(true);
+      paths = workspace.rebase(true);
     }
     a = this.update(a, RepairState.Running, RepairStep.Checks, "Running the configured checks", {
       conflictedPaths: [],

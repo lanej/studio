@@ -38,6 +38,11 @@ jobs:
         run: |
           bun install --frozen-lockfile --ignore-scripts
           bun run test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Publisher native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgit2-dev pkg-config
       - name: Check Publisher
         working-directory: publisher
         run: |

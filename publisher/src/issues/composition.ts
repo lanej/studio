@@ -17,58 +17,49 @@ export function trackedCodeHost(
 ): IssueCodeHost {
   return {
     async commit(issue, signal, authorize) {
-      const { git, checkFilters } = await issueGit(issue, signal, authorize);
-      await checkFilters();
-      const branch = await git("branch", "--show-current");
+      const git = await issueGit(issue, signal, authorize);
+      const branch = git.branch();
       if (branch === "" || ["main", "master"].includes(branch)) {
         throw new Error("Commit requires an isolated issue branch");
       }
 
-      const dirty = await git("status", "--porcelain");
-      if (dirty !== "") {
-        await git("add", "-A");
-        await git(
-          "commit",
-          "-m",
-          `feat(issue): ${issue.title.replace(/[\r\n]/gu, " ").slice(0, 60)}`,
-        );
+      const dirty = git.status();
+      if (dirty.length > 0) {
+        git.stage();
+        return git.commit(`feat(issue): ${issue.title.replace(/[\r\n]/gu, " ").slice(0, 60)}`);
       }
 
-      return git("rev-parse", "HEAD");
+      return git.head();
     },
     async publish(key, issue, value, signal, authorize) {
       if (!value.draft || value.head === undefined) {
         throw new Error("Tested head and caller-written PR draft required");
       }
 
-      const { git, checkFilters } = await issueGit(issue, signal, authorize);
-      await checkFilters();
-      const head = await git("rev-parse", "HEAD");
+      const git = await issueGit(issue, signal, authorize);
+      git.requireIdle();
+      const head = git.head();
       if (head !== value.head) {
         throw new Error("Workspace changed after testing; retest before publication");
       }
 
-      const dirty = await git("status", "--porcelain");
-      if (dirty !== "") {
+      if (git.status().length > 0) {
         throw new Error("Commit tested source before publication");
       }
 
-      const branch = await git("branch", "--show-current");
-      const base = (await git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")).replace(
-        /^origin\//u,
-        "",
-      );
+      const branch = git.branch();
+      const base = git.base();
       if (branch === "" || branch === base || ["main", "master"].includes(branch)) {
         throw new Error("Publication requires a separate issue branch");
       }
 
-      const repository = githubRepository(await git("remote", "get-url", "origin"));
+      const repository = githubRepository(git.origin());
       if (repository === undefined) {
         throw new Error("GitHub code host not configured");
       }
 
       if (
-        /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:https:\/\/|[\w.-]+\/[\w.-]+#|#)/iu.test(
+        /\b(?:close[sd]?|fix(?:e[sd]?)?|resolve[sd]?)\s+(?:https:\/\/|[\w.-]+\/[\w.-]+#|#)/iu.test(
           value.draft.body,
         )
       ) {
@@ -76,15 +67,7 @@ export function trackedCodeHost(
       }
 
       const push = async (headRef: string) => {
-        await git(
-          "-c",
-          "credential.helper=",
-          "-c",
-          "credential.helper=!gh auth git-credential",
-          "push",
-          `https://github.com/${repository}.git`,
-          `HEAD:refs/heads/${headRef}`,
-        );
+        await git.push(repository, head, headRef);
       };
       if (issue.prUrl !== "") {
         return updateIssuePR(

@@ -4,6 +4,8 @@ Publisher can rebase an explicitly selected, enrolled PR onto its current target
 
 ## Configure and request
 
+Publisher fetches and updates Git refs through libgit2. GitHub HTTPS operations use the existing GitHub CLI credentials. Network calls run off the coordinator thread. Cancellation is checked before dispatch and during transport progress and push negotiation. HTTP connection and I/O timeouts apply while libgit2 is waiting for a response.
+
 Repair profiles are separate from triage profiles. They authorize one repository and supply trusted local validation commands as argument arrays, not shell strings. Configure the expected GitHub check names so the interval before CI registers cannot be mistaken for success. Commands run in a fresh checkout: include dependency installation when your checks need it. Their output must leave the worktree clean, including untracked files not covered by the repository’s ignore rules. Profiles are loaded at coordinator startup and copied onto each attempt.
 
 ```json
@@ -41,7 +43,7 @@ Each attempt fetches the source and target into its own private checkout under `
 
 Git attempts the rebase first. At each conflict stop, Publisher captures the original index stages before trying deterministic recipes. The YAML recipe below runs before the agent; only remaining files go to a new isolated repair session. The session has no shell, Git, push, or general write tool. Writes cannot leave the tracked current conflict set; reads cannot traverse outside the checkout or enter `.git`. Extensions, repository context loading, and built-in file/shell tools are disabled by the existing worker resource loader. These tool restrictions do not sandbox trusted profile check commands or other processes running as the coordinator’s account.
 
-After resolution, Publisher checks for conflict markers, continues the rebase, confirms target ancestry and a clean worktree, and runs every configured local check. A fresh PR observation must still match the original source and target. The push uses an exact `--force-with-lease` for the observed source head and does not push tags. A concurrently changed source is not overwritten. Target checks are bounded observations rather than an atomic lock: a later target movement blocks verification and requires another attempt.
+After resolution, Publisher checks for conflict markers, continues the rebase, confirms target ancestry and a clean worktree, and runs every configured local check. A fresh PR observation must still match the original source and target. The push updates only the source branch and requires its current revision to match the recorded source commit. This lease protects concurrent source updates. Publisher rechecks the target before dispatch and during verification. A target move blocks verification and requires another attempt.
 
 After a confirmed push, the attempt stays awaiting checks until GitHub observes the exact resulting head, unchanged target, mergeability, complete check evidence, and every configured GitHub check completed successfully, neutrally, or skipped. Any observed failed check fails the attempt. Empty or partial collections cannot prove success. Temporary GitHub read failures retain pending verification and retry after 15 seconds without rebasing or pushing again. Awaiting verification resumes after coordinator restart.
 
@@ -57,7 +59,7 @@ Tracking shows rebase state and the resulting commit as a GitHub link, ahead of 
 
 ## Deterministic YAML recipe
 
-`yaml-flow-sequence-v1` handles `.yaml` and `.yml` mapping values whose inline scalar sequences changed on both sides. It requires distinct entries, equal lengths, and non-overlapping replacements. For example, base `[80, 443, 8080]`, target `[81, 443, 8080]`, and replayed `[80, 443, 9090]` become block sequences; `git merge-file` combines the separate lines into `[81, 443, 9090]`. Expansion must preserve each input’s parsed data, and the merged candidate must parse with the independently computed combined sequence values.
+`yaml-flow-sequence-v1` handles `.yaml` and `.yml` mapping values whose inline scalar sequences changed on both sides. It requires distinct entries, equal lengths, and non-overlapping replacements. For example, base `[80, 443, 8080]`, target `[81, 443, 8080]`, and replayed `[80, 443, 9090]` become block sequences; libgit2’s three-way text merge combines the separate lines into `[81, 443, 9090]`. Expansion must preserve each input’s parsed data, and the merged candidate must parse with the independently computed combined sequence values.
 
 Additions, deletions, reordering, duplicate entries, overlapping replacements, anchors, aliases, explicit tags, sequence comments, non-scalar entries, nested sequences, flow-map parents, and ambiguous YAML decline to the agent. Inputs require LF UTF-8 text, YAML 1.2, and regular Git stages, with a 256 KiB limit per stage and candidate. Each sequence is limited to 64 entries; a recipe selects at most 16 sequences and 256 entries in total. These limits bound coordinator work. Other unresolved lines also cause fallback; there is no general YAML semantic merge or automatic choice between competing values.
 

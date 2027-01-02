@@ -49,6 +49,7 @@ async function installerFixture() {
     join(source, "scripts"),
     join(source, "build"),
     join(source, "fixture-dist"),
+    join(source, "dist/git"),
     state,
     bin,
     legacy,
@@ -88,6 +89,8 @@ async function installerFixture() {
   );
   await writeFile(config, '{"endpoints":{}}\n', { mode: 0o600 });
   await symlink(legacy, current);
+  const addon = "dist/git/native.node";
+  await copyFile(resolve(addon), join(source, addon));
   for (const name of ["package.json", "bun.lock"]) {
     await copyFile(resolve(name), join(source, name));
   }

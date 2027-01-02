@@ -9,8 +9,9 @@ Protect supported behavior, affected integrations, and compatibility. Use indepe
 
 ## Verification
 
-Run `PROTOBUF_AGAINST='.git#ref=origin/main' python3 scripts/check-protobuf.py all` for the project’s strict gate. The runner uses Buf for compilation, formatting, comment and standard lint rules, and FILE compatibility. The Bun descriptor rule rejects declared string fields whose names end in `_json`, including nested, repeated, and oneof fields. Install the pinned tools with the repository’s frozen Bun lockfile. Use the actual PR base or released schema for compatibility. Inline Buf lint ignores are disabled.
+Use the repository’s existing protobuf commands and gates. Installing language guidance or detecting source files does not install `scripts/check-source-code.py protobuf` or its standalone runner. Do not run or provision generated tools merely because the skill is present. Apply the shared language correctness guidance and selected testing strategy within the task’s scope.
 
+Use the source-code management skill when the task explicitly calls for adopting a generated profile; preview changes and preserve authored configuration.
 
 ## Protobuf
 

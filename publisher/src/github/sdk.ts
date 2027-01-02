@@ -40,7 +40,7 @@ export interface GitHubTransports {
   stream: GitHubStreamTransport;
 }
 
-async function credential(): Promise<string> {
+export async function githubCredential(): Promise<string> {
   try {
     const { stdout } = await exec("gh", ["auth", "token", "--hostname", "github.com"], {
       timeout: 10000,
@@ -148,7 +148,7 @@ function failedResponse(error: unknown, signal?: AbortSignal): GitHubResponse {
 }
 
 export function sdkTransports(
-  auth: () => Promise<string> = credential,
+  auth: () => Promise<string> = githubCredential,
   fetcher: (input: Parameters<typeof fetch>[0], init?: RequestInit) => Promise<Response> = fetch,
 ): GitHubTransports {
   let client: Promise<Octokit> | undefined;
@@ -246,7 +246,7 @@ export function sdkTransports(
 }
 
 export function sdkTransport(
-  auth: () => Promise<string> = credential,
+  auth: () => Promise<string> = githubCredential,
   fetcher: (input: Parameters<typeof fetch>[0], init?: RequestInit) => Promise<Response> = fetch,
 ): GitHubTransport {
   return sdkTransports(auth, fetcher).request;

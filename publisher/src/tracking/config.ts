@@ -109,7 +109,7 @@ export function loadTrackingConfig(path?: string): TrackingConfig {
       return structuredClone(defaults);
     }
 
-    throw new Error("Invalid tracking configuration: could not read JSON");
+    throw new Error("Invalid tracking configuration: could not read JSON", { cause: error });
   }
   if (
     !object(raw) ||

@@ -6,7 +6,7 @@ Studio is a suite of tools for building software with coding agents. Start with 
 
 ## Install the collection
 
-On macOS or Linux, install Git, Just, Bun 1.4.5 or newer, Go, and the GitHub CLI. The [Stagehand Go module](stagehand/go.mod) records the toolchain version.
+On macOS or Linux, install Git, Just, Bun 1.4.5 or newer, Go, and the GitHub CLI. Publisher also needs the native build dependencies in its [installation guide](publisher/README.md#run). The [Stagehand Go module](stagehand/go.mod) records the toolchain version.
 
 ```sh
 git clone https://github.com/lanej/studio.git ~/src/studio

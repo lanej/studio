@@ -22,7 +22,7 @@ Specify what could contradict a claim before treating evidence as confirmation. 
 
 ## Default architecture: Pragmatic Hexagonal Architecture
 
-Use [Pragmatic Hexagonal Architecture](references/standard.md) to place decisions in a functional core and effects in an imperative shell. Keep the canonical model thin and use ports and adapters where substitution or isolation justifies them. Organize around the changed capability with the minimum structure it needs.
+**Separate policy from mechanism.** In [Pragmatic Hexagonal Architecture](references/standard.md), the functional core decides what should happen from supplied facts. The imperative shell gathers those facts and carries out the decision. Keep the canonical model thin and use ports and adapters where substitution or isolation justifies them. Organize around the changed capability with the minimum structure it needs.
 
 - **PHA-A01 — Functional core:** Domain meaning, policy and decisions SHOULD be independent of effectful infrastructure, with external facts supplied explicitly. Atomic database constraints MAY enforce authoritative invariants; retain an inspectable contract and evidence of actual enforcement.
 - **PHA-A02 — Imperative shell:** The shell SHOULD own orchestration, I/O, composition and effects; business decisions SHOULD remain identifiable outside transport, storage and vendor glue. Small handlers MAY make explicit, exercisable simple decisions directly; isolation-dependent transactional decisions MAY stay near storage.
@@ -34,6 +34,16 @@ Use [Pragmatic Hexagonal Architecture](references/standard.md) to place decision
 Scale structure and evidence to consequence and complexity. Small utilities need no interface hierarchy; distributed workflows may need reconciliation. No universal decision logging, permanent input retention, event sourcing, replay infrastructure or new observability platform is required. Adopt incrementally; identify inherited limits affecting changed behavior without unrelated rewrites or blanket compliance claims.
 
 Record material deviations near the contract: **requirement ID → concrete constraint → retained protections → revisit condition**. A prevented MUST property remains an explicit compliance gap; justified alternatives to SHOULD techniques do not erase contradictory evidence.
+
+## Construction target
+
+Use the plan's target for each capability or infer it from the requested outcome. Finish the pass when its acceptance criteria and applicable project requirements are met.
+
+- **Make it work** — Exercise one representative case through the real path. Test speed or accuracy here if viability depends on it. A failed experiment may settle a feasibility question while the capability itself remains unproven.
+- **Make it good** — Start from evidence that this path works. Preserve the demonstrated behavior and address the named weakness.
+- **Optimize** — Establish the working behavior and a baseline on a representative workload. Compare the named measure under the same conditions against the requested improvement.
+
+Reuse existing evidence. If a prerequisite is unproven, run the smallest check that could establish it before dependent work. During construction or review, interrupt for a finding that defeats this target, undermines its evidence, or violates an existing obligation. A possible improvement for a later pass can wait.
 
 ## Develop a steel thread
 

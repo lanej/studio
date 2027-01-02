@@ -45,7 +45,7 @@ export class CodexSessionReference implements CredentialStore {
         return undefined;
       }
 
-      throw new Error("Existing Codex authentication could not be read");
+      throw new Error("Existing Codex authentication could not be read", { cause: error });
     }
     options?.signal?.throwIfAborted();
     if (

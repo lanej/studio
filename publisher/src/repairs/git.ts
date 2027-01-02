@@ -1,15 +1,17 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, lstat, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, lstat, readFile, writeFile } from "node:fs/promises";
 import { join, resolve, relative, isAbsolute } from "node:path";
-import { cleanText } from "../text.js";
 import type { RebaseSource } from "./types.js";
-import { tmpdir } from "node:os";
 import type { ConflictVersions } from "./yaml.js";
+import { nativeGit } from "../git/repository.js";
+import { gitTransfer } from "../git/transport.js";
 
 const exec = promisify(execFile);
 
 export class RebaseWorkspace {
+  private identity = { name: "", email: "" };
+
   constructor(
     readonly directory: string,
     readonly source: RebaseSource,
@@ -17,87 +19,68 @@ export class RebaseWorkspace {
     private remote = `https://github.com/${source.repository}.git`,
   ) {}
 
-  async git(args: string[], allowedFailure = false): Promise<string> {
-    try {
-      const result = await exec("git", args, {
-        cwd: this.directory,
-        signal: this.signal,
-        timeout: 60000,
-        maxBuffer: 1024 * 1024,
-        env: {
-          ...process.env,
-          GIT_TERMINAL_PROMPT: "0",
-          GIT_EDITOR: "true",
-          GIT_SEQUENCE_EDITOR: "true",
-        },
-      });
-      return result.stdout.trim();
-    } catch (error) {
-      if (
-        allowedFailure &&
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === 1
-      ) {
-        return "";
-      }
+  usePublisherIdentity(): void {
+    this.identity = { name: "Publisher", email: "publisher@localhost" };
+  }
 
-      throw new Error(
-        cleanText(error instanceof Error ? error.message : "Git operation failed", 2000),
-      );
-    }
+  toolVersion(): string {
+    return nativeGit().version();
+  }
+
+  commit(message: string): string {
+    this.signal.throwIfAborted();
+    return nativeGit().newCommit(this.directory, message, this.identity.name, this.identity.email);
   }
 
   async prepare(): Promise<void> {
-    await mkdir(this.directory, { recursive: true, mode: 0o700 });
-    await this.git(["init"]);
+    this.signal.throwIfAborted();
+    const git = nativeGit();
     for (const ref of [this.source.headRef, this.source.targetRef]) {
-      await this.git(["check-ref-format", `refs/heads/${ref}`]);
+      if (!git.validBranch(ref)) {
+        throw new Error("Invalid repair branch name");
+      }
     }
-    await this.git(["remote", "add", "origin", this.remote]);
-    await this.git([
-      "fetch",
-      "--no-tags",
-      "origin",
-      `+refs/heads/${this.source.headRef}:refs/remotes/origin/source`,
-      `+refs/heads/${this.source.targetRef}:refs/remotes/origin/target`,
-    ]);
+
+    await mkdir(this.directory, { recursive: true, mode: 0o700 });
+    git.initialize(this.directory, "main");
+    await gitTransfer(
+      this.directory,
+      this.remote,
+      {
+        kind: "fetch",
+        refs: [
+          `+refs/heads/${this.source.headRef}:refs/remotes/origin/source`,
+          `+refs/heads/${this.source.targetRef}:refs/remotes/origin/target`,
+        ],
+      },
+      this.signal,
+    );
+    this.signal.throwIfAborted();
     if (
-      (await this.git(["rev-parse", "refs/remotes/origin/source"])) !== this.source.headSha ||
-      (await this.git(["rev-parse", "refs/remotes/origin/target"])) !== this.source.targetSha
+      git.commit(this.directory, "refs/remotes/origin/source") !== this.source.headSha ||
+      git.commit(this.directory, "refs/remotes/origin/target") !== this.source.targetSha
     ) {
       throw new Error("Branches moved before rebase; request a fresh attempt");
     }
 
-    const mergeCommits = await this.git([
-      "rev-list",
-      "--merges",
-      `${this.source.targetSha}..${this.source.headSha}`,
-    ]);
-    if (mergeCommits !== "") {
-      throw new Error(
-        "Source contains merge commits; explicit merge-preserving repair is required",
-      );
-    }
-
-    await this.git(["checkout", "--detach", this.source.headSha]);
+    git.rejectMerges(this.directory, this.source.targetSha, this.source.headSha);
+    git.checkout(this.directory, this.source.headSha);
   }
 
-  async rebase(continuing = false): Promise<string[]> {
-    try {
-      await this.git(continuing ? ["rebase", "--continue"] : ["rebase", this.source.targetSha]);
+  rebase(continuing = false): string[] {
+    this.signal.throwIfAborted();
+    if (!continuing && nativeGit().isAncestor(this.directory, this.source.targetSha, "HEAD")) {
       return [];
-    } catch (error) {
-      const paths = (await this.git(["diff", "--name-only", "--diff-filter=U", "-z"]))
-        .split("\0")
-        .filter(Boolean);
-      if (paths.length === 0) {
-        throw error;
-      }
-
-      return paths;
     }
+
+    return (
+      nativeGit().rebase(
+        this.directory,
+        continuing ? "" : this.source.targetSha,
+        this.identity.name,
+        this.identity.email,
+      ) ?? []
+    );
   }
 
   async safePath(path: string, write = false): Promise<string> {
@@ -112,14 +95,8 @@ export class RebaseWorkspace {
       throw new Error("Invalid repair file path");
     }
 
-    const tracked = await this.git([
-      "--literal-pathspecs",
-      "ls-files",
-      "--error-unmatch",
-      "--",
-      path,
-    ]);
-    if (tracked === "") {
+    this.signal.throwIfAborted();
+    if (!nativeGit().tracked(this.directory, path)) {
       throw new Error("Repair reads are limited to tracked files");
     }
 
@@ -136,10 +113,7 @@ export class RebaseWorkspace {
       throw new Error("Binary, deleted, or oversized files require manual repair");
     }
 
-    if (
-      write &&
-      !(await this.git(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").includes(path)
-    ) {
+    if (write && !nativeGit().conflictPaths(this.directory).includes(path)) {
       throw new Error("Writes are limited to current conflicted files");
     }
 
@@ -173,16 +147,22 @@ export class RebaseWorkspace {
         throw new Error("Conflict markers remain");
       }
 
-      await this.git(["--literal-pathspecs", "add", "--", path]);
+      this.signal.throwIfAborted();
+      nativeGit().stage(this.directory, path);
     }
   }
 
   async validate(checks: string[][], timeout: number): Promise<string> {
-    if ((await this.git(["status", "--porcelain"])) !== "") {
+    this.signal.throwIfAborted();
+    nativeGit().requireIdle(this.directory);
+    if (nativeGit().statusPaths(this.directory, "plain").length > 0) {
       throw new Error("Rebase did not leave a clean worktree");
     }
 
-    await this.git(["merge-base", "--is-ancestor", this.source.targetSha, "HEAD"]);
+    if (!nativeGit().isAncestor(this.directory, this.source.targetSha, "HEAD")) {
+      throw new Error("Target commit is not an ancestor of the rebased head");
+    }
+
     for (const command of checks) {
       const [binary, ...args] = command;
       if (binary === undefined || binary === "") {
@@ -200,109 +180,57 @@ export class RebaseWorkspace {
         throw new Error(`Validation failed: ${binary} ${args.join(" ")}`);
       }
     }
-    if ((await this.git(["status", "--porcelain"])) !== "") {
+    if (nativeGit().statusPaths(this.directory, "plain").length > 0) {
       throw new Error("Validation modified tracked or untracked files; inspect before pushing");
     }
 
-    return this.git(["rev-parse", "HEAD"]);
+    return nativeGit().commit(this.directory, "HEAD");
   }
 
-  async conflictInputs(
-    path: string,
-  ): Promise<{ refs: Partial<ConflictVersions>; inputs?: ConflictVersions }> {
-    const refs: Partial<ConflictVersions> = {};
+  conflictInputs(path: string): { refs: Partial<ConflictVersions>; inputs?: ConflictVersions } {
+    this.signal.throwIfAborted();
+    const git = nativeGit();
+    const refs = git.conflictBlobs(this.directory, path);
     const texts: Partial<ConflictVersions> = {};
-    const entries = (await this.git(["--literal-pathspecs", "ls-files", "-u", "-z", "--", path]))
-      .split("\0")
-      .filter(Boolean);
-    for (const entry of entries) {
-      const match = /^(100644|100755) ([0-9a-f]+) ([123])\t/u.exec(entry);
-      if (match === null) {
-        continue;
-      }
-
-      const blob = match[2],
-        stage = match[3];
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    for (const side of ["base", "target", "replayed"] as const) {
+      const blob = refs[side];
       if (blob === undefined) {
         continue;
       }
 
-      const key = stage === "1" ? "base" : stage === "2" ? "target" : "replayed";
-      refs[key] = blob;
       try {
-        const { stdout } = await exec("git", ["cat-file", "blob", blob], {
-          cwd: this.directory,
-          signal: this.signal,
-          timeout: 10000,
-          maxBuffer: 256 * 1024,
-          encoding: "buffer",
-        });
-        const value = new TextDecoder("utf-8", {
-          fatal: true,
-          ignoreBOM: true,
-        }).decode(stdout);
-        if (!value.includes("\0")) {
-          texts[key] = value;
+        const bytes = git.blobBytes(this.directory, blob);
+        if (bytes !== undefined) {
+          const value = decoder.decode(bytes);
+          if (!value.includes("\0")) {
+            texts[side] = value;
+          }
         }
       } catch {
-        /* Unsupported blob content remains unavailable alongside its reference. */
+        // Unsupported blob content remains unavailable alongside its reference.
       }
     }
+
     if (texts.base === undefined || texts.target === undefined || texts.replayed === undefined) {
       return { refs };
     }
 
-    return {
-      refs,
-      inputs: {
-        base: texts.base,
-        target: texts.target,
-        replayed: texts.replayed,
-      },
-    };
+    return { refs, inputs: { base: texts.base, target: texts.target, replayed: texts.replayed } };
   }
 
-  async mergeText(inputs: ConflictVersions): Promise<string | undefined> {
-    const directory = await mkdtemp(join(tmpdir(), "octo-yaml-"));
-    try {
-      for (const key of ["base", "target", "replayed"] as const) {
-        await writeFile(join(directory, key), inputs[key], { mode: 0o600 });
-      }
-      try {
-        const { stdout } = await exec(
-          "git",
-          [
-            "merge-file",
-            "-p",
-            join(directory, "target"),
-            join(directory, "base"),
-            join(directory, "replayed"),
-          ],
-          { signal: this.signal, timeout: 10000, maxBuffer: 256 * 1024 },
-        );
-        return stdout;
-      } catch (error) {
-        if (
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          typeof error.code === "number" &&
-          error.code >= 1 &&
-          error.code <= 127
-        ) {
-          return undefined;
-        }
-
-        throw error;
-      }
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
+  mergeText(inputs: ConflictVersions): string | undefined {
+    this.signal.throwIfAborted();
+    return nativeGit().mergeText(inputs.base, inputs.target, inputs.replayed);
   }
 
-  async remoteHead(ref = this.source.headRef): Promise<string> {
-    const line = await this.git(["ls-remote", "origin", `refs/heads/${ref}`]);
-    return line.split(/\s/u)[0] ?? "";
+  remoteHead(ref = this.source.headRef): Promise<string> {
+    return gitTransfer(
+      this.directory,
+      this.remote,
+      { kind: "remoteHead", ref: `refs/heads/${ref}` },
+      this.signal,
+    );
   }
 
   async push(head: string, beforeSend?: () => void): Promise<void> {
@@ -310,13 +238,16 @@ export class RebaseWorkspace {
       throw new Error("Target branch moved before push");
     }
 
-    beforeSend?.();
-    await this.git([
-      "push",
-      "--no-follow-tags",
-      `--force-with-lease=refs/heads/${this.source.headRef}:${this.source.headSha}`,
-      "origin",
-      `${head}:refs/heads/${this.source.headRef}`,
-    ]);
+    await gitTransfer(
+      this.directory,
+      this.remote,
+      {
+        kind: "push",
+        ref: `+${head}:refs/heads/${this.source.headRef}`,
+        expected: this.source.headSha,
+      },
+      this.signal,
+      beforeSend,
+    );
   }
 }

@@ -1,6 +1,5 @@
-import { execFile } from "node:child_process";
+import { nativeGit } from "../git/repository.js";
 import { readFile, stat } from "node:fs/promises";
-import { promisify } from "node:util";
 import { Check } from "typebox/value";
 import { contractPath, digest, parseContract, PublicationError } from "./contract.js";
 import {
@@ -19,50 +18,18 @@ import {
 import {
   effectiveReviewLevels,
   parseReviewIntakeContract,
-  reviewIntakeMaxBytes,
   reviewIntakePath,
 } from "./review-policy.js";
 
-const exec = promisify(execFile);
 const maxBytes = 128 * 1024;
 const displayedPaths = 80;
 
-function reviewGit(root: string) {
-  return async (...args: string[]): Promise<string> => {
-    const output = await exec("git", args, {
-      cwd: root,
-      env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" },
-      timeout: 5000,
-      maxBuffer: 1024 * 1024,
-    });
-    return output.stdout;
-  };
-}
-
-export async function changedReviewPaths(
+export function changedReviewPaths(
   root: string,
   diffBase: string,
   head: string,
 ): Promise<string[]> {
-  const git = reviewGit(root);
-
-  return (
-    await git(
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-renames",
-      "--no-relative",
-      "--ignore-submodules=none",
-      "--name-only",
-      "-z",
-      diffBase,
-      head,
-      "--",
-    )
-  )
-    .split("\0")
-    .filter((path) => path !== "");
+  return Promise.resolve(nativeGit().changedPaths(root, diffBase, head));
 }
 
 export async function reviewPlan(
@@ -72,11 +39,11 @@ export async function reviewPlan(
   assessmentFile?: string,
   expectedIntake?: string,
 ) {
-  const git = reviewGit(root);
+  const git = nativeGit();
 
-  async function commit(ref: string): Promise<string> {
+  function commit(ref: string): string {
     try {
-      return (await git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")).trim();
+      return git.commit(root, ref);
     } catch {
       throw new PublicationError(
         "review_ref",
@@ -85,46 +52,37 @@ export async function reviewPlan(
     }
   }
 
-  const [base, head] = await Promise.all([commit(baseRef), commit(headRef)]);
+  const base = commit(baseRef);
+  const head = commit(headRef);
   let diffBase: string;
   try {
-    diffBase = (await git("merge-base", base, head)).trim();
+    diffBase = git.mergeBase(root, base, head);
   } catch {
     throw new PublicationError(
       "review_merge_base",
       "The review refs need a locally available common ancestor.",
     );
   }
-  const files = await changedReviewPaths(root, diffBase, head);
-  const policyEntry = await git("ls-tree", "--full-tree", base, "--", contractPath);
-  if (policyEntry !== "" && !/^100(?:644|755) blob /u.test(policyEntry)) {
+  const files = git.changedPaths(root, diffBase, head);
+  const policyEntry = git.committedFile(root, base, contractPath, "source");
+  if (policyEntry !== undefined && (!policyEntry.regular || policyEntry.contents === undefined)) {
     throw new PublicationError(
       "review_policy",
-      "The base revision's publication contract must be a regular file.",
+      "The base revision's publication contract must be a regular file within the review size limit.",
     );
   }
 
   const contract =
-    policyEntry === ""
-      ? undefined
-      : parseContract(await git("cat-file", "blob", base + ":" + contractPath));
-  const intakeEntry = await git("ls-tree", "--full-tree", base, "--", reviewIntakePath);
-  let intakeRaw: string | undefined;
-  if (intakeEntry !== "") {
-    const blob = /^100(?:644|755) blob ([a-f0-9]+)\t/u.exec(intakeEntry)?.[1];
-    if (
-      blob === undefined ||
-      Number((await git("cat-file", "-s", blob)).trim()) > reviewIntakeMaxBytes
-    ) {
-      throw new PublicationError(
-        "review_policy",
-        reviewIntakePath + " must be a regular file of at most 16 KiB.",
-      );
-    }
-
-    intakeRaw = await git("cat-file", "blob", blob);
+    policyEntry?.contents === undefined ? undefined : parseContract(policyEntry.contents);
+  const intakeEntry = git.committedFile(root, base, reviewIntakePath, "intake");
+  if (intakeEntry !== undefined && (!intakeEntry.regular || intakeEntry.contents === undefined)) {
+    throw new PublicationError(
+      "review_policy",
+      reviewIntakePath + " must be a regular file of at most 16 KiB.",
+    );
   }
 
+  const intakeRaw = intakeEntry?.contents;
   if (expectedIntake !== undefined && expectedIntake !== intakeRaw) {
     throw new PublicationError(
       "review_policy",
@@ -248,13 +206,14 @@ export async function reviewPlan(
         );
       }
 
-      const object = (side === "before" ? diffBase : head) + ":" + path;
+      const revision = side === "before" ? diffBase : head;
+      const object = revision + ":" + path;
       let count = lineCounts.get(object);
       if (count === undefined) {
         try {
-          const contents = await git("cat-file", "blob", object);
-          if (contents.includes("\0")) {
-            throw new Error("Binary source");
+          const contents = git.committedFile(root, revision, path, "source")?.contents;
+          if (contents === undefined || contents.includes("\0")) {
+            throw new Error("Missing, oversized, or binary source");
           }
 
           count =

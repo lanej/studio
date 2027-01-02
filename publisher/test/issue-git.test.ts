@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createApplicationFixture } from "./support/application.js";
+import { ManagedIssueWorkspace } from "../src/dispatch/workspace.js";
 import { trackedCodeHost } from "../src/issues/composition.js";
 
 test("coordinator commits cannot execute agent-edited hooks or content filters", async () => {
@@ -58,6 +59,26 @@ test("coordinator commits cannot execute agent-edited hooks or content filters",
     const signal = new AbortController().signal;
     expect(await host.commit(issue, signal, () => {})).toMatch(/^[a-f0-9]{40}$/u);
     expect(existsSync(escaped)).toBe(false);
+    await writeFile(join(root, "base.txt"), "target branch change\n");
+    git("add", "base.txt");
+    git("-c", "core.hooksPath=/dev/null", "commit", "-m", "Advance target branch");
+    const base = git("rev-parse", "HEAD");
+    const feature = git("-C", workspace, "rev-parse", "HEAD");
+    git("-C", workspace, "-c", "core.hooksPath=/dev/null", "merge", "--no-commit", "main");
+    const merge = await host.commit(issue, signal, () => {});
+    expect(git("-C", workspace, "rev-list", "--parents", "-1", merge).split(" ")).toEqual([
+      merge,
+      feature,
+      base,
+    ]);
+    expect(
+      existsSync(
+        join(
+          git("-C", workspace, "rev-parse", "--path-format=absolute", "--git-dir"),
+          "MERGE_HEAD",
+        ),
+      ),
+    ).toBe(false);
     git("config", "filter.evil.clean", `touch '${escaped}'; cat`);
     await writeFile(join(workspace, ".gitattributes"), "answer.txt filter=evil\n");
     await writeFile(join(workspace, "answer.txt"), "another change\n");
@@ -157,6 +178,51 @@ test("the code-host adapter reconciles a linked remediation PR without opening a
     expect(existsSync(join(state, "publications"))).toBe(false);
   } finally {
     await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("issue allocation rejects a missing remote branch even when its tracking ref exists", async () => {
+  const directory = await mkdtemp("/tmp/publisher-stale-target-");
+  const remote = join(directory, "empty.git");
+  const root = join(directory, "repo");
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", directory, ...args], {
+      encoding: "utf8",
+      stdio: "pipe",
+      timeout: 10000,
+    }).trim();
+  try {
+    git("init", "--bare", remote);
+    git("init", "-b", "main", root);
+    git(
+      "-C",
+      root,
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "Seed",
+    );
+    const head = git("-C", root, "rev-parse", "HEAD");
+    git("-C", root, "remote", "add", "origin", remote);
+    git("-C", root, "update-ref", "refs/remotes/origin/main", head);
+    git("-C", root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    const nested = join(root, "nested");
+    await mkdir(nested);
+    await assert.rejects(
+      new ManagedIssueWorkspace().allocate(nested, "owner", "issue"),
+      /Requested branch is missing from remote: refs\/heads\/main/u,
+    );
+    expect(git("-C", root, "rev-parse", "refs/remotes/origin/main")).toBe(head);
+  } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
