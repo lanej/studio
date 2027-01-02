@@ -374,18 +374,13 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
   const branchLabel = fit(
     branch === "" ? "" : theme.fg("syntaxType", `${symbols.branch} ${branch}`),
   );
-  const reservedStatus = morrisStatus === "" ? primaryStatus : morrisPrimaryStatus;
-  const secondary = [...statuses].flatMap(([key, value]) => {
-    if (reservedStatus.has(key) || value.trim() === "") {
-      return [];
-    }
-
-    if (key === String(FooterStatus.Attendance) && value === AttendanceLabel.Attended) {
-      return [];
-    }
-
-    return [fit(value)];
-  });
+  const reservedStatus =
+    morrisStatus !== "" || attendance === AttendanceLabel.Attended
+      ? morrisPrimaryStatus
+      : primaryStatus;
+  const secondary = [...statuses].flatMap(([key, value]) =>
+    reservedStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
+  );
   const left = [
     editor,
     task,
