@@ -1152,7 +1152,7 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
   const { agent, project, state, env } = await fixtureHome(home, {
     projectName,
     port,
-    config,
+    config: { ...config, integrations: { conversationApi: { enabled: false } } },
   });
   for (const kind of ["CACHE", "CONFIG", "DATA", "STATE"]) {
     env[`XDG_${kind}_HOME`] = join(home, `xdg-${kind.toLowerCase()}`);
