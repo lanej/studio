@@ -55,6 +55,18 @@ test("the retained Pi worker admits guidance only while its attempt is Attended"
       SessionManager.inMemory(directory),
       new ModelRegistry(modelRuntime),
     );
+    const statuses = new Map<string, string | undefined>();
+    runner.setUIContext(
+      {
+        ...runner.getUIContext(),
+        setStatus: (key, value) => {
+          statuses.set(key, value);
+        },
+      },
+      "tui",
+    );
+    await runner.emit({ type: "session_start", reason: "startup" });
+    assert.equal(statuses.get("producer-attendance"), "○ Unattended");
     const guidance = (behavior: "steer" | "followUp") =>
       runner.emitInput("Keep the changes small.", undefined, "interactive", behavior);
     assert.equal((await guidance("steer")).action, "handled");
@@ -63,6 +75,8 @@ test("the retained Pi worker admits guidance only while its attempt is Attended"
     assert.equal((await runner.emitInput("Begin the assigned task.", undefined, "extension")).action, "continue");
 
     attendance = "attended";
+    await runner.emitBeforeProviderRequest({});
+    assert.equal(statuses.get("producer-attendance"), "● Attended");
     assert.equal((await guidance("steer")).action, "continue");
     assert.equal((await guidance("followUp")).action, "continue");
     assert.equal(checks, 2);

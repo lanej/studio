@@ -40,14 +40,8 @@ export enum FooterStatus {
   Plan = "pi-plan",
   Agents = "indie:agents",
   Copydesk = "indie:copydesk",
-  Attendance = "studio:attendance",
   Morris = "indie:morris",
   Workspace = "indie:morris-workspace",
 }
-
-export const AttendanceLabel = {
-  Attended: "Attended",
-  Unattended: "Unattended",
-} as const;
 
 export const morrisLabel = "¶ Morris";

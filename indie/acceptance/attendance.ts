@@ -48,7 +48,8 @@ try {
   const view = terminal;
   const footer = () => view.screen.rowText(view.screen.rows - 1);
   await view.wait(() => footer().includes("tiny"), "default footer");
-  assert.doesNotMatch(footer(), /\bAttended\b/u);
+  const attendanceLabel = /\b(?:Attended|Unattended)\b/u;
+  assert.doesNotMatch(footer(), attendanceLabel);
   await view.send("/attendance unattended Run the fixture and retain any blocker\r");
   await view.wait(
     () => view.text().includes("Decision requires an operator"),
@@ -58,7 +59,7 @@ try {
     requests[0]?.messages.map(messageText).join("\n") ?? "",
     /Attendance is Unattended/u,
   );
-  assert.match(footer(), /\bUnattended\b/u);
+  assert.doesNotMatch(footer(), attendanceLabel);
   await view.capture("unattended-decision");
 
   await view.send("Do not deliver this guidance\r");
@@ -104,10 +105,6 @@ try {
   assert.equal(target.uncertain_bash_authority, false);
 
   await view.send("/attendance attended\r");
-  await view.wait(
-    () => !/\b(?:Attended|Unattended)\b/u.test(footer()),
-    "attended mode clears the footer warning",
-  );
   await view.send("!!touch shell-attended\r");
   await view.wait(
     async () =>
@@ -123,6 +120,7 @@ try {
     "attended mode restores the Studio composer",
   );
   assert.match(requests[1]?.messages.map(messageText).join("\n") ?? "", /Attendance is Attended/u);
+  assert.doesNotMatch(footer(), attendanceLabel);
   assert.doesNotMatch(
     requests[1]?.messages.map(messageText).join("\n") ?? "",
     /Do not deliver this guidance/u,

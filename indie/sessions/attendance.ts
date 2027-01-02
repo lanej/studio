@@ -4,7 +4,6 @@ import type {
   ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
-import { AttendanceLabel, FooterStatus } from "../components/status.ts";
 import { askTool } from "../decision/tool.ts";
 import { isEntry, PiEntryType } from "../integrations/pi-contract.ts";
 
@@ -14,8 +13,8 @@ const modeSchema = z.enum(["attended", "unattended"]);
 type Mode = z.infer<typeof modeSchema>;
 
 const labels = {
-  attended: AttendanceLabel.Attended,
-  unattended: AttendanceLabel.Unattended,
+  attended: "Attended",
+  unattended: "Unattended",
 } satisfies Record<Mode, string>;
 const promptDenied = "Interactive prompts require Attended mode. Retain the blocker and pause.";
 const guidance: Record<Mode, string> = {
@@ -64,7 +63,7 @@ function guardPrompt<Args extends unknown[], Result>(
 export function registerAttendance(pi: ExtensionAPI): void {
   const wrapped = new WeakSet<ExtensionUIContext>();
   let promptOpen = false;
-  const update = (ctx: ExtensionContext) => {
+  const wrapPrompts = (ctx: ExtensionContext) => {
     const ui = ctx.ui;
     if (ctx.hasUI && !wrapped.has(ui)) {
       ui.select = guardPrompt(ctx, ui.select.bind(ui));
@@ -81,15 +80,13 @@ export function registerAttendance(pi: ExtensionAPI): void {
       };
       wrapped.add(ui);
     }
-
-    ui.setStatus(FooterStatus.Attendance, labels[mode(ctx)]);
   };
 
   pi.on("session_start", (_event, ctx) => {
-    update(ctx);
+    wrapPrompts(ctx);
   });
   pi.on("session_tree", (_event, ctx) => {
-    update(ctx);
+    wrapPrompts(ctx);
   });
   pi.on("ui_prompt_start", () => {
     promptOpen = true;
@@ -147,7 +144,7 @@ export function registerAttendance(pi: ExtensionAPI): void {
       }
 
       pi.appendEntry(attendanceEntry, next);
-      update(ctx);
+      wrapPrompts(ctx);
       if (words.length > 0) {
         pi.sendUserMessage(argument.trim().slice(choice.length).trim());
       } else if (!ctx.isIdle()) {

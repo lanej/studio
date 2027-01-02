@@ -1,6 +1,7 @@
 import type { ExtensionContext, ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import type { Attendance } from "@lanej/indie/execution/observation.ts";
 import { assignmentInputExtension } from "@lanej/indie/worker/extensions/assignment-input.ts";
+import { attendanceStatus } from "./status.ts";
 
 export function retainedAssignmentInput(
   check: () => Promise<void>,
@@ -17,7 +18,7 @@ export function retainedAssignmentInput(
   });
   return (pi) => {
     const showAttendance = (_event: unknown, ctx: ExtensionContext) => {
-      ctx.ui.setStatus("producer-attendance", attendance() === "attended" ? "Attended" : "Unattended");
+      ctx.ui.setStatus("producer-attendance", attendanceStatus(attendance()));
     };
     pi.on("session_start", showAttendance);
     pi.on("before_provider_request", showAttendance);

@@ -926,15 +926,13 @@ async function exerciseDiscovery(
   await terminal.contains("unsent-workspace-draft");
   await terminal.send("\x15");
   await terminal.send("/attendance unattended\r");
-  await terminal.wait(
-    () => /¶ Morris.*Unattended/u.test(leadFooter()),
-    "Morris did not report unattended mode",
-  );
+  await terminal.send("/attendance\r");
+  await terminal.contains("Attendance is Unattended");
+  assert.match(leadFooter(), /¶ Morris/u);
+  assert.doesNotMatch(leadFooter(), /\b(?:Attended|Unattended)\b/u);
   await terminal.send("/attendance attended\r");
-  await terminal.wait(
-    () => leadFooter().includes("¶ Morris") && !leadFooter().includes("Unattended"),
-    "Morris did not restore its normal footer",
-  );
+  await terminal.send("/attendance\r");
+  await terminal.contains("Attendance is Attended");
   await terminal.send("/morris-end\r");
   await terminal.wait(
     () => !leadFooter().includes("¶ Morris") && !/\b(?:Attended|Unattended)\b/u.test(leadFooter()),
