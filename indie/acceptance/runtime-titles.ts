@@ -139,9 +139,12 @@ try {
     currentOutput("Esc close view"),
   );
   if (stage === "worker") {
-    await terminal.until("worker initialized as unattended", () => currentOutput("Unattended"));
+    await terminal.until("worker initialized as unattended", () => currentOutput("○ Unattended"));
+    const beforeAttendance = terminal.output.length;
     await send("a");
-    await terminal.until("attendance switched", () => currentOutput("Attended"));
+    await terminal.until("attendance switched", () =>
+      currentOutput("● Attended", beforeAttendance),
+    );
     await send("s");
     await terminal.until("Pi guidance editor opened", () => currentOutput("Enter send"));
     const guidance = "fixture guidance: keep existing checks";

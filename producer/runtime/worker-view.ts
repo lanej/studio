@@ -42,7 +42,7 @@ import {
 } from "@lanej/indie/execution/observation.ts";
 import { ExecutionStore, type Execution } from "@lanej/indie/execution/store.ts";
 import { ExecutionPhase } from "@lanej/indie/execution/phase.ts";
-import { statusLine } from "./status.ts";
+import { attendanceStatus, statusLine } from "./status.ts";
 
 const guidanceState: Record<Guidance["state"], string> = {
   queued: "Queued",
@@ -369,7 +369,7 @@ export class RuntimeWorkerView {
                 ? "Retained transcript"
                 : "Live view unavailable · retained output follows";
     const currentLaunch = this.binding?.token === this.attempt.launchToken;
-    const mode = this.attempt.attendance === "attended" ? "Attended" : "Unattended";
+    const mode = attendanceStatus(this.attempt.attendance);
     const head = [
       this.markdownTheme.bold(statusLine(this.attempt.bead?.title ?? this.id)),
       this.markdownTheme.quote(statusLine(`${state} · ${currentLaunch ? mode : "Previous launch"}`)),

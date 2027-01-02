@@ -18,7 +18,6 @@ import sage from "../resources/sage-midnight.json" with { type: "json" };
 import sageSymbols from "../resources/sage-statusline.json" with { type: "json" };
 import {
   agentGlyph,
-  AttendanceLabel,
   compactModelLabel,
   FooterStatus,
   reasoningGlyph,
@@ -59,7 +58,6 @@ const primaryStatus = new Set<string>([
   FooterStatus.Morris,
   FooterStatus.Workspace,
 ]);
-const morrisPrimaryStatus = new Set<string>([...primaryStatus, FooterStatus.Attendance]);
 
 const modeGlyph = {
   [LeadMode.Planning]: ["planning", "warning"],
@@ -250,9 +248,6 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
   const modelBudget = Math.max(0, inner - minimumPath - 1);
   const morrisStatus = clean(statuses.get(FooterStatus.Morris) ?? "");
   const workspaceStatus = clean(statuses.get(FooterStatus.Workspace) ?? "");
-  const attendance = statuses.get(FooterStatus.Attendance);
-  const unattendedStatus =
-    morrisStatus !== "" && attendance === AttendanceLabel.Unattended ? attendance : "";
   const agentCount = clean(statuses.get(FooterStatus.Agents) ?? "");
   const agentStatus =
     agentCount === "" ? "" : theme.fg("syntaxType", `${agentGlyph} ${agentCount}`);
@@ -278,14 +273,7 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
         ),
       )
     : "";
-  const statusWidth = [
-    identity,
-    workspaceStatus,
-    unattendedStatus,
-    morrisStatus,
-    agentStatus,
-    copydeskStatus,
-  ].reduce(
+  const statusWidth = [identity, workspaceStatus, morrisStatus, agentStatus, copydeskStatus].reduce(
     (width, status) => width + (status === "" ? 0 : visibleWidth(status) + visibleWidth(separator)),
     0,
   );
@@ -304,7 +292,6 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
   const editor = fit(copydeskStatus);
   const badge = fit(identity);
   const reopen = fit(workspaceStatus);
-  const unattended = fit(unattendedStatus);
   const morris = fit(morrisStatus);
   const agents = fit(agentStatus);
   const context = fit(
@@ -374,15 +361,13 @@ export function renderSessionFooter(width: number, theme: Theme, session: Sessio
   const branchLabel = fit(
     branch === "" ? "" : theme.fg("syntaxType", `${symbols.branch} ${branch}`),
   );
-  const reservedStatus = morrisStatus === "" ? primaryStatus : morrisPrimaryStatus;
   const secondary = [...statuses].flatMap(([key, value]) =>
-    reservedStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
+    primaryStatus.has(key) || value.trim() === "" ? [] : [fit(value)],
   );
   const left = [
     editor,
     task,
     morris,
-    unattended,
     reopen,
     branchLabel,
     badge,

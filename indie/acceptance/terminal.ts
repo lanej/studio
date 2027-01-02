@@ -926,19 +926,17 @@ async function exerciseDiscovery(
   await terminal.contains("unsent-workspace-draft");
   await terminal.send("\x15");
   await terminal.send("/attendance unattended\r");
-  await terminal.wait(
-    () => /¶ Morris.*Unattended/u.test(leadFooter()),
-    "Morris did not report unattended mode",
-  );
+  await terminal.send("/attendance\r");
+  await terminal.contains("Attendance is Unattended");
+  assert.match(leadFooter(), /¶ Morris/u);
+  assert.doesNotMatch(leadFooter(), /\b(?:Attended|Unattended)\b/u);
   await terminal.send("/attendance attended\r");
-  await terminal.wait(
-    () => leadFooter().includes("¶ Morris") && !leadFooter().includes("Unattended"),
-    "Morris did not restore its normal footer",
-  );
+  await terminal.send("/attendance\r");
+  await terminal.contains("Attendance is Attended");
   await terminal.send("/morris-end\r");
   await terminal.wait(
-    () => !leadFooter().includes("¶ Morris") && leadFooter().includes("Attended"),
-    "Direct coding did not regain its attendance label",
+    () => !leadFooter().includes("¶ Morris") && !/\b(?:Attended|Unattended)\b/u.test(leadFooter()),
+    "Direct coding did not restore the default footer",
   );
 
   await terminal.send("/discoveries\r");
@@ -1152,7 +1150,7 @@ else if (args.includes("show")) console.log(JSON.stringify(items.filter(({id}) =
   const { agent, project, state, env } = await fixtureHome(home, {
     projectName,
     port,
-    config,
+    config: { ...config, integrations: { conversationApi: { enabled: false } } },
   });
   for (const kind of ["CACHE", "CONFIG", "DATA", "STATE"]) {
     env[`XDG_${kind}_HOME`] = join(home, `xdg-${kind.toLowerCase()}`);
